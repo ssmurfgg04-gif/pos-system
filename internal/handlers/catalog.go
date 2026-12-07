@@ -421,7 +421,7 @@ func (h *H) AdjustStock(c *gin.Context) {
 		return
 	}
 	if body.DeltaMilli < -models.MaxStockDeltaMilli || body.DeltaMilli > models.MaxStockDeltaMilli {
-		h.fail(c, 400, fmt.Sprintf("delta out of range (max %d milli)", models.MaxStockDeltaMilli))
+		h.fail(c, 400, fmt.Sprintf("delta out of range (max %d milli)", int64(models.MaxStockDeltaMilli)))
 		return
 	}
 	// The service path keeps every side in lockstep: the projection, the

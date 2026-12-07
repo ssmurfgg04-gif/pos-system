@@ -6,6 +6,7 @@
 package services
 
 import (
+	"log"
 	"strings"
 
 	"posapp/internal/auth"
@@ -38,6 +39,7 @@ func (s *Service) EmitOrder(orderID int64) {
 		CustomerPhone: phone, Note: order.Note, BuyerPin: order.BuyerPIN,
 		InvoiceNumber: order.InvoiceNumber,
 		CreatedAt:     order.CreatedAt, PaidAt: order.PaidAt,
+		VoidedAt: order.VoidedAt, VoidReason: order.VoidReason,
 		Items: []struct {
 			SKU       string `json:"sku"`
 			Name      string `json:"name"`
@@ -123,12 +125,17 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 	if err != nil {
 		return
 	}
+	// M3: an HLC stamp (never behind any edit this till has seen), also
+	// written to the row so local and remote LWW compare the same clock.
+	stamp := s.syncStamp()
+	s.db.Exec(s.db.Rebind(`UPDATE products SET updated_at = ? WHERE id = ?`), stamp, productID)
 	s.Emit("product", "upsert", map[string]any{
+		"uid": s.ensureProductUID(productID), // M2: survives a SKU rename
 		"sku": pr.SKU, "barcode": pr.Barcode, "name": pr.Name, "categorySlug": pr.Slug,
 		"priceCents": pr.Price, "costCents": pr.Cost, "stockQtyMilli": pr.Stock,
 		"stockSet": stockSet, "trackStock": pr.Track == 1, "active": pr.Active == 1,
 		"isGiftCard": pr.Gift == 1, "wholesalePriceCents": pr.Wholesale,
-		"lowStockUnits": pr.LowStock, "updatedAt": nowStamp(),
+		"lowStockUnits": pr.LowStock, "updatedAt": stamp,
 		// v1.11: KRA tax type + item class travel with the product, so
 		// every till prices VAT and reports to KRA the same way.
 		"etimsTaxType": pr.TaxType, "etimsClsCd": pr.ClsCd,
@@ -139,10 +146,27 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 // inside the order event; this covers adjusts, PO receives, stock takes).
 
 func (s *Service) EmitStockDelta(sku string, delta int64) {
+	s.emitStockDelta(sku, delta, "")
+}
+
+// emitStockDelta carries the product's stable uid (M2: a delta still finds
+// a renamed product) and, for sale lines, the order's clientUuid so the
+// backfill can tell whether a sale's deltas ever reached the outbox (M5).
+func (s *Service) emitStockDelta(sku string, delta int64, orderUUID string) {
 	if sku == "" || delta == 0 {
 		return
 	}
-	s.Emit("stock", "upsert", map[string]any{"sku": sku, "deltaMilli": delta})
+	ev := map[string]any{"sku": sku, "deltaMilli": delta}
+	var id int64
+	if s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), sku).Scan(&id) == nil {
+		if uid := s.ensureProductUID(id); uid != "" {
+			ev["uid"] = uid
+		}
+	}
+	if orderUUID != "" {
+		ev["orderClientUuid"] = orderUUID
+	}
+	s.Emit("stock", "upsert", ev)
 }
 
 // EmitCustomer queues the identity row (balances ride on ledger events).
@@ -156,56 +180,116 @@ func (s *Service) EmitCustomer(customerID int64) {
 	if err != nil {
 		return
 	}
+	stamp := s.syncStamp() // M3, see EmitProduct
+	s.db.Exec(s.db.Rebind(`UPDATE customers SET updated_at = ? WHERE id = ?`), stamp, customerID)
 	s.Emit("customer", "upsert", map[string]any{
+		"uid":  s.ensureCustomerUID(customerID), // M2: survives a phone change
 		"name": name, "phone": phone, "email": email, "notes": notes,
-		"creditLimitCents": limit, "active": active == 1, "priceTier": tier, "updatedAt": nowStamp(),
+		"creditLimitCents": limit, "active": active == 1, "priceTier": tier, "updatedAt": stamp,
 	})
 }
 
 // emitLedgerForOrder pushes every not-yet-synced ledger movement recorded
 // for an order (checkout tab charges, credit/loyalty redemptions, the
-// completion earn). customer_ledger.synced_at makes each row emit exactly
-// once — a duplicate would double-apply money on every receiving till.
-// Void reversals are deliberately NOT emitted: applyVoid recomputes them
-// on the receiver (emitting them too would double-reverse).
+// completion earn, a tab settle, a store-credit return). Each row is
+// emitted and stamped synced_at in ONE transaction, so it is emitted
+// exactly once and a failed outbox write leaves it for the backfill (M5).
+// Every event also carries the row's stable ledgerUuid: a receiver that
+// already holds that uuid skips it, so even a duplicate cannot move money
+// twice (C1).
+//
+// Void reversals are NOT emitted: Void and applyVoid stamp them synced_at
+// = 'void' in their own transaction, and every receiver recomputes them
+// from the void event (C2).
 
 func (s *Service) emitLedgerForOrder(orderID int64) {
-	rows, err := s.db.Query(s.db.Rebind(`SELECT id, customer_id, kind, amount_cents, points_delta, COALESCE(note,'')
-                FROM customer_ledger WHERE order_id = ? AND COALESCE(synced_at,'') = ''`), orderID)
+	rows, err := s.db.Query(s.db.Rebind(`SELECT id, customer_id, kind, amount_cents, points_delta, COALESCE(note,''),
+                        COALESCE(client_uuid,''), COALESCE(created_at,'')
+                FROM customer_ledger WHERE order_id = ? AND COALESCE(synced_at,'') = '' ORDER BY id`), orderID)
 	if err != nil {
 		return
 	}
 	type lr struct {
-		custID         int64
-		kind, note     string
-		amount, points int64
+		id, custID                int64
+		kind, note, uuid, created string
+		amount, points            int64
 	}
 	var pending []lr
-	var ids []int64
 	for rows.Next() {
 		var r lr
-		var id int64
-		if rows.Scan(&id, &r.custID, &r.kind, &r.amount, &r.points, &r.note) == nil {
+		if rows.Scan(&r.id, &r.custID, &r.kind, &r.amount, &r.points, &r.note, &r.uuid, &r.created) == nil {
 			pending = append(pending, r)
-			ids = append(ids, id)
 		}
 	}
 	rows.Close()
-	for i, r := range pending {
-		s.EmitLedger(r.custID, r.kind, r.amount, r.points, r.note)
-		s.db.Exec(s.db.Rebind(`UPDATE customer_ledger SET synced_at = ? WHERE id = ?`), nowStamp(), ids[i])
+	if len(pending) == 0 {
+		return
+	}
+	var orderUUID string
+	s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(client_uuid,'') FROM orders WHERE id = ?`), orderID).Scan(&orderUUID)
+	for _, r := range pending {
+		if r.uuid == "" { // a row written before v34
+			r.uuid = randToken(16)
+			s.db.Exec(s.db.Rebind(`UPDATE customer_ledger SET client_uuid = ? WHERE id = ? AND COALESCE(client_uuid,'') = ''`), r.uuid, r.id)
+			s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(client_uuid,'') FROM customer_ledger WHERE id = ?`), r.id).Scan(&r.uuid)
+		}
+		payload := s.ledgerPayload(r.custID, r.kind, r.amount, r.points, r.note, r.created, r.uuid, orderUUID)
+		if err := s.emitLedgerRow(r.id, payload); err != nil {
+			log.Printf("[sync] ledger emit for order %d: %v", orderID, err)
+			s.noteOutboxFailure(err.Error())
+		}
 	}
 }
 
-// EmitLedger queues a balance-moving ledger row.
+// emitLedgerRow writes the outbox event and marks the row synced together.
+func (s *Service) emitLedgerRow(rowID int64, payload map[string]any) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(s.db.Rebind(`UPDATE customer_ledger SET synced_at = ? WHERE id = ? AND COALESCE(synced_at,'') = ''`), nowStamp(), rowID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return nil // a concurrent emit got it first
+	}
+	if err := s.emitTx(tx, "ledger", "upsert", payload); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
-func (s *Service) EmitLedger(customerID int64, kind string, amount, points int64, note string) {
+// ledgerPayload is the wire form of one ledger movement. phone/name stay
+// for older receivers; customerUid, ledgerUuid and orderClientUuid are
+// v34 additions (older tills ignore them).
+func (s *Service) ledgerPayload(customerID int64, kind string, amount, points int64, note, createdAt, uuid, orderUUID string) map[string]any {
 	var phone, name string
 	s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(phone,''), name FROM customers WHERE id = ?`), customerID).Scan(&phone, &name)
-	s.Emit("ledger", "upsert", map[string]any{
+	if createdAt == "" {
+		createdAt = nowStamp()
+	}
+	ev := map[string]any{
 		"phone": phone, "name": name, "kind": kind,
-		"amountCents": amount, "pointsDelta": points, "note": note, "createdAt": nowStamp(),
-	})
+		"amountCents": amount, "pointsDelta": points, "note": note, "createdAt": createdAt,
+		"customerUid": s.ensureCustomerUID(customerID),
+	}
+	if uuid != "" {
+		ev["ledgerUuid"] = uuid
+	}
+	if orderUUID != "" {
+		ev["orderClientUuid"] = orderUUID
+	}
+	return ev
+}
+
+// EmitLedger queues a balance-moving ledger row that has no order (opening
+// balance, account payment, adjustment, credit top-up). Each caller emits
+// its row exactly once; order-linked rows go through emitLedgerForOrder.
+
+func (s *Service) EmitLedger(customerID int64, kind string, amount, points int64, note string) {
+	s.Emit("ledger", "upsert", s.ledgerPayload(customerID, kind, amount, points, note, "", "", ""))
 }
 
 // EmitCategory queues a category upsert/delete.
@@ -239,6 +323,7 @@ func (s *Service) EmitShift(shiftID int64) {
 		ClientUUID   string `json:"clientUuid"`
 		DeviceID     string `json:"deviceId"`
 		UserName     string `json:"userName"`
+		FullName     string `json:"fullName,omitempty"` // v34: attribution check on receivers
 		OpeningFloat int64  `json:"openingFloatCents"`
 		Expected     int64  `json:"expectedCents"`
 		Counted      int64  `json:"countedCents"`
@@ -247,10 +332,10 @@ func (s *Service) EmitShift(shiftID int64) {
 		ClosedAt     string `json:"closedAt"`
 	}
 	err := s.db.QueryRow(s.db.Rebind(`
-                SELECT COALESCE(sh.client_uuid,''), COALESCE(u.username,''), sh.opening_float_cents,
+                SELECT COALESCE(sh.client_uuid,''), COALESCE(u.username,''), COALESCE(u.full_name,''), sh.opening_float_cents,
                         sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,'')
                 FROM shifts sh JOIN users u ON u.id = sh.user_id WHERE sh.id = ?`), shiftID).
-		Scan(&ev.ClientUUID, &ev.UserName, &ev.OpeningFloat, &ev.Expected, &ev.Counted,
+		Scan(&ev.ClientUUID, &ev.UserName, &ev.FullName, &ev.OpeningFloat, &ev.Expected, &ev.Counted,
 			&ev.Variance, &ev.OpenedAt, &ev.ClosedAt)
 	if err != nil {
 		return

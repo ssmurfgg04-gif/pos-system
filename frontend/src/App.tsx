@@ -4,6 +4,7 @@ import { useAuth } from './stores/auth'
 import { useBranding } from './stores/branding'
 import { AppShell, Booting } from './components/shell'
 import { ConnectScreen, useConnectGate } from './components/ConnectGate'
+import { useAndroidGate } from './components/AndroidGate'
 import { Lock } from 'lucide-react'
 
 import { api, User } from './lib/api'
@@ -38,12 +39,15 @@ export function App() {
   // Android client: gate on till connectivity BEFORE anything else mounts
   // (auth refresh would just error-loop against an unreachable server).
   const needsConnect = useConnectGate()
+  // Android phone till: mode choice + wait for the bundled till to start.
+  const androidGate = useAndroidGate()
 
   useEffect(() => {
     refresh()
     load()
   }, [])
 
+  if (androidGate) return androidGate
   if (needsConnect) return <ConnectScreen onConnected={() => window.location.reload()} />
   if (!ready || !loaded) return <Booting />
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -77,6 +78,27 @@ func roundToShilling(cents int64) int64 {
 	return int64(math.Round(float64(cents)/100.0) * 100)
 }
 
+// recordRoundingTx writes an MPESA_ROUNDING audit row when an STK leg asks
+// for a different amount than the exact payable (L5), so the up-to-50-cent
+// gap between payments and the order total is explained, not silent.
+// Runs inside the checkout transaction (a separate write would deadlock
+// against the open tx on a single pooled connection).
+func recordRoundingTx(s *Service, tx *sql.Tx, p *auth.Principal, orderNumber string, exact, requested int64) error {
+	if exact == requested {
+		return nil
+	}
+	var uid int64
+	var uname string
+	if p != nil {
+		uid, uname = p.ID, p.Username
+	}
+	_, err := tx.Exec(s.db.Rebind(
+		`INSERT INTO audit_log (user_id, username, action, entity, entity_id, details) VALUES (?, ?, ?, ?, ?, ?)`),
+		uid, uname, "MPESA_ROUNDING", "order", orderNumber,
+		fmt.Sprintf("M-Pesa STK requests whole shillings: requested %d cents for a payable of %d (difference %+d cents)", requested, exact, requested-exact))
+	return err
+}
+
 // Checkout creates an order atomically. Cash orders complete immediately;
 // M-Pesa orders start PENDING and (in auto/stk mode) receive an STK push
 // AFTER commit — network calls never run inside the transaction.
@@ -87,6 +109,14 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return existing, nil
 		}
 	}
+
+	// Offline replay (Service.Sync only): the sale already happened at the
+	// till. It keeps its original time, shelf price and cashier, and is
+	// recorded even when stock has since run out — the money was taken, so
+	// losing the sale would be worse than a negative count the owner fixes.
+	replay := req.Replay
+	rc := s.replayContext(req, p)
+	var replayNotes []string // facts the owner must review (flag + timeline)
 
 	method := req.PaymentMethod
 	mode := req.PaymentMode
@@ -209,17 +239,29 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
                          FROM products WHERE id = ?`), it.ProductID).
 			Scan(&l.productID, &l.name, &l.sku, &l.unitPriceCents, &track, &active, &l.costCents, &batches, &fraction, &gift, &l.taxType)
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, fmt.Errorf("product %d: %w", it.ProductID, ErrNotFound)
+			}
 			return nil, fmt.Errorf("product %d: %w", it.ProductID, err)
 		}
 		if active != 1 {
-			return nil, fmt.Errorf("product %d is inactive", it.ProductID)
+			if !replay {
+				return nil, fmt.Errorf("product %d is inactive", it.ProductID)
+			}
+			replayNotes = append(replayNotes, fmt.Sprintf("%s was sold offline after it was switched off", l.name))
 		}
 		l.trackStock = track == 1
 		l.trackBatches = batches == 1
 		l.allowFraction = fraction == 1
 		l.isGiftCard = gift == 1
 		// Price override is a permission-gated feature.
-		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
+		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents && replay && s.productChangedSince(it.ProductID, rc.capturedAt) &&
+			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents {
+			// The shelf price changed AFTER the offline sale: the
+			// customer paid the old price, so the record keeps it.
+			replayNotes = append(replayNotes, fmt.Sprintf("%s kept its offline price %d (shelf price now %d)", l.name, it.UnitPriceCents, l.unitPriceCents))
+			l.unitPriceCents = it.UnitPriceCents
+		} else if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
 			if !p.Can("payments.override_price") {
 				return nil, fmt.Errorf("price override requires payments.override_price permission")
 			}
@@ -431,6 +473,10 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		}
 		lastNumber = number
 		now := nowStamp()
+		if rc.stamp != "" {
+			now = rc.stamp // the sale's real time — keeps it in the right shift/day report
+		}
+		stockNotes := []string(nil)
 		// All-instant = single cash/credit OR a split with no async
 		// leg. A split's paymentMethod is only the primary display
 		// method — the legs decide, so ignore the flags when splitting.
@@ -449,7 +495,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		res, err := tx.Exec(s.db.Rebind(`
                         INSERT INTO orders (number, status, subtotal_cents, tax_cents, total_cents, tax_percent, tax_included, discount_cents, discount_label, points_redeemed, cashier_id, cashier_name, customer_name, note, client_uuid, created_at, paid_at, customer_id, buyer_pin, invoice_number, device_id)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, p.ID, principalDisplayName(p), req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin)
+			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, rc.cashierID, rc.cashierName, req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin)
 		if err != nil {
 			tx.Rollback()
 			if isUniqueViolation(err) {
@@ -508,7 +554,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						return nil, fmt.Errorf("credit leg needs a customer")
 					}
 					var credit int64
-					if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&credit); err != nil {
+					if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&credit); err != nil {
 						tx.Rollback()
 						return nil, err
 					}
@@ -547,12 +593,16 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						tx.Rollback()
 						return nil, err
 					}
+					if err := recordRoundingTx(s, tx, p, number, lg.AmountCents, amount); err != nil {
+						tx.Rollback()
+						return nil, err
+					}
 				}
 			}
 			// Points redeemed on a split deduct now; a void refunds them.
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -575,7 +625,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 							tx.Rollback()
 							return nil, err
 						}
-						if stock < l.qtyMilli {
+						if stock < l.qtyMilli && !replay {
 							tx.Rollback()
 							return nil, fmt.Errorf("%w: %s (have %d, need %d milli)", ErrInsufficientStock, l.name, stock, l.qtyMilli)
 						}
@@ -589,8 +639,15 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 							return nil, err
 						}
 						if n, _ := gres.RowsAffected(); n != 1 {
-							tx.Rollback()
-							return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+							if !replay {
+								tx.Rollback()
+								return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+							}
+							if err := s.deductBelowZeroTx(tx, l.productID, l.qtyMilli); err != nil {
+								tx.Rollback()
+								return nil, err
+							}
+							stockNotes = append(stockNotes, l.name+" went below zero stock")
 						}
 						if err := recordStockMoveTx(s, tx, l.productID, -l.qtyMilli, models.MoveSale, number, "", p.ID, p.Username); err != nil {
 							tx.Rollback()
@@ -598,8 +655,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						}
 						if l.trackBatches {
 							if err := allocateSaleBatchesTx(s, tx, itemIDs[li], l.productID, l.qtyMilli); err != nil {
-								tx.Rollback()
-								return nil, err
+								if !replay {
+									tx.Rollback()
+									return nil, err
+								}
+								stockNotes = append(stockNotes, l.name+": batches short")
 							}
 						}
 					}
@@ -628,7 +688,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						tx.Rollback()
 						return nil, err
 					}
-					if stock < l.qtyMilli {
+					if stock < l.qtyMilli && !replay {
 						tx.Rollback()
 						return nil, fmt.Errorf("%w: %s (have %d, need %d milli)", ErrInsufficientStock, l.name, stock, l.qtyMilli)
 					}
@@ -648,7 +708,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 				// the customer's credit balance inside the same
 				// tx (guarded re-read — balance can move).
 				var credit int64
-				if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&credit); err != nil {
+				if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&credit); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -665,7 +725,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			// Loyalty redemption deducts points for every immediate method.
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -688,8 +748,15 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						return nil, err
 					}
 					if n, _ := gres.RowsAffected(); n != 1 {
-						tx.Rollback()
-						return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+						if !replay {
+							tx.Rollback()
+							return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+						}
+						if err := s.deductBelowZeroTx(tx, l.productID, l.qtyMilli); err != nil {
+							tx.Rollback()
+							return nil, err
+						}
+						stockNotes = append(stockNotes, l.name+" went below zero stock")
 					}
 					if err := recordStockMoveTx(s, tx, l.productID, -l.qtyMilli, models.MoveSale, number, "", p.ID, p.Username); err != nil {
 						tx.Rollback()
@@ -697,8 +764,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 					}
 					if l.trackBatches {
 						if err := allocateSaleBatchesTx(s, tx, itemIDs[li], l.productID, l.qtyMilli); err != nil {
-							tx.Rollback()
-							return nil, err
+							if !replay {
+								tx.Rollback()
+								return nil, err
+							}
+							stockNotes = append(stockNotes, l.name+": batches short")
 						}
 					}
 				}
@@ -748,7 +818,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						tx.Rollback()
 						return nil, err
 					}
-					if stock < l.qtyMilli {
+					if stock < l.qtyMilli && !replay {
 						tx.Rollback()
 						return nil, fmt.Errorf("%w: %s (have %d, need %d milli)", ErrInsufficientStock, l.name, stock, l.qtyMilli)
 					}
@@ -767,7 +837,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			// Points redeemed on a tab deduct now; a void refunds them.
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -801,11 +871,15 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 				tx.Rollback()
 				return nil, err
 			}
+			if err := recordRoundingTx(s, tx, p, number, payable, amount); err != nil {
+				tx.Rollback()
+				return nil, err
+			}
 			// Points redeemed on an M-Pesa order deduct now; a void
 			// refunds them (the discount part just evaporates).
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -821,14 +895,28 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			}
 		}
 
+		if replay && len(replayNotes)+len(stockNotes) > 0 {
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE orders SET discrepancy = 1 WHERE id = ?`), id); err != nil {
+				tx.Rollback()
+				return nil, err
+			}
+		}
 		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
 		orderID, orderNumber = id, number
+		replayNotes = append(replayNotes, stockNotes...)
 		break
 	}
 	if orderID == 0 {
 		return nil, fmt.Errorf("could not allocate a free order number after 6 attempts (last candidate %s; the day sequence may be behind the orders table)", lastNumber)
+	}
+
+	if replay {
+		s.AddOrderEvent(orderID, "offline", rc.describe(), p)
+		for _, n := range replayNotes {
+			s.AddOrderEvent(orderID, "needs_review", n, p)
+		}
 	}
 
 	// Team sync: broadcast the order + its stock movements (best-effort).
@@ -841,7 +929,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	s.EmitOrder(orderID)
 	for _, l := range lines {
 		if l.trackStock {
-			s.EmitStockDelta(l.sku, -l.qtyMilli)
+			s.emitStockDelta(l.sku, -l.qtyMilli, req.ClientUUID)
 		}
 	}
 	// Money movements recorded at checkout (tab charge, credit/loyalty
@@ -1132,6 +1220,10 @@ func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone st
 		return nil, err
 	}
 	_ = res
+	if err := recordRoundingTx(s, tx, p, order.Number, order.TotalCents, roundToShilling(order.TotalCents)); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -1171,8 +1263,12 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 		return nil, err
 	}
 	if orderStatus == models.OrderVoided {
-		tx.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = 'paid after void, refund required' WHERE id = ?`), paymentID)
-		tx.Commit()
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = 'paid after void, refund required' WHERE id = ?`), paymentID); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
 		s.Audit(0, "system", "PAYMENT_AFTER_VOID", "order", fmt.Sprint(orderID),
 			"money arrived for a voided order, refund from the provider dashboard")
 		return nil, fmt.Errorf("%w: order was voided, refund this payment, do not re-open the sale", ErrInvalidState)
@@ -1217,14 +1313,29 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 		}
 		if nowStatus != models.OrderPending {
 			discrepancy = 1
-			tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+			if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+				return nil, err
+			}
 		}
 	}
+	// C3: only the till that rang the sale up deducts here. Every other
+	// till already moved this order's stock at checkout through its
+	// per-line stock-delta events; deducting again would double-move it
+	// there, and the origin (which deducts async orders at completion)
+	// picks the completion up in remoteComplete instead.
+	var orderDevice string
+	tx.QueryRow(`SELECT COALESCE(device_id,'') FROM orders WHERE id = ?`, orderID).Scan(&orderDevice)
+	// Rollout (F3): an older till does the opposite on its side, so the
+	// rule only switches on once every till in the team runs v34.
+	localOrigin := s.isLocalOrigin(orderDevice) || !s.teamOnV34()
 	if won == 1 {
 		// Deduct stock exactly once (guarded).
 		items, err := s.loadItemsTx(tx, orderID)
 		if err != nil {
 			return nil, err
+		}
+		if !localOrigin {
+			items = nil
 		}
 		var orderNumber string
 		tx.QueryRow(`SELECT COALESCE(number,'') FROM orders WHERE id = ?`, orderID).Scan(&orderNumber)
@@ -1250,7 +1361,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 			if n, _ := gres.RowsAffected(); n != 1 {
 				// Money received; stock can't cover. Flag for staff, keep paid.
 				discrepancy = 1
-				tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+				if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			if err := recordStockMoveTx(s, tx, it.ProductID, -it.QtyMilli, models.MoveSale, orderNumber, "", saleUserID, saleUsername); err != nil {
@@ -1261,7 +1374,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 					// Batch short — same discrepancy semantics:
 					// the money landed, flag for staff, keep paid.
 					discrepancy = 1
-					tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+					if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+						return nil, err
+					}
 					continue
 				}
 			}
@@ -1285,7 +1400,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 		return nil, err
 	}
 	if discrepancy == 1 {
-		tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+		if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+			return nil, err
+		}
 	}
 	// Gift-card products mint one redeemable code per unit (async pay
 	// paths: tab settle, M-Pesa, split with an async leg) —
@@ -1427,8 +1544,25 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	if err != nil {
 		return nil, err
 	}
-	var voidNumber string
-	tx.QueryRow(`SELECT COALESCE(number,'') FROM orders WHERE id = ?`, orderID).Scan(&voidNumber)
+	var voidNumber, orderDevice string
+	tx.QueryRow(`SELECT COALESCE(number,''), COALESCE(device_id,'') FROM orders WHERE id = ?`, orderID).Scan(&voidNumber, &orderDevice)
+	// Ledger rows written below are void reversals: every till recomputes
+	// them from the void event, so they are stamped never-emit (C2).
+	var ledgerMark int64
+	tx.QueryRow(`SELECT COALESCE(MAX(id),0) FROM customer_ledger`).Scan(&ledgerMark)
+	if !s.isLocalOrigin(orderDevice) && status == models.OrderPending && s.teamOnV34() {
+		// C3: a remote PENDING order's stock left this till through the
+		// checkout's stock deltas — give it back (the PAID branch below
+		// covers the paid case; batches were never allocated here).
+		for _, it := range items {
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = stock_qty_milli + ?, stock_qty = (stock_qty_milli + ?) / 1000 WHERE id = ?`), it.QtyMilli, it.QtyMilli, it.ProductID); err != nil {
+				return nil, err
+			}
+			if err := recordStockMoveTx(s, tx, it.ProductID, it.QtyMilli, models.MoveVoidRestore, voidNumber, truncStr(reason, 120), p.ID, p.Username); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if status == models.OrderPaid {
 		for _, it := range items {
 			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = stock_qty_milli + ?, stock_qty = (stock_qty_milli + ?) / 1000 WHERE id = ?`), it.QtyMilli, it.QtyMilli, it.ProductID); err != nil {
@@ -1460,8 +1594,12 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 		return nil, err
 	}
 	if collectedOnline > 0 {
-		tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
-		tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', refund owed via provider' WHERE order_id = ? AND status = 'VOIDED' AND method IN ('paystack','mpesa')`), orderID)
+		if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', refund owed via provider' WHERE order_id = ? AND status = 'VOIDED' AND method IN ('paystack','mpesa')`), orderID); err != nil {
+			return nil, err
+		}
 	}
 	// Gift cards minted by this sale stop being shop liability the moment
 	// the sale is voided — an ACTIVE code redeemable after its sale
@@ -1559,6 +1697,10 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 		// payment flip — summing PENDING/COMPLETED legs there read 0
 		// and silently confiscated the customer's prepaid credit.)
 	}
+	if _, err := tx.Exec(s.db.Rebind(`UPDATE customer_ledger SET synced_at = 'void' WHERE order_id = ? AND id > ? AND COALESCE(synced_at,'') = ''`),
+		orderID, ledgerMark); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -1572,9 +1714,9 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	return order, nil
 }
 
-// HandleCallback processes a provider webhook (public endpoint): the
-// M-Pesa callback envelope (Daraja-shaped; Buni posts the same shape)
-// arrives directly or through the cloud relay. Buni legs store a "BUNI-"
+// HandleCallback processes a provider callback: the M-Pesa envelope
+// (Daraja-shaped; Buni posts the same shape) relayed from the token-checked
+// cloud function by SweepBuni. (The public webhook was removed — H1.) Buni legs store a "BUNI-"
 // prefixed checkout id, so both forms resolve here.
 func (s *Service) HandleCallback(cb mpesa.CallbackResult) (*models.Order, error) {
 	var paymentID, storedCents, callbackOrderID int64
@@ -1586,8 +1728,10 @@ func (s *Service) HandleCallback(cb mpesa.CallbackResult) (*models.Order, error)
 	if cb.ResultCode != 0 {
 		// Customer cancelled / failed — payment FAILED, order stays PENDING
 		// so the cashier can retry STK, take a manual code, or void.
-		s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
-			truncStr(cb.ResultDesc, 200), paymentID)
+		if _, err := s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
+			truncStr(cb.ResultDesc, 200), paymentID); err != nil {
+			return nil, fmt.Errorf("mark payment %d failed: %w", paymentID, err)
+		}
 		return s.GetOrderByPayment(paymentID)
 	}
 	// PUBLIC-path hard gate (REVIEW-3 critical #4): this endpoint is
@@ -1603,9 +1747,13 @@ func (s *Service) HandleCallback(cb mpesa.CallbackResult) (*models.Order, error)
 	// (recheck re-queries the provider directly and can still heal a
 	// genuine payment whose callback was spoofed or lost).
 	if cb.AmountCents <= 0 || cb.AmountCents != storedCents {
-		s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
-			truncStr(fmt.Sprintf("amount mismatch on public callback: result %d != stored %d — unverified, not completed", cb.AmountCents, storedCents), 200), paymentID)
-		s.db.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, callbackOrderID)
+		if _, err := s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
+			truncStr(fmt.Sprintf("amount mismatch on callback: result %d != stored %d — unverified, not completed", cb.AmountCents, storedCents), 200), paymentID); err != nil {
+			log.Printf("[mpesa] amount-mismatch FAILED mark not written for payment %d: %v", paymentID, err)
+		}
+		if _, err := s.db.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, callbackOrderID); err != nil {
+			log.Printf("[mpesa] discrepancy flag not written for order %d: %v", callbackOrderID, err)
+		}
 		s.Audit(0, "system", "PAYMENT_AMOUNT_MISMATCH", "order", fmt.Sprint(callbackOrderID),
 			fmt.Sprintf("public callback amount %d does not match stored amount %d — order left PENDING for staff review", cb.AmountCents, storedCents))
 		return nil, fmt.Errorf("%w: public callback amount %d does not match stored amount %d", ErrInvalidState, cb.AmountCents, storedCents)

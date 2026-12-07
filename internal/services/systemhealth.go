@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // systemhealth.go — v1.7.0 "System health" (the friend's SmartPOS ships a
@@ -84,7 +85,11 @@ func (s *Service) SystemHealth() *SystemHealth {
 	h.IndexesFound = []string{}
 	h.IndexesMissing = []string{}
 	found := map[string]bool{}
-	if rows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type='index'`); err == nil {
+	idxQuery := `SELECT name FROM sqlite_master WHERE type='index'`
+	if !s.db.IsSQLite() {
+		idxQuery = `SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()`
+	}
+	if rows, err := s.db.Query(idxQuery); err == nil {
 		for rows.Next() {
 			var n string
 			if rows.Scan(&n) == nil && strings.HasPrefix(n, "idx_") {
@@ -109,7 +114,9 @@ func (s *Service) SystemHealth() *SystemHealth {
 			h.DBSizeBytes = st.Size()
 		}
 	}
-	_ = s.db.QueryRow(`PRAGMA journal_mode`).Scan(&h.JournalMode)
+	if s.db.IsSQLite() {
+		_ = s.db.QueryRow(`PRAGMA journal_mode`).Scan(&h.JournalMode)
+	}
 
 	// Sync queue.
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM sync_outbox`).Scan(&h.OutboxPending)
@@ -192,8 +199,8 @@ func (s *Service) SystemHealth() *SystemHealth {
 	_ = s.db.QueryRow(`
 		SELECT COUNT(*), COALESCE(SUM(b.qty_remaining_milli * b.cost_cents / 1000),0)
 		FROM product_batches b
-		WHERE b.expiry_date != '' AND b.expiry_date < date('now')
-		  AND b.qty_remaining_milli > 0 AND b.status != 'RECALLED'`).Scan(&h.ExpiredBatches, &h.ExpiredValueCents)
+		WHERE b.expiry_date != '' AND b.expiry_date < ?
+		  AND b.qty_remaining_milli > 0 AND b.status != 'RECALLED'`, time.Now().UTC().Format("2006-01-02")).Scan(&h.ExpiredBatches, &h.ExpiredValueCents)
 
 	// Newest backup snapshot.
 	if p := s.db.Path(); p != "" {

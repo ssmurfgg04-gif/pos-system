@@ -155,9 +155,16 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY)
 }
 
+/** Demo only: pretend the till lost its connection (tests + screenshots
+ *  of the offline flow — the in-browser backend is otherwise always up). */
+export function demoOffline(): boolean {
+  try { return localStorage.getItem('pos-demo-offline') === '1' } catch { return false }
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const mode = await backendMode()
   if (mode === 'demo') {
+    if (demoOffline() && !path.includes('/health')) throw new TypeError('Failed to fetch')
     return demoRequest<T>(method, path, body)
   }
   const headers: Record<string, string> = {}
@@ -460,7 +467,6 @@ export interface Payment {
   phone: string
   email?: string
   mpesaReceipt: string
-  checkoutRequestId?: string
   resultDesc: string
   discrepancy: boolean
   createdAt: string
@@ -595,6 +601,12 @@ export interface CheckoutRequest {
   /** Mixed tender: legs must sum exactly to the amount due (after
    *  discount/redemption). paymentMethod stays the display method. */
   splitPayments?: SplitLeg[]
+  /** Offline queue only: the M-Pesa code typed at the till (checked at sync). */
+  mpesaReceipt?: string
+  /** Offline queue only: when the sale was rung up (keeps its day/shift). */
+  offlineCapturedAt?: string
+  /** Offline queue only: who rang it up. */
+  offlineCashierId?: number
 }
 
 export interface OffsiteStatus {
@@ -1237,4 +1249,7 @@ export interface PaymentConfig {
   }
   creditEnabled: boolean
   loyaltyEnabled: boolean
+  /** Shop loyalty rules (M7) — absent on older servers (defaults 100 / 50). */
+  loyaltyPointCents?: number
+  loyaltyMaxPercent?: number
 }

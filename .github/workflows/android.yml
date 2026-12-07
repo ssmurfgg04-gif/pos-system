@@ -1,4 +1,5 @@
-# LedgerPOS Android client — thin WebView terminal for a till server.
+# LedgerPOS Android — standalone phone till (Go till bundled as
+# jniLibs/<abi>/libledgerpos.so, run by TillService) or LAN terminal.
 #
 # ubuntu-latest runners ship the Android SDK, so this needs NO extra
 # credentials for a debug-signed APK. A release keystore is optional: set
@@ -15,7 +16,8 @@ name: android
 on:
   push:
     branches: [main]
-    paths: ["frontend/**", ".github/workflows/android.yml"]
+    paths: ["frontend/**", "**.go", "go.mod", "go.sum", "scripts/android-build-till.sh", ".github/workflows/android.yml"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +35,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,6 +51,20 @@ jobs:
           npm ci
           npm run build
           npx cap sync android
+
+      - name: Build the Go till for arm64-v8a, armeabi-v7a, x86_64 into jniLibs
+        run: |
+          VER=$(python3 -c "import json; print(json.load(open('downloads/manifest.json'))['version'])")
+          scripts/android-build-till.sh "$VER"
+          # Smoke: the static x86_64 build boots, serves health, and exits on SIGTERM.
+          D=$(mktemp -d)
+          LEDGERPOS_DATA_DIR=$D LEDGERPOS_LISTEN=127.0.0.1:18765 \
+            frontend/android/app/src/main/jniLibs/x86_64/libledgerpos.so android > $D/out.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18765/api/v1/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:18765/api/v1/health
+          kill -TERM $PID; wait $PID || true
+          cat $D/out.log | tail -20
 
       - name: Decode release keystore (if configured)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
@@ -84,6 +105,8 @@ jobs:
           SRC=frontend/android/app/build/outputs/apk/release/app-release.apk
           [ -f "$SRC" ] || SRC=frontend/android/app/build/outputs/apk/debug/app-debug.apk
           cp "$SRC" "ledgerpos-android-${VER}.apk"
+          unzip -l "ledgerpos-android-${VER}.apk" | grep libledgerpos.so
+          ls -l "ledgerpos-android-${VER}.apk"
           echo "file=ledgerpos-android-${VER}.apk" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4

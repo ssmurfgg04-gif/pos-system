@@ -54,6 +54,13 @@ type Service struct {
 	transferMu sync.Mutex // v1.12 stock transfers (send/receive/cancel one at a time)
 	promoMu    sync.Mutex // v1.12 promotion sender (one drain at a time)
 
+	// v34 hybrid logical clock for team-sync LWW stamps (syncStamp).
+	hlcMu     sync.Mutex
+	hlcLast   time.Time
+	hlcSeeded bool
+
+	rosterCheckedAt time.Time // v34 rollout gate (refreshTeamProtocol)
+
 	// transferRPCForTest replaces the cloud for stock-transfer tests.
 	transferRPCForTest transferRPCFunc
 	// promo senders replaced in tests
@@ -227,15 +234,8 @@ func (s *Service) hasUnfinishedWorkAt(now time.Time) bool {
 		}
 		return now.Sub(t) < window && t.Sub(now) < time.Hour // clock skew guard
 	}
-	if rows, err := s.db.Query(s.db.Rebind(`SELECT COALESCE(created_at,'') FROM payments
-		WHERE status = ? AND method != 'account' ORDER BY id DESC LIMIT 50`), models.PaymentPending); err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var at string
-			if rows.Scan(&at) == nil && recent(at, otaPaymentWindow) {
-				return true
-			}
-		}
+	if s.paymentInFlightAt(recent) {
+		return true
 	}
 	rows, err := s.db.Query(`SELECT COALESCE(created_at,'') FROM orders ORDER BY id DESC LIMIT 20`)
 	if err != nil {
@@ -245,6 +245,33 @@ func (s *Service) hasUnfinishedWorkAt(now time.Time) bool {
 	for rows.Next() {
 		var at string
 		if rows.Scan(&at) == nil && recent(at, otaSellingWindow) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasPaymentInFlight reports a recent pending (non-tab) payment leg — an
+// STK/card prompt the customer may still be answering. Undo-update refuses
+// while one is open; unlike HasUnfinishedWork it ignores recent cash sales.
+func (s *Service) HasPaymentInFlight() bool {
+	now := time.Now()
+	return s.paymentInFlightAt(func(raw string, window time.Duration) bool {
+		t, err := time.Parse(time.RFC3339, normTime(raw))
+		return err == nil && now.Sub(t) < window && t.Sub(now) < time.Hour
+	})
+}
+
+func (s *Service) paymentInFlightAt(recent func(string, time.Duration) bool) bool {
+	rows, err := s.db.Query(s.db.Rebind(`SELECT COALESCE(created_at,'') FROM payments
+		WHERE status = ? AND method != 'account' ORDER BY id DESC LIMIT 50`), models.PaymentPending)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at string
+		if rows.Scan(&at) == nil && recent(at, otaPaymentWindow) {
 			return true
 		}
 	}

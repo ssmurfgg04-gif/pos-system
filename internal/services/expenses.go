@@ -16,7 +16,7 @@ import (
 // ListExpenseTypes returns the active type catalog (seeded by v24).
 func (s *Service) ListExpenseTypes() ([]models.ExpenseType, error) {
 	rows, err := s.db.Query(s.db.Rebind(`
-                SELECT id, name, COALESCE(is_active,1) FROM expense_types ORDER BY name COLLATE NOCASE`))
+                SELECT id, name, COALESCE(is_active,1) FROM expense_types ORDER BY LOWER(name)`))
 	if err != nil {
 		return nil, err
 	}

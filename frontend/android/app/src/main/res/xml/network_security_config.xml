@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext http is allowed ONLY to the phone's own till (loopback) and to
+  the shop LAN (terminal mode). Everything else (sync, M-Pesa, backups)
+  must be https. Domain entries cannot express IP ranges, so the private
+  LAN fallback stays on the base config's cleartext permission that the
+  existing terminal mode relies on; loopback is listed explicitly so a
+  future tightening of the base config cannot break the standalone till.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

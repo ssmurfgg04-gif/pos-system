@@ -97,13 +97,16 @@ func (h *H) Bootstrap(c *gin.Context) {
 	}
 	// The first account is the owner: Admin role (every permission),
 	// rotation already satisfied (they chose the secret just now).
+	// "No active user yet" is re-checked INSIDE the insert (L2): the count
+	// above is only a fast path, and two concurrent first-run requests
+	// must not both create an Admin.
 	res, err := db.Exec(db.Rebind(`
                 INSERT INTO users (username, full_name, password_hash, pin_hash, role_id, is_active, must_rotate, password_changed_at)
                 SELECT ?, ?, ?, ?, (SELECT id FROM roles WHERE name = 'Admin'), 1, 0, ?
-                WHERE NOT EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER(?))`),
+                WHERE NOT EXISTS (SELECT 1 FROM users WHERE is_active = 1 OR LOWER(username) = LOWER(?))`),
 		body.Username, fullName, pwHash, pinHash, rotationStamp(), body.Username)
 	if err != nil || nRes(res) != 1 {
-		h.fail(c, 409, "could not create the account (username taken?)")
+		h.fail(c, 409, "accounts already exist or the username is taken, sign in instead")
 		return
 	}
 	var userID int64

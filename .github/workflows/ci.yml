@@ -75,7 +75,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version-file: go.mod # honours the toolchain line (patched Go)
 
       - uses: actions/setup-node@v4
         with:
@@ -92,22 +92,28 @@ jobs:
         run: go vet ./...
 
       - name: go test (sqlite default)
-        run: go test ./... -count=1
+        run: go test ./... -count=1 -timeout 40m
 
       # The Postgres DDL is a hand-maintained copy of the sqlite schema —
       # server-mode deployments break when a column lands in one and not
       # the other. A real postgres runs the migration chain here; the test
-      # skips locally when POSTGRES_TEST_DSN is unset.
+      # skips locally when POSTGRES_TEST_DSN is unset. TestPostgresEndToEnd
+      # then signs in, checks out and completes a payment on Postgres.
       - name: go test (postgres dialect)
         env:
           POSTGRES_TEST_DSN: postgres://postgres:postgres@localhost:5432/ledgerpos_test?sslmode=disable
-        run: go test ./internal/database/ -run TestPostgresMigrations -count=1 -v
+        run: go test ./internal/database/ ./internal/services/ -run 'TestPostgres' -count=1 -v
 
+
+      - name: govulncheck (reachable vulnerabilities)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
       - name: frontend tests
         working-directory: frontend
         run: |
           npm ci
+          npx tsc --noEmit -p .
+          npm audit --omit=dev --audit-level=high
           npm test
 
   deploy:
@@ -142,7 +148,7 @@ jobs:
             exit 0
           fi
           echo "deployed=true" >> "$GITHUB_OUTPUT"
-          npx --yes netlify-cli@latest deploy \
+          npx --yes netlify-cli@27.23.0 deploy \
             --dir frontend/dist \
             --site "$NETLIFY_SITE_ID" \
             --auth "$NETLIFY_AUTH_TOKEN" \

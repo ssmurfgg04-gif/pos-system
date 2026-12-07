@@ -181,3 +181,20 @@ describe('receipt-share decision tree', () => {
     expect(apiPost).not.toHaveBeenCalled()
   })
 })
+
+describe('android app leg', () => {
+  it('sends the image straight to the customer chat when a number is known', async () => {
+    const androidShare = vi.fn().mockResolvedValue(true)
+    const d = deps({ androidShare })
+    const r = await shareReceiptWhatsapp(order(), 'Duka', d)
+    expect(r.kind).toBe('app-opened')
+    expect(androidShare).toHaveBeenCalledWith(expect.any(Blob), expect.any(String), expect.any(String), '254712345678')
+    expect(d.openExternal).not.toHaveBeenCalled()
+  })
+  it('falls back to the normal path when the bridge fails', async () => {
+    const d = deps({ androidShare: vi.fn().mockRejectedValue(new Error('no whatsapp')) })
+    const r = await shareReceiptWhatsapp(order(), 'Duka', d)
+    expect(r.kind).toBe('app-opened')
+    expect(d.openExternal).toHaveBeenCalledTimes(1)
+  })
+})

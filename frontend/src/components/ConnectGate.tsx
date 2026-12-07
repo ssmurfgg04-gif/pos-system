@@ -12,9 +12,13 @@
 import { useEffect, useState } from 'react'
 import { serverUrl, setServerUrl, clearServerUrl } from '../lib/api'
 import { Wifi, ArrowRight, AlertTriangle, Store } from 'lucide-react'
+import { LedgerTill, isAndroidApp } from '../lib/androidTill'
 
 function inApk(): boolean {
-  return typeof (window as unknown as { Capacitor?: unknown }).Capacitor !== 'undefined'
+  // @capacitor/core defines window.Capacitor even in a plain browser once
+  // imported (androidTill.ts), so ask whether we are really native.
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+  return !!cap?.isNativePlatform?.()
 }
 
 async function probeHealth(base: string): Promise<boolean> {
@@ -118,6 +122,16 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
           {state === 'checking' ? 'Checking…' : 'Connect'}
           {state !== 'checking' && <ArrowRight size={16} strokeWidth={2.5} aria-hidden />}
         </button>
+
+        {isAndroidApp() && (
+          <button
+            type="button"
+            onClick={async () => { clearServerUrl(); await LedgerTill.setMode({ mode: 'standalone' }); window.location.reload() }}
+            className="w-full text-[12px] text-ink-muted underline"
+          >
+            No till computer? Use this phone as the till
+          </button>
+        )}
 
         {serverUrl() && !inApk() && (
           <button

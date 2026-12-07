@@ -110,6 +110,24 @@ func TestParseCallbackCancelled(t *testing.T) {
 	}
 }
 
+// L4: amounts are rounded to cents, not truncated (0.29 -> 29, not 28).
+func TestParseCallbackRoundsAmount(t *testing.T) {
+	for _, tc := range []struct {
+		amount string
+		want   int64
+	}{{"0.29", 29}, {"1160.00", 116000}, {"19.99", 1999}} {
+		body := `{"Body":{"stkCallback":{"CheckoutRequestID":"ws_CO_R","ResultCode":0,` +
+			`"CallbackMetadata":{"Item":[{"Name":"Amount","Value":` + tc.amount + `}]}}}}`
+		cb, err := ParseCallback([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cb.AmountCents != tc.want {
+			t.Errorf("amount %s: got %d cents, want %d", tc.amount, cb.AmountCents, tc.want)
+		}
+	}
+}
+
 func TestParseCallbackRejects(t *testing.T) {
 	bad := []string{``, `not json`, `{"Body":{}}`, `{"Body":{"stkCallback":{"ResultCode":0}}}`}
 	for _, b := range bad {

@@ -59,9 +59,9 @@ func main() {
 			fmt.Println("read sig:", err)
 			os.Exit(1)
 		}
-		pub, ok := update.UpdateSigningPubKey()
-		if !ok {
-			fmt.Println("no signing key embedded/env — nothing to verify against")
+		pub, err := update.UpdateSigningPubKey()
+		if err != nil {
+			fmt.Println(err)
 			os.Exit(1)
 		}
 		valid := update.VerifyManifestSignature(pub, args[0], assetsJSON, string(sig))
@@ -76,9 +76,9 @@ func main() {
 			fmt.Println("cloud manifest fetch failed (this is what tills see):", err)
 			os.Exit(1)
 		}
-		pub, ok := update.UpdateSigningPubKey()
-		if !ok {
-			fmt.Println("no signing key embedded — tills would accept UNSIGNED manifests (transition mode)")
+		pub, err := update.UpdateSigningPubKey()
+		if err != nil {
+			fmt.Println(err)
 			os.Exit(1)
 		}
 		valid := update.VerifyManifestSignature(pub, m.Tag, m.AssetsJSON, m.Sig)

@@ -87,13 +87,14 @@ Key properties:
 identity, complete through verify + the HMAC webhoook relay
 (`internal/services/payments_paystack_cloud.go`).
 
-### Daraja route (per-shop direct)
+### Daraja route (retired)
 
-Shops with their own Safaricom credentials push directly from the till
-(`internal/mpesa/daraja.go`); completion rides the public
-`/api/v1/payments/mpesa/callback` endpoint (fail-closed amount gate) plus
-the STK query sweeper. Buni legs are excluded from this sweeper by the
-`BUNI-` checkout-id prefix.
+The direct Daraja provider was retired in v1.4.4 and the public
+`/api/v1/payments/mpesa/callback` webhook was removed with it: it needed no
+credential, so anyone who knew a checkout id could forge a completion.
+Checkout ids are now server-side only. Buni callbacks land on the
+token-checked `buni-callback` cloud function and reach the till through
+`SweepBuni`, which feeds them to the same fail-closed amount gate.
 
 ### Manual receipt entry
 

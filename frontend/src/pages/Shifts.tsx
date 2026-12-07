@@ -3,6 +3,8 @@
 // Z = the frozen close-out with counted cash and signed-off variance).
 
 import { useEffect, useState } from 'react'
+import { t } from '../lib/i18n'
+import { useNet } from '../offline/heartbeat'
 import { api, Shift, ShiftReport } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { Button, Card, EmptyState, Field, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs } from '../components/ui'
@@ -58,12 +60,12 @@ export function Shifts() {
         actions={
           <div className="flex items-center gap-2">
             {current && (
-              <Button variant="ghost" size="sm" onClick={() => openReport()} title="X report, live totals so far">
-                <FileText size={14} strokeWidth={2.5} aria-hidden /> X report
+              <Button variant="ghost" size="sm" onClick={() => openReport()} title="Today so far">
+                <FileText size={14} strokeWidth={2.5} aria-hidden /> {t('shift.todaySoFar')}
               </Button>
             )}
             {current ? (
-              <Button variant="danger" size="sm" onClick={() => setClosing(current)}>Close shift</Button>
+              <Button variant="danger" size="sm" onClick={() => setClosing(current)}>{t('shift.closeDay')}</Button>
             ) : (
               <Button variant="primary" size="sm" onClick={() => setOpening(true)}>Open shift</Button>
             )}
@@ -72,9 +74,9 @@ export function Shifts() {
       >
         {current ? (
           <div className="grid grid-cols-3 gap-3">
-            <Stat label="Opening float" value={formatMoney(current.openingFloatCents)} />
+            <Stat label={t('shift.startCash')} value={formatMoney(current.openingFloatCents)} />
             <Stat label="Counted at close" value=", " />
-            <Stat label="Variance" value=", " />
+            <Stat label="Short / over" value=", " />
           </div>
         ) : (
           <EmptyState
@@ -98,7 +100,7 @@ export function Shifts() {
         {!history ? (
           <div className="py-12 flex justify-center"><Spinner /></div>
         ) : (
-          <Table head={['When', 'Who', 'Float', 'Expected', 'Counted', 'Variance', 'Status', 'Z']}>
+          <Table head={['When', 'Who', 'Cash at start', 'Expected', 'Counted', 'Short / over', 'Status', 'Report']}>
             {(tab === 'mine' ? shown.filter((s) => s.userId === user?.id) : shown).map((s) => (
               <tr key={s.id}>
                 <td className="px-3 py-2.5 text-[13px] text-ink-muted">
@@ -128,7 +130,7 @@ export function Shifts() {
                   <button
                     onClick={() => openReport(s.id)}
                     className="text-[12px] font-bold text-brand hover:underline"
-                    title={s.closedAt ? 'Z report, frozen close-out' : 'X report, live totals'}
+                    title={s.closedAt ? 'Day closed' : 'Today so far'}
                   >
                     {s.closedAt ? 'Z' : 'X'}
                   </button>
@@ -170,7 +172,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 // (nothing is final) and Z once it's closed (the signed-off close-out).
 function ShiftReportModal({ report, loading, onClose }: { report: ShiftReport | null; loading: boolean; onClose: () => void }) {
   return (
-    <Modal open onClose={onClose} title={report && !report.open ? 'Z report, shift close-out' : 'X report, shift so far'} size="sm">
+    <Modal open onClose={onClose} title={report && !report.open ? t('shift.dayClosed') : t('shift.todaySoFar')} size="sm">
       {loading || !report ? (
         <div className="py-10 flex justify-center"><Spinner /></div>
       ) : (
@@ -195,21 +197,21 @@ function ShiftReportModal({ report, loading, onClose }: { report: ShiftReport | 
             {report.otherCents > 0 && <Row2 label="Other tenders" value={formatMoney(report.otherCents)} />}
           </div>
           <div className="border border-line rounded-input divide-y divide-line bg-surface-muted">
-            <Row2 label="Opening float" value={formatMoney(report.shift.openingFloatCents)} />
-            <Row2 label={report.open ? 'Cash expected NOW' : 'Cash expected'} value={formatMoney(report.expectedCashCents)} bold />
+            <Row2 label={t('shift.startCash')} value={formatMoney(report.shift.openingFloatCents)} />
+            <Row2 label={report.open ? 'Cash that should be in the drawer now' : 'Cash that should be in the drawer'} value={formatMoney(report.expectedCashCents)} bold />
             {!report.open && <Row2 label="Counted" value={formatMoney(report.countedCents)} bold />}
             {!report.open && (
               <Row2
-                label="Variance"
-                value={`${report.varianceCents > 0 ? '+' : ''}${formatMoney(report.varianceCents)}`}
+                label="Short / over"
+                value={report.varianceCents === 0 ? t('shift.exact') : report.varianceCents < 0 ? t('shift.short', { amount: formatMoney(-report.varianceCents) }) : t('shift.over', { amount: formatMoney(report.varianceCents) })}
                 bold
                 tone={report.varianceCents === 0 ? 'paid' : Math.abs(report.varianceCents) > 10000 ? 'danger' : 'pending'}
               />
             )}
           </div>
           {report.open && (
-            <p className="text-[11.5px] text-ink-subtle">
-              X report, nothing is final yet. Count the drawer when you close; the Z report freezes these numbers.
+            <p className="text-[13px] text-ink-subtle">
+              Nothing is final yet. Count the cash when you close the day; the numbers are then saved.
             </p>
           )}
         </div>
@@ -238,7 +240,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: () => voi
     setError('')
     try {
       await api.post('/api/v1/shifts/open', { openingFloatCents: float })
-      toast.success('Shift opened', `Float ${formatMoney(float)}`)
+      toast.success('Shift opened', `Cash at start ${formatMoney(float)}`)
       onDone()
     } catch (e: any) {
       setError(e?.message)
@@ -252,11 +254,11 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       <>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={go} disabled={busy}>
-          {busy ? <Spinner className="border-t-brand-ink" /> : 'Open with this float'}
+          {busy ? <Spinner className="border-t-brand-ink" /> : 'Start with this cash'}
         </Button>
       </>
     }>
-      <Field label="Opening float (cash in drawer)" hint="Count the drawer before you start.">
+      <Field label={t('shift.startCash')} hint="Count the cash in the drawer before you start.">
         <MoneyInput value={float} onCents={setFloat} autoFocus />
       </Field>
       {error && <p role="alert" className="text-danger-text text-sm font-semibold mt-2">{error}</p>}
@@ -275,7 +277,7 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
     try {
       const closed = await api.post<Shift>('/api/v1/shifts/close', { countedCents: counted })
       const v = closed.varianceCents
-      toast.success('Shift closed', v === 0 ? 'Perfect count, zero variance' : `Variance ${v > 0 ? '+' : ''}${centsToAmount(v)}`)
+      toast.success(t('shift.dayClosed'), v === 0 ? t('shift.exact') : v < 0 ? t('shift.short', { amount: centsToAmount(-v) }) : t('shift.over', { amount: centsToAmount(v) }))
       onDone()
     } catch (e: any) {
       setError(e?.message)
@@ -285,15 +287,16 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
   }
 
   return (
-    <Modal open onClose={onClose} title="Close shift" size="sm" footer={
+    <Modal open onClose={onClose} title={t('shift.closeDay')} size="sm" footer={
       <>
         <Button variant="ghost" onClick={onClose}>Keep open</Button>
         <Button variant="primary" onClick={go} disabled={busy}>
-          {busy ? <Spinner className="border-t-brand-ink" /> : 'Close shift'}
+          {busy ? <Spinner className="border-t-brand-ink" /> : t('shift.closeDay')}
         </Button>
       </>
     }>
-      <Field label="Counted cash in drawer" hint={`Opened with ${formatMoney(shift.openingFloatCents)}. Expected is computed from cash sales.`}>
+      {!useNet.getState().online && <p role="status" className="text-pending-text text-[13px] font-semibold mb-2">{t('shift.offlineWarn')}</p>}
+      <Field label={t('shift.countNow')} hint={`Started with ${formatMoney(shift.openingFloatCents)}. We add the cash sales to know what should be there.`}>
         <MoneyInput value={counted} onCents={setCounted} autoFocus />
       </Field>
       {error && <p role="alert" className="text-danger-text text-sm font-semibold mt-2">{error}</p>}

@@ -651,7 +651,7 @@ func TestAdversarialProbeBugCallbackCompletesVoidedOrder(t *testing.T) {
 	oid := int64(order["id"].(float64))
 	pays, _ := order["payments"].([]any)
 	p0, _ := pays[0].(map[string]any)
-	coID, _ := p0["checkoutRequestId"].(string)
+	coID := checkoutIDOf(t, engine, p0)
 	if coID == "" {
 		t.Fatalf("no checkout id: %v", p0)
 	}
@@ -670,7 +670,7 @@ func TestAdversarialProbeBugCallbackCompletesVoidedOrder(t *testing.T) {
 			}},
 		}},
 	}
-	if c := a5Code(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", cb); c != 200 {
+	if c := relayCallback(t, engine, cb).Code; c != 200 {
 		t.Fatalf("callback: %d", c)
 	}
 	w = do(t, engine, "GET", fmt.Sprintf("/api/v1/orders/%d", oid), cashier, nil)
@@ -1493,7 +1493,7 @@ func TestAdversarialProbeBugZeroAmountCallbackMarksPaidSilently(t *testing.T) {
 	oid := int64(order["id"].(float64))
 	pays, _ := order["payments"].([]any)
 	p0, _ := pays[0].(map[string]any)
-	coID, _ := p0["checkoutRequestId"].(string)
+	coID := checkoutIDOf(t, engine, p0)
 	if coID == "" {
 		t.Fatalf("no checkout id: %v", p0)
 	}
@@ -1507,7 +1507,7 @@ func TestAdversarialProbeBugZeroAmountCallbackMarksPaidSilently(t *testing.T) {
 			}},
 		}},
 	}
-	if c := a5Code(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", cb); c != 200 {
+	if c := relayCallback(t, engine, cb).Code; c != 200 {
 		t.Fatalf("callback: %d", c)
 	}
 	w = do(t, engine, "GET", "/api/v1/orders/"+itoa64(oid), cashier, nil)

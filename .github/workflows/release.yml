@@ -66,7 +66,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version-file: go.mod # honours the toolchain line (patched Go)
 
       - uses: actions/setup-node@v4
         with:
@@ -97,9 +97,30 @@ jobs:
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "release: $TAG (version $VERSION, publish=$PUBLISH)"
 
+      # Only commits already on main get signed and shipped to the fleet:
+      # a tag pushed on a side branch or a stray commit is refused here.
+      - name: Refuse tags that are not on main
+        if: github.ref_type == 'tag'
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::tag ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) is not on main — refusing to build, sign or publish it"
+            exit 1
+          fi
+
       - name: Frontend deps
         working-directory: frontend
         run: npm ci
+
+      # Same quality gate as ci.yml's tests job, on THIS commit, before
+      # anything is built or signed: a tag on a broken commit never ships.
+      - name: Test gate (go vet + go test + tsc + vitest)
+        run: |
+          set -euo pipefail
+          mkdir -p frontend/dist && touch frontend/dist/index.html
+          go vet ./...
+          go test ./... -count=1 -timeout 40m
+          (cd frontend && npx tsc --noEmit -p . && npm test)
 
       - name: Build all installers from this exact commit
         env:
@@ -144,8 +165,9 @@ jobs:
           # a plain answer, not as a bare signature mismatch below (and not
           # on tills).
           python3 - <<'EOF'
-          import base64, re
-          priv = base64.b64decode("${{ secrets.OTA_SIGNING_KEY }}")
+          import base64, os, re
+          # Read from the env var, never interpolated into this script's text.
+          priv = base64.b64decode(os.environ["LEDGERPOS_UPDATE_PRIV_KEY"])
           assert len(priv) == 64, f"OTA_SIGNING_KEY is {len(priv)} bytes, want 64 (base64 ed25519 seed||pub)"
           pub_half = base64.b64encode(priv[32:]).decode()
           embedded = re.search(r'embeddedSigningPubKey = "([^"]+)"',
@@ -304,7 +326,7 @@ jobs:
             exit 0
           fi
           python3 scripts/netlify_build.py
-          npx --yes netlify-cli@latest deploy \
+          npx --yes netlify-cli@27.23.0 deploy \
             --dir frontend/dist \
             --site "$NETLIFY_SITE_ID" \
             --auth "$NETLIFY_AUTH_TOKEN" \

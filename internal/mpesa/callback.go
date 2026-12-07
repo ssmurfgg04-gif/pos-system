@@ -2,14 +2,15 @@ package mpesa
 
 // callback.go — the shared async-callback decoder. Extracted from the
 // retired Daraja provider (v1.4.4): Buni posts the SAME Daraja-shaped
-// STK callback envelope, so the public M-Pesa webhook and the Buni relay
-// both parse through here. The parser is provider-agnostic — keep it
+// STK callback envelope, which the Buni relay (SweepBuni) parses through
+// here. (The public webhook was removed — see ARCHITECTURE.md.) The parser is provider-agnostic — keep it
 // even though the Daraja push provider itself is gone.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 )
 
 // CallbackResult is the parsed async webhook body (Daraja nests everything).
@@ -63,7 +64,8 @@ func ParseCallback(body []byte) (CallbackResult, error) {
 			switch item.Name {
 			case "Amount":
 				if v, ok := item.Value.(float64); ok {
-					res.AmountCents = int64(v * 100)
+					// Round, never truncate: 0.29*100 is 28.999… in float64.
+					res.AmountCents = int64(math.Round(v * 100))
 				}
 			case "MpesaReceiptNumber":
 				if v, ok := item.Value.(string); ok {

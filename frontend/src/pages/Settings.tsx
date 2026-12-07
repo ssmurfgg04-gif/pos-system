@@ -4,7 +4,9 @@
 // admin, printer target + test print, the audit log, and System (backups
 // + demo data reset).
 
+import { LanguageSwitch } from '../components/LanguageSwitch'
 import { useEffect, useRef, useState } from 'react'
+import { AndroidTillPanel } from '../components/AndroidTillPanel'
 import {
   api,
   AuditEntry,
@@ -20,7 +22,7 @@ import {
   VerifyVerdict,
   VoidReason,
   WhatsappJob,
-  backendMode, SystemHealth,
+  backendMode, SystemHealth, ApiError,
 } from '../lib/api'
 import { resetDemo } from '../demo/backend'
 import { useBranding } from '../stores/branding'
@@ -206,8 +208,10 @@ export function Settings() {
           )}
         </div>
 
+        {tab === 'system' && <AndroidTillPanel />}
         {tab === 'store' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2"><LanguageSwitch /></div>
             <Field label="App name" hint="Shown in the browser title and login screen">
               <Input value={values.app_name ?? ''} onChange={(e) => set('app_name', e.target.value)} />
             </Field>
@@ -590,11 +594,22 @@ export function Settings() {
               {update && update.lastError && <p className="text-[12px] text-danger-text mt-1">Last check error: {update.lastError}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="ghost" disabled={undoing} onClick={async () => {
-                  if (!confirm('Undo the last update?\n\nThe app will restore the pre-update databases and previous build. Anything recorded since the update is snapshotted first, so nothing is lost. The app restarts by itself.')) return
+                  if (!confirm('Undo the last update?\n\nThe app will restore the pre-update databases and previous build. The app restarts by itself.')) return
                   setUndoing(true)
                   try {
-                    await api.post('/api/v1/system/update/undo')
-                    toast.success('Rolling back', 'The app is restoring the previous version and restarting.')
+                    let res: { keptAt?: string; ordersSince?: number }
+                    try {
+                      res = await api.post('/api/v1/system/update/undo')
+                    } catch (e: any) {
+                      // Sales since the update: the server names the count and
+                      // waits for an explicit second confirmation.
+                      if (!(e instanceof ApiError) || !e.body?.needsConfirm) throw e
+                      if (!confirm(`${e.message}\n\nThose sales will no longer show in reports or the drawer after the undo.`)) return
+                      res = await api.post('/api/v1/system/update/undo', { confirm: true })
+                    }
+                    toast.success('Rolling back', res?.ordersSince
+                      ? `Sales since the update were saved to ${res.keptAt}. The app is restarting.`
+                      : 'The app is restoring the previous version and restarting.')
                   } catch (e: any) {
                     toast.error('Undo failed', e?.message)
                   } finally {

@@ -2,31 +2,35 @@
 // public); on reconnect — and once at startup when the queue is non-empty —
 // replays the queued checkouts through /sync.
 //
-// Hardening rules (no lost / no duplicated sales):
+// No lost / no duplicated sales (H3):
 //  - flush works in small batches, one bad payload can't block the rest;
-//  - a per-item BUSINESS rejection (4xx with an error string) is dropped
-//    after surfacing — the server saw and refused the sale for good reason
-//    (e.g. insufficient stock before the catalog caught up);
+//  - a sale the server RECORDED leaves the queue — when it was recorded
+//    with a problem (stock below zero, M-Pesa code not confirmed) the owner
+//    gets a "check this sale" note; the order itself carries the flag;
+//  - a sale the server REFUSED for a business reason is never deleted: it
+//    stays in the queue marked "needs attention" (shown on every screen)
+//    until the owner sends it again or removes it on purpose;
 //  - a per-item SERVER failure (5xx / malformed response) keeps the sale
-//    queued with attempts+1 — retried with backoff on later flushes;
-//  - a whole-request network failure keeps everything queued untouched;
-//  - after MAX_FLUSH_ATTEMPTS a stubborn sale is parked as failed (kept in
-//    the queue, flagged red in the UI) instead of vanishing.
-// In demo mode the in-browser backend is always "online" — the loop is a
-// no-op so the offline banner never shows on a static deploy.
+//    queued with attempts+1 — retried on later flushes;
+//  - a whole-request network failure keeps everything queued untouched.
+// In demo mode the in-browser backend is always reachable; the
+// 'pos-demo-offline' switch (lib/api demoOffline) simulates an outage.
 
-import { api, Order, demoForced } from '../lib/api'
+import { api, demoForced, demoOffline } from '../lib/api'
 import { create } from 'zustand'
 import {
-  drainQueue, queueSize, failedQueueSize, removeFromQueue, markQueueAttempt,
+  drainQueue, removeFromQueue, markQueueAttempt, markNeedsAttention,
   QueuedCheckout,
 } from './queue'
 import { toast } from '../stores/toasts'
 
 interface NetState {
   online: boolean
+  /** sales waiting to send (includes the ones needing attention) */
   pending: number
   failed: number
+  /** sales the server refused — kept for the owner to resolve */
+  attention: number
   setOnline: (v: boolean) => void
   setPending: (n: number) => void
   setFailed: (n: number) => void
@@ -37,13 +41,18 @@ export const useNet = create<NetState>((set) => ({
   online: navigator.onLine,
   pending: 0,
   failed: 0,
+  attention: 0,
   setOnline: (v) => set({ online: v }),
   setPending: (n) => set({ pending: n }),
   setFailed: (n) => set({ failed: n }),
   refreshPending: async () => {
     try {
-      const [pending, failed] = await Promise.all([queueSize(), failedQueueSize()])
-      set({ pending, failed })
+      const all = await drainQueue()
+      set({
+        pending: all.length,
+        failed: all.filter((q) => (q.attempts || 0) > 0 && !q.needsAttention).length,
+        attention: all.filter((q) => q.needsAttention).length,
+      })
     } catch {
       /* storage unavailable — queue is inert */
     }
@@ -58,7 +67,10 @@ interface SyncResult {
   rejected?: boolean
   clientUuid: string
   orderId: number
+  orderNumber?: string
   error?: string
+  needsReview?: boolean
+  reviewNote?: string
 }
 
 function flushOnce(queued: QueuedCheckout[]): Promise<SyncResult[]> {
@@ -67,14 +79,22 @@ function flushOnce(queued: QueuedCheckout[]): Promise<SyncResult[]> {
   })
 }
 
-export async function flushQueue(): Promise<Order[]> {
-  if (flushing) return []
+export interface FlushSummary {
+  sent: number
+  reviewed: number
+  attention: number
+  retry: number
+}
+
+export async function flushQueue(): Promise<FlushSummary> {
+  const summary: FlushSummary = { sent: 0, reviewed: 0, attention: 0, retry: 0 }
+  if (flushing) return summary
   flushing = true
-  const created: Order[] = []
   try {
-    const queued = await drainQueue()
-    let removed = 0
-    let failedLeft = 0
+    const all = await drainQueue()
+    // Parked sales wait for the owner; the rest go now.
+    const queued = all.filter((q) => !q.needsAttention)
+    const parkedBefore = all.length - queued.length
     for (let i = 0; i < queued.length; i += FLUSH_BATCH) {
       const batch = queued.slice(i, i + FLUSH_BATCH)
       let results: SyncResult[]
@@ -85,57 +105,59 @@ export async function flushQueue(): Promise<Order[]> {
         // queued untouched; the next healthy heartbeat retries.
         break
       }
-      // A 2xx with a per-item error list means the server processed the
-      // batch. Distinguish business rejections from server trouble.
       for (const r of results) {
-        if (!r.error) {
+        if (!r.error && r.orderId) {
           await removeFromQueue(r.clientUuid)
-          removed++
+          summary.sent++
+          if (r.needsReview) {
+            summary.reviewed++
+            toast.info(`Sale ${r.orderNumber || ''} sent, please check it`.replace('  ', ' '), r.reviewNote || 'It is marked in Sales for the owner to check.')
+          }
           continue
         }
-        // The server flags DEFINITIVE refusals with `rejected: true`
-        // (sentinel-matched — stock, credit limit, duplicate receipt…).
-        // For older servers that lack the flag, fall back to exact
-        // sentinel texts. An unknown/5xx error is NEVER deletion-worthy:
-        // the old contains() matching ate real sales whenever an
-        // unfamiliar message merely contained a word like "invalid".
-        if (r.rejected === true || isBusinessRejection(r.error)) {
-          toast.error('Offline sale rejected', r.error)
-          await removeFromQueue(r.clientUuid)
-          removed++
+        if (r.rejected === true || isBusinessRejection(r.error || '')) {
+          // H3: the server refused it, but the customer already paid.
+          // Keep it for the owner — never delete a sale automatically.
+          await markNeedsAttention(r.clientUuid, r.error || 'refused')
+          summary.attention++
         } else {
-          await markQueueAttempt(r.clientUuid, r.error)
-          failedLeft++
+          await markQueueAttempt(r.clientUuid, r.error || 'no answer')
+          summary.retry++
           const q = batch.find((b) => b.clientUuid === r.clientUuid)
-          if (q && (q.attempts || 0) + 1 >= MAX_FLUSH_ATTEMPTS) {
+          if (q && (q.attempts || 0) + 1 === MAX_FLUSH_ATTEMPTS) {
             toast.error(
-              `Offline sale parked after ${MAX_FLUSH_ATTEMPTS} tries`,
-              'Show it to the owner, check Reports → Orders for duplicates before re-entering it.',
+              `A sale could not be sent after ${MAX_FLUSH_ATTEMPTS} tries`,
+              'It is still saved on this phone and will keep trying. Tell the owner.',
             )
-            // Kept in the queue (flagged failed) — never auto-deleted.
           }
         }
       }
     }
-    // Badge counts come straight from what this flush observed — no
-    // extra full-queue drains (queueSize + failedQueueSize each used to
-    // re-walk every record after every flush).
-    const pendingLeft = Math.max(0, queued.length - removed)
-    useNet.getState().setPending(pendingLeft)
-    useNet.getState().setFailed(failedLeft)
-    if (removed > 0) {
-      toast.success(`Synced ${removed} offline sale${removed > 1 ? 's' : ''}`)
+    const attention = parkedBefore + summary.attention
+    useNet.setState({
+      pending: Math.max(0, all.length - summary.sent),
+      failed: summary.retry,
+      attention,
+    })
+    if (summary.attention > 0) {
+      toast.error(
+        `${summary.attention} sale${summary.attention > 1 ? 's' : ''} need${summary.attention > 1 ? '' : 's'} attention`,
+        'They are saved. Tap the orange bar at the top to see them.',
+      )
+    }
+    if (summary.sent > 0) {
+      toast.success(`Sent ${summary.sent} offline sale${summary.sent > 1 ? 's' : ''}`)
     }
   } finally {
     flushing = false
   }
-  return created
+  return summary
 }
 
 // Legacy fallback for servers older than the `rejected` flag: match the
 // EXACT sentinel texts the backend can produce (services/orders.go), never
 // substrings like "invalid" — proxy pages and new error strings must stay
-// transient so a sale is retried instead of silently deleted.
+// transient so a sale is retried. (Either way nothing is deleted now.)
 const BUSINESS_REJECTION_TEXTS = [
   'insufficient stock',
   'invalid state transition',
@@ -145,9 +167,8 @@ const BUSINESS_REJECTION_TEXTS = [
   'tab would exceed customer credit limit',
   'not enough store credit',
   'not enough loyalty points',
-  'not found',
 ]
-function isBusinessRejection(err: string): boolean {
+export function isBusinessRejection(err: string): boolean {
   const e = (err || '').toLowerCase()
   return BUSINESS_REJECTION_TEXTS.some((t) => e.includes(t))
 }
@@ -155,12 +176,22 @@ function isBusinessRejection(err: string): boolean {
 let started = false
 
 export function startHeartbeat() {
-  if (demoForced()) {
-    useNet.getState().setOnline(true)
-    return
-  }
   if (started) return
   started = true
+  if (demoForced()) {
+    // Demo: the backend lives in the page; only the simulated outage
+    // switch can take it "offline".
+    const demoCheck = async () => {
+      const was = useNet.getState().online
+      const now = !demoOffline()
+      useNet.getState().setOnline(now)
+      if (now && (!was || useNet.getState().pending - useNet.getState().attention > 0)) await flushQueue()
+    }
+    useNet.getState().refreshPending()
+    setInterval(demoCheck, 2000)
+    demoCheck()
+    return
+  }
   useNet.getState().refreshPending()
 
   const check = async () => {
@@ -171,8 +202,8 @@ export function startHeartbeat() {
       useNet.getState().setOnline(true)
       // Flush on reconnect AND at startup — a sale queued before an app
       // restart must not wait for a network flap to sync.
-      const pending = useNet.getState().pending
-      if (!was || pending > 0) {
+      const { pending, attention } = useNet.getState()
+      if (!was || pending - attention > 0) {
         await flushQueue()
       }
     } catch {

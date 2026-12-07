@@ -164,7 +164,7 @@ func TestMoneyBoundsOverflow(t *testing.T) {
 	engine, admin, cashier, _ := newTestServer(t)
 	huge := []map[string]any{
 		{"items": []map[string]any{{"productId": 1, "qtyMilli": 100001000}}, "paymentMethod": "cash", "clientUuid": "o1"},
-		{"items": []map[string]any{{"productId": 1, "qtyMilli": 9007199254740993000}}, "paymentMethod": "cash", "clientUuid": "o2"},
+		{"items": []map[string]any{{"productId": 1, "qtyMilli": uint64(9007199254740993000)}}, "paymentMethod": "cash", "clientUuid": "o2"},
 	}
 	for i, body := range huge {
 		w := do(t, engine, "POST", "/api/v1/orders/checkout", cashier, body)
@@ -174,9 +174,9 @@ func TestMoneyBoundsOverflow(t *testing.T) {
 	}
 	// Absurd catalog prices rejected at write time.
 	for _, body := range []map[string]any{
-		{"sku": "BIG1", "name": "Big", "categoryId": 1, "priceCents": 1000000000001},
+		{"sku": "BIG1", "name": "Big", "categoryId": 1, "priceCents": int64(1000000000001)},
 		{"sku": "BIGN", "name": "Big Neg", "categoryId": 1, "priceCents": -5},
-		{"sku": "BIGS", "name": "Big Stock", "categoryId": 1, "priceCents": 100, "stockQtyMilli": 1000000001000},
+		{"sku": "BIGS", "name": "Big Stock", "categoryId": 1, "priceCents": 100, "stockQtyMilli": int64(1000000001000)},
 	} {
 		w := do(t, engine, "POST", "/api/v1/products", admin, body)
 		if w.Code != 400 {
@@ -185,14 +185,14 @@ func TestMoneyBoundsOverflow(t *testing.T) {
 	}
 	// Absurd override rejected even with the permission.
 	w := do(t, engine, "POST", "/api/v1/orders/checkout", admin, map[string]any{
-		"items":         []map[string]any{{"productId": 1, "qtyMilli": 1000, "unitPriceCents": 1000000000001}},
+		"items":         []map[string]any{{"productId": 1, "qtyMilli": 1000, "unitPriceCents": int64(1000000000001)}},
 		"paymentMethod": "cash", "clientUuid": "o3",
 	})
 	if w.Code != 400 && w.Code != 422 {
 		t.Fatalf("oversize override should 400/422, got %d", w.Code)
 	}
 	// Absurd stock adjustment rejected.
-	w = do(t, engine, "POST", "/api/v1/products/1/adjust-stock", admin, map[string]any{"deltaMilli": 100000001000})
+	w = do(t, engine, "POST", "/api/v1/products/1/adjust-stock", admin, map[string]any{"deltaMilli": int64(100000001000)})
 	if w.Code != 400 {
 		t.Fatalf("oversize adjust should 400, got %d", w.Code)
 	}

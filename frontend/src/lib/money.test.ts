@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { taxFromInclusive, taxFromExclusive } from './money'
+import { taxFromInclusive, taxFromExclusive, redeemValueCents } from './money'
 
 // GOLDEN FIXTURES — cross-language contract with internal/money/tax_test.go
 // (the Go canonical helper). Both tables MUST stay identical (same inputs,
@@ -28,5 +28,19 @@ describe('VAT golden fixtures (must match internal/money/tax_test.go)', () => {
   it.each(rows)('taxFromInclusive(%d, %v) = %d / taxFromExclusive = %d', (amount, pct, inc, exc) => {
     expect(taxFromInclusive(amount, pct)).toBe(inc)
     expect(taxFromExclusive(amount, pct)).toBe(exc)
+  })
+})
+
+describe('loyalty redemption mirrors services.Checkout (M7)', () => {
+  it('uses the shop point value, not a hardcoded 100 cents', () => {
+    expect(redeemValueCents(10, 100000, 500, 50)).toBe(5000)
+  })
+  it('caps at the shop max percent and trims to whole points', () => {
+    // total 10,000 cents, 30% cap = 3,000; points worth 700 → 4 whole points = 2,800
+    expect(redeemValueCents(100, 10000, 700, 30)).toBe(2800)
+  })
+  it('falls back to server defaults for bad settings', () => {
+    expect(redeemValueCents(10, 100000, -1, 200)).toBe(1000)
+    expect(redeemValueCents(0, 100000, 100, 50)).toBe(0)
   })
 })

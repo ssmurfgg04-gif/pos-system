@@ -199,38 +199,63 @@ func (s *Service) GetCustomerOrders(customerID int64, p *auth.Principal) ([]mode
 // (topup +, redeem −); loyalty_points moves on kind = loyalty.
 func recordLedgerTx(tx *sql.Tx, rebind func(string) string, customerID, orderID int64,
 	kind string, amountCents, pointsDelta int64, note string, by int64) error {
-	// v1.7.0: apply the money first, THEN write the ledger row with the
-	// balance it produced (SmartPOS's customer_account_transactions
-	// balance_after pattern). The snapshot is what makes a drifted
-	// customers.balance_cents projection provable after the fact.
-	var balAfter int64
+	balAfter, err := applyLedgerBalanceTx(tx, rebind, customerID, kind, amountCents, pointsDelta)
+	if err != nil {
+		return err
+	}
+	return insertLedgerRowTx(tx, rebind, customerID, orderID, kind, amountCents, pointsDelta, note, by, balAfter, ledgerMeta{})
+}
+
+// applyLedgerBalanceTx moves the customer's projection columns for one
+// ledger movement and returns the balance it produced.
+//
+// v1.7.0: apply the money first, THEN write the ledger row with the
+// balance it produced (SmartPOS's customer_account_transactions
+// balance_after pattern). The snapshot is what makes a drifted
+// customers.balance_cents projection provable after the fact.
+func applyLedgerBalanceTx(tx *sql.Tx, rebind func(string) string, customerID int64,
+	kind string, amountCents, pointsDelta int64) (int64, error) {
 	if kind == models.LedgerCreditTopup || kind == models.LedgerCreditRedeem || kind == models.LedgerRefund {
 		if _, err := tx.Exec(rebind(`
                         UPDATE customers SET store_credit_cents = store_credit_cents + ?, updated_at = ? WHERE id = ?`),
 			amountCents, nowStamp(), customerID); err != nil {
-			return err
+			return 0, err
 		}
-		if err := tx.QueryRow(rebind(`SELECT COALESCE(balance_cents,0) FROM customers WHERE id = ?`), customerID).Scan(&balAfter); err != nil {
-			return err
-		}
-	} else {
-		if _, err := tx.Exec(rebind(`
+	} else if _, err := tx.Exec(rebind(`
                 UPDATE customers SET balance_cents = balance_cents + ?,
                         loyalty_points = loyalty_points + ?, updated_at = ? WHERE id = ?`),
-			amountCents, pointsDelta, nowStamp(), customerID); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(rebind(`SELECT COALESCE(balance_cents,0) FROM customers WHERE id = ?`), customerID).Scan(&balAfter); err != nil {
-			return err
-		}
+		amountCents, pointsDelta, nowStamp(), customerID); err != nil {
+		return 0, err
 	}
-	if _, err := tx.Exec(rebind(`
-                INSERT INTO customer_ledger (customer_id, order_id, kind, amount_cents, points_delta, note, created_by, created_at, balance_after)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		customerID, orderID, kind, amountCents, pointsDelta, note, by, nowStamp(), balAfter); err != nil {
-		return err
+	var balAfter int64
+	if err := tx.QueryRow(rebind(`SELECT COALESCE(balance_cents,0) FROM customers WHERE id = ?`), customerID).Scan(&balAfter); err != nil {
+		return 0, err
 	}
-	return nil
+	return balAfter, nil
+}
+
+// ledgerMeta is a ledger row's sync bookkeeping. The zero value is a fresh
+// local movement: a new stable uuid, stamped now, not yet synced.
+type ledgerMeta struct {
+	uuid      string // customer_ledger.client_uuid, travels as ledgerUuid
+	createdAt string
+	syncedAt  string // non-empty = never (re-)emit this row
+}
+
+// insertLedgerRowTx writes one customer_ledger row.
+func insertLedgerRowTx(tx *sql.Tx, rebind func(string) string, customerID, orderID int64,
+	kind string, amountCents, pointsDelta int64, note string, by, balAfter int64, m ledgerMeta) error {
+	if m.uuid == "" {
+		m.uuid = randToken(16)
+	}
+	if m.createdAt == "" {
+		m.createdAt = nowStamp()
+	}
+	_, err := tx.Exec(rebind(`
+                INSERT INTO customer_ledger (customer_id, order_id, kind, amount_cents, points_delta, note, created_by, created_at, balance_after, client_uuid, synced_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		customerID, orderID, kind, amountCents, pointsDelta, note, by, m.createdAt, balAfter, m.uuid, m.syncedAt)
+	return err
 }
 
 // recordLedgerTxNoBalance records ONLY the ledger row — the caller has
@@ -245,13 +270,7 @@ func recordLedgerTxNoBalance(tx *sql.Tx, rebind func(string) string, customerID,
 	if err := tx.QueryRow(rebind(`SELECT COALESCE(balance_cents,0) FROM customers WHERE id = ?`), customerID).Scan(&balAfter); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(rebind(`
-                INSERT INTO customer_ledger (customer_id, order_id, kind, amount_cents, points_delta, note, created_by, created_at, balance_after)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		customerID, orderID, kind, amountCents, pointsDelta, note, by, nowStamp(), balAfter); err != nil {
-		return err
-	}
-	return nil
+	return insertLedgerRowTx(tx, rebind, customerID, orderID, kind, amountCents, pointsDelta, note, by, balAfter, ledgerMeta{})
 }
 
 // CustomerLedger returns newest-first entries for one customer.
@@ -533,7 +552,10 @@ func (s *Service) SettleTab(orderID int64, method, receiptCode string, p *auth.P
 			return result, err
 		}
 		s.Audit(p.ID, p.Username, "TAB_SETTLED", "order", result.Number, method)
-		s.EmitLedger(customerID, models.LedgerPayment, -result.TotalCents, 0, "tab settled "+result.Number)
+		// C1: through the emit-once path (it stamps synced_at), never a
+		// bare EmitLedger — that left the row unsynced and the backfill
+		// emitted it a second time, erasing the tab twice on other tills.
+		s.emitLedgerForOrder(orderID)
 	}
 	return s.GetOrder(orderID)
 }

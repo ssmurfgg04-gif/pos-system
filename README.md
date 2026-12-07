@@ -297,7 +297,9 @@ sensitive ever appears in the Settings UI.
 - Put the binary on a disk that survives reboots; the SQLite file *is*
   the till. WAL mode + `synchronous=NORMAL` is the right trade for a POS.
 - Run it behind Caddy/nginx for TLS if terminals connect over Wi-Fi you
-  don't fully trust. The API uses a strict origin allowlist (same-origin + dev hosts + the Android client; extras via CORS_EXTRA_ORIGINS) (LAN appliance)
+  don't fully trust. Set `TRUSTED_PROXIES` to the proxy's address (comma-
+  separated IPs/CIDRs) so per-client rate limits see the real client IP;
+  by default `X-Forwarded-For` is ignored. The API uses a strict origin allowlist (same-origin + dev hosts + the Android client; extras via CORS_EXTRA_ORIGINS) (LAN appliance)
  , scope that down if you expose it publicly.
 - `GET /api/v1/health` for uptime checks; the audit log is under
   Settings → Audit log.

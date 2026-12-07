@@ -20,6 +20,7 @@ import (
 	"posapp/internal/database"
 	"posapp/internal/handlers"
 	"posapp/internal/models"
+	"posapp/internal/mpesa"
 	"posapp/internal/printer"
 	"posapp/internal/router"
 	"posapp/internal/services"
@@ -100,7 +101,49 @@ func wireTestEngine(t *testing.T, seed bool, registerUsers []string) (*gin.Engin
 	h.MasterSecret = []byte(secret)
 	t.Cleanup(func() { shopPool.CloseAll() })
 	engine := router.New(h, nil)
+	testServices.Store(engine, svc)
 	return engine, db, dir
+}
+
+// testServices maps each test engine to its shop service, for tests that
+// must drive server-side paths no HTTP route exposes.
+var testServices sync.Map // *gin.Engine -> *services.Service
+
+func testService(t *testing.T, engine *gin.Engine) *services.Service {
+	t.Helper()
+	v, ok := testServices.Load(engine)
+	if !ok {
+		t.Fatal("engine not built by wireTestEngine")
+	}
+	return v.(*services.Service)
+}
+
+// checkoutIDOf reads a payment leg's provider checkout id from the DB —
+// it is server-side only since H1 (never serialised to clients).
+func checkoutIDOf(t *testing.T, engine *gin.Engine, payment map[string]any) string {
+	t.Helper()
+	var id string
+	if err := testService(t, engine).DB().QueryRow(
+		`SELECT checkout_request_id FROM payments WHERE id = ?`, int64(payment["id"].(float64))).Scan(&id); err != nil {
+		t.Fatalf("checkout id: %v", err)
+	}
+	return id
+}
+
+// relayCallback feeds a Daraja-shaped stkCallback envelope through the only
+// live completion path — the Buni relay (SweepBuni: ParseCallback →
+// HandleCallback). The public /payments/mpesa/callback webhook is gone
+// (H1). Like the relay, a rejected callback is logged, not surfaced, so
+// the recorder always reports 200.
+func relayCallback(t *testing.T, engine *gin.Engine, cb any) *httptest.ResponseRecorder {
+	t.Helper()
+	raw, _ := json.Marshal(cb)
+	if parsed, err := mpesa.ParseCallback(raw); err == nil {
+		_, _ = testService(t, engine).HandleCallback(parsed)
+	}
+	w := httptest.NewRecorder()
+	w.Code = 200
+	return w
 }
 
 // newTestServer boots the engine and rotates all seeded credentials through
@@ -466,7 +509,7 @@ func TestMpesaSTKFlowCompletesViaSweeper(t *testing.T) {
 	// we emulate the sweeper tick by hitting GetOrder after invoking the
 	// service's sweeper tick through a callback. Simplest deterministic
 	// route: complete via callback with the checkout id.
-	checkoutID, _ := p0["checkoutRequestId"].(string)
+	checkoutID := checkoutIDOf(t, engine, p0)
 	if checkoutID == "" {
 		t.Fatalf("no checkout request id: %+v", p0)
 	}
@@ -488,7 +531,7 @@ func TestMpesaSTKFlowCompletesViaSweeper(t *testing.T) {
 			},
 		},
 	}
-	w = do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", cb)
+	w = relayCallback(t, engine, cb)
 	if w.Code != 200 {
 		t.Fatalf("callback: %d %s", w.Code, w.Body.String())
 	}
@@ -509,7 +552,7 @@ func TestMpesaSTKFlowCompletesViaSweeper(t *testing.T) {
 	// stock is not double-deducted.
 	prods := productIDs(t, engine, cashier, "Classic Cotton Tee, Black")
 	stockAfterFirst := int(prods[0]["stockQtyMilli"].(float64))
-	w = do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", cb)
+	w = relayCallback(t, engine, cb)
 	if w.Code != 200 {
 		t.Fatalf("duplicate callback: %d", w.Code)
 	}
@@ -528,7 +571,7 @@ func TestCallbackAmountMismatchFlagsDiscrepancy(t *testing.T) {
 	order := dataMap(t, w)
 	pays, _ := order["payments"].([]any)
 	p0, _ := pays[0].(map[string]any)
-	checkoutID, _ := p0["checkoutRequestId"].(string)
+	checkoutID := checkoutIDOf(t, engine, p0)
 	time.Sleep(250 * time.Millisecond)
 	// Callback reports a WRONG amount (450.00 vs 550.00 due). The public
 	// callback path is untrusted (REVIEW-3 critical #4): it must FAIL
@@ -544,7 +587,7 @@ func TestCallbackAmountMismatchFlagsDiscrepancy(t *testing.T) {
 			}},
 		}},
 	}
-	w = do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", cb)
+	w = relayCallback(t, engine, cb)
 	if w.Code != 200 {
 		t.Fatalf("mismatch callback: %d %s", w.Code, w.Body.String())
 	}

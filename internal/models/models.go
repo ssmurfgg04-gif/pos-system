@@ -182,6 +182,16 @@ type CheckoutRequest struct {
 	DiscountLabel string         `json:"discountLabel"` // e.g. "staff 10%", "negotiated"
 	RedeemPoints  int64          `json:"redeemPoints"`  // loyalty points spent as payment (permission-gated)
 	SplitPayments []SplitLeg     `json:"splitPayments"` // optional mixed tender (part cash, part M-Pesa…)
+
+	// Offline replay facts (sent by the till's offline queue, honoured only
+	// on /sync). A sale rung up while the server was unreachable already
+	// happened: the money changed hands at OfflineCapturedAt, at the shelf
+	// price of that moment, by OfflineCashierID.
+	MpesaReceipt      string `json:"mpesaReceipt,omitempty"`      // M-Pesa code typed at the till (manual mode)
+	OfflineCapturedAt string `json:"offlineCapturedAt,omitempty"` // RFC3339 time the sale was rung up
+	OfflineCashierID  int64  `json:"offlineCashierId,omitempty"`  // who rang it up
+	// Replay is set by Service.Sync only — never from JSON.
+	Replay bool `json:"-"`
 }
 
 // SplitLeg is one tender in a mixed payment. Loyalty redemption is NOT a
@@ -229,9 +239,9 @@ type Payment struct {
 	AmountCents       int64  `json:"amountCents"`
 	Status            string `json:"status"`
 	Phone             string `json:"phone"`
-	Email             string `json:"email"`             // paystack: address the charge was opened for
-	MpesaReceipt      string `json:"mpesaReceipt"`      // mpesa code, or the paystack reference once completed
-	CheckoutRequestID string `json:"checkoutRequestId"` // daraja checkout id, or paystack reference
+	Email             string `json:"email"`        // paystack: address the charge was opened for
+	MpesaReceipt      string `json:"mpesaReceipt"` // mpesa code, or the paystack reference once completed
+	CheckoutRequestID string `json:"-"`            // provider checkout id: server-side only (H1 — it was the key to forging a completion)
 	ResultDesc        string `json:"resultDesc"`
 	Discrepancy       bool   `json:"discrepancy"`
 	CreatedAt         string `json:"createdAt"`
@@ -885,6 +895,12 @@ type SyncResult struct {
 	// deleted — the old string-matching frontend deleted real sales when an
 	// unfamiliar error merely CONTAINED a word like "invalid".
 	Rejected bool `json:"rejected,omitempty"`
+	// NeedsReview=true means the sale WAS recorded but something about it
+	// needs the owner (stock went below zero, the M-Pesa code could not be
+	// confirmed, a stopped product was sold). The till drops it from the
+	// queue; the order carries discrepancy=1 and a timeline note.
+	NeedsReview bool   `json:"needsReview,omitempty"`
+	ReviewNote  string `json:"reviewNote,omitempty"`
 }
 
 type ManualEntryRequest struct {
@@ -910,6 +926,10 @@ type PaymentConfig struct {
 	} `json:"mpesa"`
 	CreditEnabled  bool `json:"creditEnabled"`
 	LoyaltyEnabled bool `json:"loyaltyEnabled"`
+	// The till's points estimate must use the shop's real loyalty rules
+	// (M7) — the same values Checkout caps redemption with.
+	LoyaltyPointCents int `json:"loyaltyPointCents"`
+	LoyaltyMaxPercent int `json:"loyaltyMaxPercent"`
 }
 
 func FmtTime(t time.Time) string {
