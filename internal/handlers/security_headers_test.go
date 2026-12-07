@@ -38,10 +38,10 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	if w.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Error("Referrer-Policy must be no-referrer")
 	}
-	// The M-Pesa callback (public, no auth) must carry the headers too —
-	// it is exactly the endpoint an attacker poke would reach first.
-	w2 := do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", map[string]any{"Body": map[string]any{}})
+	// Public unauthenticated endpoints must carry the headers too —
+	// they are exactly what an attacker poke would reach first.
+	w2 := do(t, engine, "POST", "/api/v1/auth/login", "", map[string]any{})
 	if w2.Header().Get("Content-Security-Policy") == "" {
-		t.Error("public callback missing CSP")
+		t.Error("public login endpoint missing CSP")
 	}
 }

@@ -30,7 +30,7 @@ func TestForgedCallbackWrongAmountCannotComplete(t *testing.T) {
 	oid := int64(order["id"].(float64))
 	pays, _ := order["payments"].([]any)
 	p0, _ := pays[0].(map[string]any)
-	coID, _ := p0["checkoutRequestId"].(string)
+	coID := checkoutIDOf(t, engine, p0)
 	if coID == "" {
 		t.Fatalf("no checkout id: %v", p0)
 	}
@@ -64,7 +64,7 @@ func TestForgedCallbackWrongAmountCannotComplete(t *testing.T) {
 
 	// 1. Forged success with a 1-shilling amount: the endpoint acks 200
 	// (no information leak to the forger) but the sale must NOT complete.
-	if c := do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", forged(1.0, "FAKE111111")).Code; c != 200 {
+	if c := relayCallback(t, engine, forged(1.0, "FAKE111111")).Code; c != 200 {
 		t.Fatalf("forged callback should ack 200, got %d", c)
 	}
 	o, p := readOrder()
@@ -88,7 +88,7 @@ func TestForgedCallbackWrongAmountCannotComplete(t *testing.T) {
 			}},
 		}},
 	}
-	if c := do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", cb0).Code; c != 200 {
+	if c := relayCallback(t, engine, cb0).Code; c != 200 {
 		t.Fatalf("zero-amount callback ack: %d", c)
 	}
 	if o, _ = readOrder(); o["status"] == "PAID" {
@@ -98,7 +98,7 @@ func TestForgedCallbackWrongAmountCannotComplete(t *testing.T) {
 	// 3. No over-blocking: the authoritative result (correct amount, as the
 	// STK-Query sweeper re-query or /recheck would deliver) completes the
 	// sale and heals the FAILED marking.
-	if c := do(t, engine, "POST", "/api/v1/payments/mpesa/callback", "", forged(float64(stored)/100, "REAL333333")).Code; c != 200 {
+	if c := relayCallback(t, engine, forged(float64(stored)/100, "REAL333333")).Code; c != 200 {
 		t.Fatalf("real callback ack: %d", c)
 	}
 	o, p = readOrder()

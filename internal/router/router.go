@@ -14,7 +14,9 @@ import (
 )
 
 // New builds the gin engine. Public: health, login, PIN, pin-users,
-// branding, M-Pesa callback, and the embedded SPA. Everything else needs
+// branding, and the embedded SPA. (No M-Pesa webhook: Daraja was retired
+// in v1.4.4 and Buni callbacks land on the token-checked cloud function,
+// which the till claims via SweepBuni.) Everything else needs
 // Bearer auth plus the route's permission.
 func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	r := gin.New()
@@ -115,7 +117,6 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	api.POST("/auth/signup", h.Signup)
 	api.GET("/branding", h.Branding)
 	api.GET("/settings/logo", h.GetLogo)
-	api.POST("/payments/mpesa/callback", h.MpesaCallback)
 	// Product photos are marketing content served to <img> tags (which
 	// cannot send Authorization headers) — public like the brand logo.
 	api.GET("/products/:id/image", h.GetProductImage)

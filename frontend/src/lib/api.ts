@@ -460,7 +460,6 @@ export interface Payment {
   phone: string
   email?: string
   mpesaReceipt: string
-  checkoutRequestId?: string
   resultDesc: string
   discrepancy: boolean
   createdAt: string

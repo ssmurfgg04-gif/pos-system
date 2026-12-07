@@ -6,13 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"posapp/internal/models"
-	"posapp/internal/mpesa"
 	"posapp/internal/services"
 )
-
-func mpesaParse(raw []byte) (mpesa.CallbackResult, error) {
-	return mpesa.ParseCallback(raw)
-}
 
 func parseI64(s string) (int64, error) {
 	return strconv.ParseInt(s, 10, 64)

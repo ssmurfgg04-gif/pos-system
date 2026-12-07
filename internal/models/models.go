@@ -229,9 +229,9 @@ type Payment struct {
 	AmountCents       int64  `json:"amountCents"`
 	Status            string `json:"status"`
 	Phone             string `json:"phone"`
-	Email             string `json:"email"`             // paystack: address the charge was opened for
-	MpesaReceipt      string `json:"mpesaReceipt"`      // mpesa code, or the paystack reference once completed
-	CheckoutRequestID string `json:"checkoutRequestId"` // daraja checkout id, or paystack reference
+	Email             string `json:"email"`        // paystack: address the charge was opened for
+	MpesaReceipt      string `json:"mpesaReceipt"` // mpesa code, or the paystack reference once completed
+	CheckoutRequestID string `json:"-"`            // provider checkout id: server-side only (H1 — it was the key to forging a completion)
 	ResultDesc        string `json:"resultDesc"`
 	Discrepancy       bool   `json:"discrepancy"`
 	CreatedAt         string `json:"createdAt"`

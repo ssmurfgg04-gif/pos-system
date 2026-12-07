@@ -40,7 +40,6 @@ type H struct {
 	MasterSecret []byte
 	LoginRL      *auth.RateLimiter
 	PinRL        *auth.RateLimiter
-	CallbackRL   *auth.RateLimiter
 	// PinUsersRL blunts cross-origin grind attacks on the PUBLIC
 	// /auth/pin-users endpoint (staff list). CORS allowlisting closes the
 	// browser attack; this keeps even same-origin/LAN hammering slow.
@@ -78,10 +77,6 @@ func New(db *database.DB, st *settings.Store, svc *services.Service, hub *ws.Hub
 		// LAN client has its own IP), tight enough to make spraying
 		// hundreds of usernames useless.
 		IPRL: auth.NewRateLimiter(60*time.Second, 30),
-		// Callbacks are rare (one per STK push); throttling kills
-		// blind checkout_request_id guessing without touching Daraja
-		// retries (minutes apart).
-		CallbackRL: auth.NewRateLimiter(60*time.Second, 20),
 		// PIN-pad list is fetched once per till screen load; 60/min
 		// per IP covers a whole shop of terminals while capping the
 		// 4-digit-space enumeration grind.

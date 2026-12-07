@@ -1226,7 +1226,6 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     return { token: issueToken(u), user: userDTO(u), teamCode: 'KIAMBU-MAIN', storeName: brandingDTO().store_name || 'Main Store', roleName: inv.roleName } as T
   }
   if (m === 'GET' && p === '/branding') return brandingDTO() as T
-  if (m === 'POST' && p === '/payments/mpesa/callback') return { ResultCode: 0 } as T
 
   // Public product photo (like the real route, <img> tags can't auth).
   const pubImg = p.match(/^\/products\/(\d+)\/image$/)
