@@ -17,15 +17,16 @@ package update
 // the sig covers exactly what the owner signed — any edit to either row
 // invalidates it.
 //
-// Transition: when UpdateSigningPubKey() returns "" (no key embedded),
-// verification is skipped with a loud log line — that state exists only
-// for fleets that predate signing. This fleet ships a key, so manifests
-// must carry update_manifest_sig.
+// There is no unsigned "transition mode" any more: this fleet ships a key,
+// manifests must carry update_manifest_sig, and a key that cannot be
+// resolved (bad override, bad const) refuses the manifest — it never
+// downgrades to accepting unsigned ones (H3).
 
 import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 )
@@ -39,22 +40,20 @@ const signingPayloadVersion = "update_manifest_v1"
 // shipping a release (tills trust the key compiled into them).
 const embeddedSigningPubKey = "XDXBwPx5mDrjJabYhDzOEyHI7ILepLqFeaS1aTqQ4Co="
 
-// UpdateSigningPubKey resolves the verification key: the embedded const
-// wins; LEDGERPOS_UPDATE_PUB_KEY env overrides (tests, key rotation
-// rehearsals). Empty = signing not enforced (transition mode).
-func UpdateSigningPubKey() (ed25519.PublicKey, bool) {
-	b64 := strings.TrimSpace(os.Getenv("LEDGERPOS_UPDATE_PUB_KEY"))
-	if b64 == "" {
-		b64 = embeddedSigningPubKey
-	}
-	if b64 == "" {
-		return nil, false
+// UpdateSigningPubKey resolves the verification key: the embedded const,
+// unless LEDGERPOS_UPDATE_PUB_KEY overrides it (tests, key rotation
+// rehearsals). A set-but-malformed override is a hard error — a typo or a
+// hostile environment must never switch signature checks off.
+func UpdateSigningPubKey() (ed25519.PublicKey, error) {
+	src, b64 := "embedded key", embeddedSigningPubKey
+	if env := strings.TrimSpace(os.Getenv("LEDGERPOS_UPDATE_PUB_KEY")); env != "" {
+		src, b64 = "LEDGERPOS_UPDATE_PUB_KEY", env
 	}
 	raw, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil || len(raw) != ed25519.PublicKeySize {
-		return nil, false
+		return nil, fmt.Errorf("update signing key (%s) is not a base64 ed25519 public key — auto-OTA refused", src)
 	}
-	return ed25519.PublicKey(raw), true
+	return ed25519.PublicKey(raw), nil
 }
 
 // ManifestSigningPayload builds the exact byte string the owner signs

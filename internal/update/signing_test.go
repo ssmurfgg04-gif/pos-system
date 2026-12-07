@@ -58,9 +58,9 @@ func TestManifestSignatureRoundTrip(t *testing.T) {
 // transition mode (no verification at all).
 func TestEmbeddedKeyParses(t *testing.T) {
 	t.Setenv("LEDGERPOS_UPDATE_PUB_KEY", "")
-	pub, ok := UpdateSigningPubKey()
-	if !ok {
-		t.Fatal("embedded key missing — signing would NOT be enforced in production")
+	pub, err := UpdateSigningPubKey()
+	if err != nil {
+		t.Fatalf("embedded key unusable — every till would refuse OTA: %v", err)
 	}
 	if len(pub) != ed25519.PublicKeySize {
 		t.Fatalf("embedded key size = %d", len(pub))

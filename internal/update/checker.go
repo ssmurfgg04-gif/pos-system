@@ -35,7 +35,16 @@ type Checker struct {
 	assetSHA  string
 	checkedAt string
 	lastErr   string
+	// signed: the current release info came from a cloud manifest whose
+	// ed25519 signature verified on the LAST refresh. Cleared by any
+	// refresh that did not verify (GitHub fallback, offline, pulled).
+	signed bool
+	// The staged download and the release it belongs to (M1): auto-OTA
+	// installs it only while it is still that signed, published release.
 	staged    string
+	stagedDir string
+	stagedTag string
+	stagedSHA string
 }
 
 // NewChecker builds the checker; current is main.version ("dev" disables).
@@ -66,13 +75,24 @@ func (c *Checker) Available() bool {
 	return c.available
 }
 
-// HasVerifiedAsset reports whether the picked asset carries a cloud
-// manifest SHA-256. Unattended (auto-OTA) installs require it; GitHub
-// fallback assets are manual-install only.
+// HasVerifiedAsset reports whether the picked asset comes from a cloud
+// manifest that verified on the last refresh and carries a SHA-256.
+// Unattended (auto-OTA) installs require it; GitHub fallback assets are
+// manual-install only.
 func (c *Checker) HasVerifiedAsset() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.assetSHA != ""
+	return c.signed && c.assetSHA != ""
+}
+
+// StagedIsCurrent reports whether the staged download is exactly the
+// current, signed, still-published release for this platform (same tag,
+// same SHA-256). A release pulled or replaced after staging fails this.
+func (c *Checker) StagedIsCurrent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.staged != "" && c.signed && c.available && c.assetSHA != "" &&
+		c.stagedTag == c.latest && strings.EqualFold(c.stagedSHA, c.assetSHA)
 }
 
 // Refresh checks once. The cloud manifest (app_config in the fleet
@@ -84,6 +104,7 @@ func (c *Checker) Refresh(ctx context.Context) {
 		return
 	}
 	rel, err := c.checkSignedCloudManifest(ctx)
+	signed := err == nil
 	if err != nil {
 		log.Printf("[update] cloud manifest: %v, falling back to GitHub", err)
 		apiBase := c.store.Get("update_api_base")
@@ -95,6 +116,7 @@ func (c *Checker) Refresh(ctx context.Context) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.checkedAt = time.Now().Format(time.RFC3339)
+	c.signed = signed
 	if err != nil {
 		c.lastErr = err.Error()
 		log.Printf("[update] check failed: %v", err)
@@ -104,11 +126,23 @@ func (c *Checker) Refresh(ctx context.Context) {
 	c.latest = rel.Tag
 	c.notes = rel.Notes
 	c.available = IsNewer(c.current, rel.Tag)
-	if asset := CurrentPlatformAsset(rel); asset.URL != "" {
-		c.assetURL = asset.URL
-		c.assetName = asset.Name
-		c.assetSHA = asset.SHA256
+	// Always replace the asset fields: a release without an asset for this
+	// platform must not leave the previous release's URL/SHA behind.
+	asset := CurrentPlatformAsset(rel)
+	c.assetURL, c.assetName, c.assetSHA = asset.URL, asset.Name, asset.SHA256
+	// A staged file for another release (pulled, superseded) is dropped.
+	if c.staged != "" && (c.stagedTag != c.latest || !strings.EqualFold(c.stagedSHA, c.assetSHA)) {
+		log.Printf("[update] dropping staged %s: no longer the published release", c.stagedTag)
+		c.clearStagedLocked()
 	}
+}
+
+// clearStagedLocked removes the staged download. Caller holds c.mu.
+func (c *Checker) clearStagedLocked() {
+	if c.stagedDir != "" {
+		os.RemoveAll(c.stagedDir)
+	}
+	c.staged, c.stagedDir, c.stagedTag, c.stagedSHA = "", "", "", ""
 }
 
 // checkSignedCloudManifest fetches the cloud manifest and enforces the
@@ -116,17 +150,16 @@ func (c *Checker) Refresh(ctx context.Context) {
 // signature is a hard error (→ GitHub fallback, which is manual-install
 // only): an attacker who can write app_config rows can otherwise steer
 // every till at an arbitrary binary whose sha256 they also chose.
-// Transition note: a fleet binary WITHOUT an embedded key skips
-// verification loudly — that mode exists only for pre-signing fleets.
+// An unusable signing key is equally a hard error (H3): there is no
+// unsigned fallback.
 func (c *Checker) checkSignedCloudManifest(ctx context.Context) (Release, error) {
 	m, err := FetchCloudManifest(ctx, "")
 	if err != nil {
 		return Release{}, err
 	}
-	pub, ok := UpdateSigningPubKey()
-	if !ok {
-		log.Printf("[update] WARNING: no signing key embedded — accepting UNSIGNED cloud manifest (transition mode)")
-		return m.Rel, nil
+	pub, err := UpdateSigningPubKey()
+	if err != nil {
+		return Release{}, err
 	}
 	if !VerifyManifestSignature(pub, m.Tag, m.AssetsJSON, m.Sig) {
 		return Release{}, fmt.Errorf("%w (tag %s)", ErrUnsignedManifest, m.Tag)
@@ -152,12 +185,15 @@ func (c *Checker) StartLoop(ctx context.Context) {
 	}
 }
 
-// Download fetches the picked asset into the OS temp dir; remembers the
-// path. Cloud-manifest assets are SHA-256 verified — a corrupted or
-// tampered download is deleted and refused, never staged for install.
+// Download fetches the picked asset into a fresh private temp dir (0700,
+// unpredictable name — another local user can neither pre-create nor
+// swap the file) and remembers the path together with the release tag and
+// SHA-256 it was verified against. Cloud-manifest assets are SHA-256
+// verified — a corrupted or tampered download is deleted and refused,
+// never staged for install.
 func (c *Checker) Download(ctx context.Context) (string, error) {
 	c.mu.Lock()
-	url, name, wantSHA := c.assetURL, c.assetName, c.assetSHA
+	url, name, wantSHA, tag := c.assetURL, c.assetName, c.assetSHA, c.latest
 	c.mu.Unlock()
 	if url == "" {
 		return "", fmt.Errorf("no staged update available (check first)")
@@ -175,31 +211,72 @@ func (c *Checker) Download(ctx context.Context) (string, error) {
 	if resp.StatusCode != 200 {
 		return "", fmt.Errorf("download: status %d", resp.StatusCode)
 	}
-	dst := filepath.Join(os.TempDir(), name)
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	dir, err := os.MkdirTemp("", "ledgerpos-update-*") // created 0700
 	if err != nil {
+		return "", err
+	}
+	dst := filepath.Join(dir, filepath.Base(name))
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		os.RemoveAll(dir)
 		return "", err
 	}
 	hasher := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(f, hasher), resp.Body); err != nil {
 		f.Close()
-		os.Remove(dst)
+		os.RemoveAll(dir)
 		return "", err
 	}
 	if err := f.Close(); err != nil {
-		os.Remove(dst)
+		os.RemoveAll(dir)
 		return "", err
 	}
 	if wantSHA != "" {
 		if got := hex.EncodeToString(hasher.Sum(nil)); !strings.EqualFold(got, wantSHA) {
-			os.Remove(dst)
+			os.RemoveAll(dir)
 			return "", fmt.Errorf("download failed integrity check (sha256 mismatch), update refused")
 		}
 	}
 	c.mu.Lock()
-	c.staged = dst
+	c.clearStagedLocked()
+	c.staged, c.stagedDir, c.stagedTag, c.stagedSHA = dst, dir, tag, wantSHA
 	c.mu.Unlock()
 	return dst, nil
+}
+
+// VerifiedStaged returns the staged path after re-hashing it against the
+// SHA-256 it was downloaded for, right before it is executed. A file that
+// changed on disk since the download is deleted and refused. (GitHub
+// fallback assets carry no digest; those are manual installs only.)
+func (c *Checker) VerifiedStaged() (string, error) {
+	c.mu.Lock()
+	path, want := c.staged, c.stagedSHA
+	c.mu.Unlock()
+	if path == "" {
+		return "", fmt.Errorf("nothing staged, download first")
+	}
+	if want == "" {
+		return path, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	f.Close()
+	if err != nil {
+		return "", err
+	}
+	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), want) {
+		c.mu.Lock()
+		if c.staged == path {
+			c.clearStagedLocked()
+		}
+		c.mu.Unlock()
+		return "", fmt.Errorf("staged update changed on disk (sha256 mismatch), install refused")
+	}
+	return path, nil
 }
 
 // Staged returns the downloaded asset path ("", if none).

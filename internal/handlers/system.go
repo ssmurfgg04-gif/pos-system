@@ -189,9 +189,9 @@ func (h *H) svcDefault() *services.Service {
 // Windows appliance), auto-apply refuses above - the exe could never be
 // replaced while this process holds it.
 func (h *H) ApplyStagedUpdate(actor string) error {
-	staged := h.Updater.Staged()
-	if staged == "" {
-		return errors.New("nothing staged, download first")
+	staged, err := h.Updater.VerifiedStaged()
+	if err != nil {
+		return err
 	}
 	archive, err := h.PreUpdateSnapshot(h.Version)
 	if err != nil {
@@ -234,17 +234,14 @@ func (h *H) AutoApplyTick(ctx context.Context) {
 	if h.OnQuit == nil {
 		return
 	}
-	// Unattended installs require the SHA-256-verified cloud manifest; the
-	// GitHub fallback has no digest, so a tampered download must never be
-	// applied by itself (the owner can still install it manually).
-	if !h.Updater.HasVerifiedAsset() {
+	// Unattended installs require the signed, SHA-256-verified cloud
+	// manifest; the GitHub fallback has no digest, so a tampered download
+	// must never be applied by itself (the owner can still install it
+	// manually). A release pulled after it was staged is not installed.
+	if !h.Updater.Available() || !h.Updater.HasVerifiedAsset() {
 		return
 	}
-	st := h.Updater.Status()
-	if !h.Updater.Available() && st["staged"] != true {
-		return
-	}
-	if h.Updater.Staged() == "" {
+	if !h.Updater.StagedIsCurrent() {
 		dlCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
 		if _, err := h.Updater.Download(dlCtx); err != nil {
@@ -263,7 +260,10 @@ func (h *H) AutoApplyTick(ctx context.Context) {
 			return
 		}
 	}
-	log.Printf("[ota] till idle, applying staged update %s", h.Version)
+	if !h.Updater.StagedIsCurrent() { // re-checked: a refresh may have run meanwhile
+		return
+	}
+	log.Printf("[ota] till idle, applying staged update %s (running %s)", h.Updater.Status()["latest"], h.Version)
 	if err := h.ApplyStagedUpdate("auto-ota"); err != nil {
 		log.Printf("[ota] apply failed, retried next tick: %v", err)
 	}
