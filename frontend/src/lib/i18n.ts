@@ -1,0 +1,232 @@
+// Tiny i18n layer: English + Kiswahili for the cashier-facing screens
+// (sell, pay, receipt, offline bar, closing the day). No dependency — a
+// flat dictionary and a zustand store; ~2 KB. English is the source text
+// and the fallback for any key a language lacks.
+//
+// Swahili is everyday Kenyan shop Swahili ("Lipa", "Jumla", "Chenji",
+// "Funga siku"), not a word-for-word translation. M-Pesa, KES and product
+// names stay as they are.
+
+import { create } from 'zustand'
+
+export type Lang = 'en' | 'sw'
+export const LANGS: { code: Lang; label: string }[] = [
+  { code: 'en', label: 'English' },
+  { code: 'sw', label: 'Kiswahili' },
+]
+
+const en = {
+  // navigation
+  'nav.sell': 'Sell',
+  'nav.salesToday': 'Sales today',
+  'nav.stock': 'Stock',
+  'nav.more': 'More',
+  'nav.menu': 'Menu',
+  // offline bar
+  'offline.title': 'Offline',
+  'offline.waiting': '{n} sales waiting to send',
+  'offline.waiting1': '1 sale waiting to send',
+  'offline.none': 'Sales are saved on this phone',
+  'offline.sending': 'Back online, sending {n} sales…',
+  'offline.attention': '{n} need attention',
+  'offline.view': 'View',
+  'offline.sendNow': 'Send now',
+  'queue.title': 'Sales saved on this phone',
+  'queue.empty': 'Nothing waiting. Every sale has been sent.',
+  'queue.attentionHelp': 'The shop system could not record these sales. The money was taken, so they are kept here. Check the reason, then send again or remove.',
+  'queue.waitingHelp': 'These will send by themselves when the internet is back.',
+  'queue.sendAgain': 'Send again',
+  'queue.remove': 'Remove',
+  'queue.removeConfirm': 'Remove this sale for good? Only do this if it was entered again by hand. It will not be in your sales.',
+  'queue.mpesaCode': 'M-Pesa code {code}',
+  'queue.cash': 'Cash',
+  'queue.retrying': 'Trying again ({n})',
+  'queue.close': 'Close',
+  // cart + sell
+  'cart.title': 'Cart',
+  'cart.empty': 'Cart is empty',
+  'cart.emptyHint': 'Tap products or scan',
+  'cart.total': 'Total',
+  'cart.items': '{n} items',
+  'cart.charge': 'Charge',
+  'cart.clear': 'Clear',
+  'cart.remove': 'Remove {name}',
+  'cart.less': 'One less {name}',
+  'cart.more': 'One more {name}',
+  'cart.back': 'Back to cart',
+  // pay
+  'pay.howPaying': 'How is the customer paying?',
+  'pay.cash': 'Cash',
+  'pay.mpesa': 'M-Pesa',
+  'pay.tab': 'Pay later',
+  'pay.credit': 'Store credit',
+  'pay.split': 'Two ways',
+  'pay.moreOptions': 'More (name, email, discount)',
+  'pay.lessOptions': 'Hide extra details',
+  'pay.phone': 'Customer phone',
+  'pay.received': 'Cash received',
+  'pay.change': 'Change',
+  'pay.short': 'Short by {amount}',
+  'pay.sendPrompt': 'Send M-Pesa prompt · {amount}',
+  'pay.takeCash': 'Take cash · {amount}',
+  'pay.offlineMpesaTitle': 'No internet: enter the M-Pesa code',
+  'pay.offlineMpesaHelp': 'Ask the customer to pay to the shop Till/Paybill, then type the code from their SMS. The sale is saved now and the code is checked when the internet is back.',
+  'pay.mpesaCode': 'M-Pesa code (10 letters/numbers)',
+  'pay.mpesaCodeBad': 'An M-Pesa code has 10 letters and numbers, like SJK1ABC2DE.',
+  'pay.saveOfflineMpesa': 'Save sale · {amount}',
+  'pay.savedOffline': 'Sale saved on this phone',
+  'pay.savedOfflineBody': 'It will send by itself when the internet is back.',
+  'pay.savedOfflineMpesa': 'Code saved, it will be checked when online.',
+  'pay.waiting': 'Waiting for the customer to pay…',
+  'pay.checkAgain': 'Check again',
+  'pay.enterCode': 'Enter M-Pesa code instead',
+  'pay.noInternet': 'No internet. Take cash or enter the M-Pesa code, the sale is saved on this phone.',
+  'pay.failed': 'The sale did not go through. Check the details and try again.',
+  // receipt
+  'receipt.paid': 'Paid',
+  'receipt.newSale': 'New sale',
+  'receipt.whatsapp': 'Share on WhatsApp',
+  'receipt.print': 'Print',
+  // shift close
+  'shift.startCash': 'Cash in drawer at start',
+  'shift.countNow': 'Count the cash now',
+  'shift.short': 'Short by {amount}',
+  'shift.over': 'Over by {amount}',
+  'shift.exact': 'Cash matches',
+  'shift.todaySoFar': 'Today so far',
+  'shift.closeDay': 'Close the day',
+  'shift.dayClosed': 'Day closed',
+  'shift.offlineWarn': 'You are offline. The day will close on this phone and send when the internet is back.',
+  // settings
+  'settings.language': 'Language',
+}
+
+export type MsgKey = keyof typeof en
+
+const sw: Partial<Record<MsgKey, string>> = {
+  'nav.sell': 'Uza',
+  'nav.salesToday': 'Mauzo ya leo',
+  'nav.stock': 'Bidhaa',
+  'nav.more': 'Zaidi',
+  'nav.menu': 'Menyu',
+  'offline.title': 'Hakuna mtandao',
+  'offline.waiting': 'Mauzo {n} yanasubiri kutumwa',
+  'offline.waiting1': 'Mauzo 1 yanasubiri kutumwa',
+  'offline.none': 'Mauzo yanahifadhiwa kwenye simu hii',
+  'offline.sending': 'Mtandao umerudi, tunatuma mauzo {n}…',
+  'offline.attention': '{n} yanahitaji kuangaliwa',
+  'offline.view': 'Angalia',
+  'offline.sendNow': 'Tuma sasa',
+  'queue.title': 'Mauzo yaliyo kwenye simu hii',
+  'queue.empty': 'Hakuna kinachosubiri. Mauzo yote yametumwa.',
+  'queue.attentionHelp': 'Mfumo haukuweza kurekodi mauzo haya. Pesa ilishalipwa, kwa hiyo yamehifadhiwa hapa. Angalia sababu, kisha tuma tena au ondoa.',
+  'queue.waitingHelp': 'Haya yatatumwa yenyewe mtandao ukirudi.',
+  'queue.sendAgain': 'Tuma tena',
+  'queue.remove': 'Ondoa',
+  'queue.removeConfirm': 'Uondoe mauzo haya kabisa? Fanya hivi tu kama uliyaingiza tena kwa mkono. Hayataonekana kwenye mauzo yako.',
+  'queue.mpesaCode': 'Namba ya M-Pesa {code}',
+  'queue.cash': 'Pesa taslimu',
+  'queue.retrying': 'Inajaribu tena ({n})',
+  'queue.close': 'Funga',
+  'cart.title': 'Kikapu',
+  'cart.empty': 'Kikapu ni tupu',
+  'cart.emptyHint': 'Gusa bidhaa au skani',
+  'cart.total': 'Jumla',
+  'cart.items': 'Vitu {n}',
+  'cart.charge': 'Lipisha',
+  'cart.clear': 'Futa',
+  'cart.remove': 'Ondoa {name}',
+  'cart.less': 'Punguza {name}',
+  'cart.more': 'Ongeza {name}',
+  'cart.back': 'Rudi kwa kikapu',
+  'pay.howPaying': 'Mteja analipa vipi?',
+  'pay.cash': 'Pesa taslimu',
+  'pay.mpesa': 'M-Pesa',
+  'pay.tab': 'Lipa baadaye',
+  'pay.credit': 'Salio la duka',
+  'pay.split': 'Njia mbili',
+  'pay.moreOptions': 'Zaidi (jina, barua pepe, punguzo)',
+  'pay.lessOptions': 'Ficha maelezo ya ziada',
+  'pay.phone': 'Simu ya mteja',
+  'pay.received': 'Pesa uliyopokea',
+  'pay.change': 'Chenji',
+  'pay.short': 'Imepungua {amount}',
+  'pay.sendPrompt': 'Tuma ombi la M-Pesa · {amount}',
+  'pay.takeCash': 'Pokea pesa · {amount}',
+  'pay.offlineMpesaTitle': 'Hakuna mtandao: weka namba ya M-Pesa',
+  'pay.offlineMpesaHelp': 'Mwambie mteja alipe kwa Till/Paybill ya duka, kisha andika namba iliyo kwenye SMS yake. Mauzo yanahifadhiwa sasa na namba itakaguliwa mtandao ukirudi.',
+  'pay.mpesaCode': 'Namba ya M-Pesa (herufi/nambari 10)',
+  'pay.mpesaCodeBad': 'Namba ya M-Pesa ina herufi na nambari 10, mfano SJK1ABC2DE.',
+  'pay.saveOfflineMpesa': 'Hifadhi mauzo · {amount}',
+  'pay.savedOffline': 'Mauzo yamehifadhiwa kwenye simu',
+  'pay.savedOfflineBody': 'Yatatumwa yenyewe mtandao ukirudi.',
+  'pay.savedOfflineMpesa': 'Namba imehifadhiwa, itakaguliwa mtandao ukirudi.',
+  'pay.waiting': 'Tunasubiri mteja alipe…',
+  'pay.checkAgain': 'Angalia tena',
+  'pay.enterCode': 'Weka namba ya M-Pesa badala yake',
+  'pay.noInternet': 'Hakuna mtandao. Pokea pesa taslimu au weka namba ya M-Pesa, mauzo yamehifadhiwa kwenye simu.',
+  'pay.failed': 'Mauzo hayajapita. Angalia maelezo kisha jaribu tena.',
+  'receipt.paid': 'Imelipwa',
+  'receipt.newSale': 'Mauzo mapya',
+  'receipt.whatsapp': 'Tuma kwa WhatsApp',
+  'receipt.print': 'Chapisha',
+  'shift.startCash': 'Pesa kwenye droo mwanzoni',
+  'shift.countNow': 'Hesabu pesa sasa',
+  'shift.short': 'Imepungua {amount}',
+  'shift.over': 'Imezidi {amount}',
+  'shift.exact': 'Pesa iko sawa',
+  'shift.todaySoFar': 'Leo hadi sasa',
+  'shift.closeDay': 'Funga siku',
+  'shift.dayClosed': 'Siku imefungwa',
+  'shift.offlineWarn': 'Hakuna mtandao. Siku itafungwa kwenye simu hii na kutumwa mtandao ukirudi.',
+  'settings.language': 'Lugha',
+}
+
+const DICTS: Record<Lang, Partial<Record<MsgKey, string>>> = { en, sw }
+const LS_KEY = 'pos-lang'
+
+function initialLang(): Lang {
+  try {
+    const v = localStorage.getItem(LS_KEY)
+    if (v === 'en' || v === 'sw') return v
+  } catch { /* storage unavailable */ }
+  return 'en'
+}
+
+interface LangState {
+  lang: Lang
+  setLang: (l: Lang) => void
+}
+
+export const useLang = create<LangState>((set) => ({
+  lang: initialLang(),
+  setLang: (lang) => {
+    try { localStorage.setItem(LS_KEY, lang) } catch { /* ignore */ }
+    try { document.documentElement.lang = lang } catch { /* ignore */ }
+    set({ lang })
+  },
+}))
+
+export type Vars = Record<string, string | number>
+
+export function translate(lang: Lang, key: MsgKey, vars?: Vars): string {
+  let s = DICTS[lang][key] ?? en[key] ?? key
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v))
+  return s
+}
+
+/** Non-hook access (toasts, callbacks). */
+export function t(key: MsgKey, vars?: Vars): string {
+  return translate(useLang.getState().lang, key, vars)
+}
+
+/** Hook: re-renders when the language changes. */
+export function useT(): (key: MsgKey, vars?: Vars) => string {
+  const lang = useLang((s) => s.lang)
+  return (key, vars) => translate(lang, key, vars)
+}
+
+/** Every key a language is missing (tests keep Swahili complete). */
+export function missingKeys(lang: Lang): MsgKey[] {
+  return (Object.keys(en) as MsgKey[]).filter((k) => DICTS[lang][k] === undefined)
+}
