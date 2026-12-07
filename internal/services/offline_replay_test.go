@@ -21,7 +21,8 @@ func replayFixture(t *testing.T) (*Service, *auth.Principal, int64) {
 	s.db.QueryRow(`SELECT id FROM products WHERE sku='SKU-P0'`).Scan(&prodID)
 	s.db.QueryRow(`SELECT id FROM users WHERE username='cash1'`).Scan(&userID)
 	s.db.QueryRow(`SELECT id FROM roles WHERE name='Cashier'`).Scan(&roleID)
-	p := &auth.Principal{ID: userID, Username: "cash1", RoleID: roleID, RoleName: "Cashier", Active: true}
+	p := &auth.Principal{ID: userID, Username: "cash1", RoleID: roleID, RoleName: "Cashier", Active: true,
+		Permissions: map[string]bool{"pos.sell": true, "payments.manual": true}}
 	return s, p, prodID
 }
 
@@ -166,5 +167,24 @@ func TestReplayMissingProductIsRejectedNotTransient(t *testing.T) {
 	}})
 	if res[0].Error == "" || !res[0].Rejected {
 		t.Fatalf("missing product should be a definite refusal (till keeps it for the owner): %+v", res[0])
+	}
+}
+
+// /sync needs only pos.sell; a typed code must not confirm payment for a
+// user who could not confirm it by hand online (payments.manual).
+func TestReplayOfflineMpesaNeedsManualPermission(t *testing.T) {
+	s, p, prod := replayFixture(t)
+	p.Permissions = map[string]bool{"pos.sell": true}
+	res := s.Sync(context.Background(), p, []models.CheckoutRequest{{
+		Items:         []models.CheckoutItem{{ProductID: prod, QtyMilli: 1000}},
+		PaymentMethod: models.MethodMpesa, PaymentMode: models.ModeManual,
+		MpesaReceipt: "QWE1RTY2UI", ClientUUID: "offline-mpesa-noperm",
+	}})
+	if res[0].Error != "" || res[0].Rejected || !res[0].NeedsReview {
+		t.Fatalf("sale must be recorded and flagged, not confirmed: %+v", res[0])
+	}
+	o, _ := s.GetOrder(res[0].OrderID)
+	if o.Status != models.OrderPending || !flagged(s, o.ID) {
+		t.Fatalf("status=%s flagged=%v, want PENDING + flagged", o.Status, flagged(s, o.ID))
 	}
 }

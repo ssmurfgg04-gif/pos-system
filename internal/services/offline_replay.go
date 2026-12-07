@@ -127,6 +127,9 @@ func (s *Service) deductBelowZeroTx(tx *sql.Tx, productID, qtyMilli int64) error
 	return err
 }
 
+// errNoManualPerm: the replaying user lacks payments.manual.
+var errNoManualPerm = errors.New("no payments.manual permission")
+
 // replayOne records one queued sale and, for an offline M-Pesa sale, checks
 // the typed receipt code. A code problem never loses the sale.
 func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.CheckoutRequest) models.SyncResult {
@@ -146,8 +149,20 @@ func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.Che
 		res.Error = "no order returned"
 		return res
 	}
+	// A typed code is only trusted from someone allowed to confirm codes
+	// by hand online (payments.manual) — /sync itself needs only pos.sell,
+	// and offline must not be a way around that permission.
+	var noPerm error
+	if code != "" && !p.Can("payments.manual") {
+		noPerm = errNoManualPerm
+	}
 	if code != "" && order.Status == models.OrderPending {
-		if done, cerr := s.ManualConfirm(order.ID, code, p); cerr == nil && done != nil {
+		var done *models.Order
+		cerr := noPerm
+		if cerr == nil {
+			done, cerr = s.ManualConfirm(order.ID, code, p)
+		}
+		if cerr == nil && done != nil {
 			// The money moved when the sale was rung up, not now.
 			s.db.Exec(s.db.Rebind(`UPDATE orders SET paid_at = created_at WHERE id = ?`), order.ID)
 			s.db.Exec(s.db.Rebind(`UPDATE payments SET completed_at = created_at WHERE order_id = ? AND status = 'COMPLETED'`), order.ID)
@@ -160,6 +175,8 @@ func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.Che
 			switch {
 			case errors.Is(cerr, mpesa.ErrInvalidReceipt):
 				why = "is not a valid M-Pesa code"
+			case errors.Is(cerr, errNoManualPerm):
+				why = "was typed by a user who may not confirm M-Pesa codes"
 			case errors.Is(cerr, ErrDuplicateReceipt):
 				why = "was already used on another sale"
 			case cerr != nil:
