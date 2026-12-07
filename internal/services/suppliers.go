@@ -17,9 +17,9 @@ func (s *Service) ListSuppliers(search string) ([]models.Supplier, error) {
                 SELECT id, name, COALESCE(phone,''), COALESCE(email,''), COALESCE(address,''),
                         COALESCE(notes,''), is_active, created_at, updated_at
                 FROM suppliers
-                WHERE name LIKE ? OR phone LIKE ?
+                WHERE LOWER(name) LIKE ? OR phone LIKE ?
                 ORDER BY is_active DESC, name ASC
-                LIMIT 200`), q, q)
+                LIMIT 200`), strings.ToLower(q), q)
 	if err != nil {
 		return nil, err
 	}

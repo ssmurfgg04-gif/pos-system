@@ -508,7 +508,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						return nil, fmt.Errorf("credit leg needs a customer")
 					}
 					var credit int64
-					if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&credit); err != nil {
+					if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&credit); err != nil {
 						tx.Rollback()
 						return nil, err
 					}
@@ -552,7 +552,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			// Points redeemed on a split deduct now; a void refunds them.
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -648,7 +648,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 				// the customer's credit balance inside the same
 				// tx (guarded re-read — balance can move).
 				var credit int64
-				if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&credit); err != nil {
+				if err := tx.QueryRow(`SELECT store_credit_cents FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&credit); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -665,7 +665,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			// Loyalty redemption deducts points for every immediate method.
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -767,7 +767,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			// Points redeemed on a tab deduct now; a void refunds them.
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}
@@ -805,7 +805,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			// refunds them (the discount part just evaporates).
 			if redeemSpent > 0 {
 				var pts int64
-				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`, tabCustomer.ID).Scan(&pts); err != nil {
+				if err := tx.QueryRow(`SELECT loyalty_points FROM customers WHERE id = ?`+s.db.ForUpdate(), tabCustomer.ID).Scan(&pts); err != nil {
 					tx.Rollback()
 					return nil, err
 				}

@@ -97,11 +97,12 @@ jobs:
       # The Postgres DDL is a hand-maintained copy of the sqlite schema —
       # server-mode deployments break when a column lands in one and not
       # the other. A real postgres runs the migration chain here; the test
-      # skips locally when POSTGRES_TEST_DSN is unset.
+      # skips locally when POSTGRES_TEST_DSN is unset. TestPostgresEndToEnd
+      # then signs in, checks out and completes a payment on Postgres.
       - name: go test (postgres dialect)
         env:
           POSTGRES_TEST_DSN: postgres://postgres:postgres@localhost:5432/ledgerpos_test?sslmode=disable
-        run: go test ./internal/database/ -run TestPostgresMigrations -count=1 -v
+        run: go test ./internal/database/ ./internal/services/ -run 'TestPostgres' -count=1 -v
 
 
       - name: frontend tests
