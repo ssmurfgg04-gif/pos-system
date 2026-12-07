@@ -172,3 +172,19 @@ export function normalizePhoneKe(input: string): string | null {
 }
 
 export function getSymbol() { return symbol }
+
+/**
+ * Loyalty redemption value — EXACT mirror of services.Checkout (M7): points
+ * are worth `pointCents` each, capped at `maxPercent` of the order total,
+ * trimmed to whole points when the cap bites. Out-of-range settings fall
+ * back to the server defaults (100 cents, 50%).
+ */
+export function redeemValueCents(points: number, totalCents: number, pointCents = 100, maxPercent = 50): number {
+  if (points <= 0) return 0
+  const pc = pointCents < 0 || !Number.isFinite(pointCents) ? 100 : Math.floor(pointCents)
+  const maxPct = maxPercent < 0 || maxPercent > 100 || !Number.isFinite(maxPercent) ? 50 : Math.floor(maxPercent)
+  const cap = Math.floor((totalCents * maxPct) / 100)
+  let r = points * pc
+  if (r > cap) r = pc > 0 ? cap - (cap % pc) : cap
+  return Math.max(0, r)
+}

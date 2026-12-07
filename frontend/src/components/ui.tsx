@@ -5,7 +5,6 @@
 
 import React, { useEffect, useRef } from 'react'
 import { useToasts } from '../stores/toasts'
-import { useNet } from '../offline/heartbeat'
 import { X, Check, AlertTriangle, Info, Package } from 'lucide-react'
 
 // ---- Button ----
@@ -26,7 +25,7 @@ const buttonVariants: Record<ButtonVariant, string> = {
 }
 
 const buttonSizes: Record<ButtonSize, string> = {
-  sm: 'min-h-9 px-3 text-sm',
+  sm: 'min-h-11 md:min-h-9 px-3 text-sm',
   md: 'min-h-11 px-4 text-[15px]',
   lg: 'min-h-14 px-6 text-lg',
 }
@@ -377,29 +376,6 @@ export function ToastHost() {
           </div>
         </div>
       ))}
-    </div>
-  )
-}
-
-// ---- Offline banner (app shell top, under the topbar) ----
-
-export function OfflineBanner() {
-  const { online, pending, failed } = useNet()
-  if (online && pending === 0) return null
-  const failedNote = failed > 0 ? `, ${failed} retrying after errors` : ''
-  return (
-    <div
-      role="status"
-      className={`px-4 py-2.5 text-[13px] font-bold flex items-center gap-2 border-b ${
-        online
-          ? 'bg-pending-bg text-pending-text border-pending-text/30'
-          : 'bg-pending-bg text-pending-text border-pending-text/30'
-      }`}
-    >
-      <span className={`w-2 h-2 rounded-full ${online ? 'bg-pending-text anim-pulse-dot' : 'bg-danger anim-pulse-dot'}`} aria-hidden />
-      {online
-        ? `Back online, ${pending} sale${pending === 1 ? '' : 's'} queued for sync${failedNote}…`
-        : `Offline mode, sales are saved locally${pending > 0 ? ` (${pending} queued${failedNote})` : ''}`}
     </div>
   )
 }

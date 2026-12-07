@@ -19,6 +19,7 @@ import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
 import { usePosSearch } from '../stores/search'
 import { formatMoney, formatMoneyCompact } from '../lib/money'
+import { useT } from '../lib/i18n'
 import { fmtQty, isFractionUnit, parseQtyInput, unitLabel } from '../lib/qty'
 import { tierPriceCents } from '../lib/pricing'
 import { lowStockAt } from '../lib/stock'
@@ -49,6 +50,8 @@ export function Pos() {
   const [sort, setSort] = useState<SortKey>('featured')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [payNonce, setPayNonce] = useState(0)
+  const tr = useT()
   const [receiptFor, setReceiptFor] = useState<Order | null>(null)
   const [payConfig, setPayConfig] = useState<import('../lib/api').PaymentConfig | null>(null)
   const [heldOpen, setHeldOpen] = useState(false)
@@ -280,7 +283,7 @@ export function Pos() {
         products={products}
         payConfig={payConfig}
         onOrderPaid={(o) => {
-          if (!o) { cart.clear(); return } // offline-queued sale — start fresh
+          if (!o) { cart.clear(); setSheetOpen(false); return } // offline-queued sale — start fresh
           try {
             // Verified success: reset the workspace NOW so product cards
             // stop showing "IN CART" badges for items that just sold. The
@@ -302,6 +305,7 @@ export function Pos() {
         heldCount={heldCount}
         onOpenHeld={() => setHeldOpen(true)}
         onBusyChange={setRailBusy}
+        openPayNonce={payNonce}
       />
     </ErrorBoundary>
   )
@@ -323,12 +327,12 @@ export function Pos() {
               autoFocus
             />
           </div>
-          <div className="lg:hidden shrink-0">
+          <div className="hidden md:block lg:hidden shrink-0">
             <Button variant="primary" onClick={() => setSheetOpen(true)} disabled={cart.lines.length === 0} className="h-11 relative">
               <ShoppingCart size={17} strokeWidth={2.25} aria-hidden />
               {formatMoneyCompact(totals.total)}
               {cart.lines.length > 0 && (
-                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-[11px] font-bold flex items-center justify-center border-2 border-surface tabular">
+                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-[13px] md:text-[11px] font-bold flex items-center justify-center border-2 border-surface tabular">
                   {fmtQty(totals.count * 1000)}
                 </span>
               )}
@@ -357,7 +361,7 @@ export function Pos() {
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 aria-label="Sort products"
-                className="min-h-9 pl-8 pr-7 bg-surface border border-line-strong rounded-input text-[12.5px] font-semibold text-ink appearance-none"
+                className="min-h-11 md:min-h-9 pl-8 pr-7 bg-surface border border-line-strong rounded-input text-[12.5px] font-semibold text-ink appearance-none"
               >
                 <option value="featured">Sort: Featured</option>
                 <option value="name">Name A→Z</option>
@@ -370,7 +374,7 @@ export function Pos() {
                 onClick={() => setView('grid')}
                 aria-pressed={view === 'grid'}
                 title="Grid view"
-                className={`w-9 h-9 flex items-center justify-center ${view === 'grid' ? 'bg-brand-soft text-brand' : 'text-ink-subtle hover:text-ink'}`}
+                className={`w-11 h-11 md:w-9 md:h-9 flex items-center justify-center ${view === 'grid' ? 'bg-brand-soft text-brand' : 'text-ink-subtle hover:text-ink'}`}
               >
                 <LayoutGrid size={15} strokeWidth={2.25} aria-hidden />
               </button>
@@ -378,7 +382,7 @@ export function Pos() {
                 onClick={() => setView('list')}
                 aria-pressed={view === 'list'}
                 title="List view"
-                className={`w-9 h-9 flex items-center justify-center ${view === 'list' ? 'bg-brand-soft text-brand' : 'text-ink-subtle hover:text-ink'}`}
+                className={`w-11 h-11 md:w-9 md:h-9 flex items-center justify-center ${view === 'list' ? 'bg-brand-soft text-brand' : 'text-ink-subtle hover:text-ink'}`}
               >
                 <List size={15} strokeWidth={2.25} aria-hidden />
               </button>
@@ -422,6 +426,31 @@ export function Pos() {
             </div>
           )}
         </div>
+
+        {/* Phone: total + Charge always in thumb reach (UI review #5).
+            Opens the sheet straight on the payment step. */}
+        {cart.lines.length > 0 && (
+          <div className="md:hidden shrink-0 pt-2" data-testid="charge-bar">
+            <button
+              type="button"
+              onClick={() => { setPayNonce((n) => n + 1); setSheetOpen(true) }}
+              className="w-full min-h-14 px-4 rounded-input bg-brand text-white font-bold flex items-center gap-3 shadow-brutal-brand active:bg-brand-strong"
+            >
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-[13px] font-semibold opacity-90">{tr('cart.items', { n: fmtQty(totals.count * 1000) })}</span>
+                <span className="text-[18px] tabular">{formatMoney(totals.total)}</span>
+              </span>
+              <span className="ml-auto text-[17px] inline-flex items-center gap-1">{tr('cart.charge')} →</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className="w-full min-h-11 text-[14px] font-semibold text-brand underline"
+            >
+              {tr('cart.title')} ({fmtQty(totals.count * 1000)})
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ── Checkout rail (desktop) ───────────────────────────────────── */}
@@ -439,10 +468,10 @@ export function Pos() {
           }
           setSheetOpen(false)
         }}
-        title={`Cart, ${formatMoney(totals.total)}`}
+        title={tr('cart.title')}
         size="md"
       >
-        <div className="h-[70vh] -mx-5 -my-4">
+        <div className="h-[80vh] sm:h-[70vh] -mx-5 -my-4">
           {rail}
         </div>
       </Modal>
@@ -473,7 +502,7 @@ function CategoryChip({ active, onClick, children }: { active: boolean; onClick:
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`min-h-9 px-4 rounded-pill border font-semibold text-[13px] whitespace-nowrap transition-colors ${
+      className={`min-h-11 md:min-h-9 px-4 rounded-pill border font-semibold text-[13px] whitespace-nowrap transition-colors ${
         active ? 'bg-brand border-brand text-white' : 'bg-surface text-ink-muted border-line hover:text-ink hover:border-line-strong'
       }`}
     >
@@ -491,7 +520,7 @@ function StockBadge({ p }: { p: Product }) {
   return (
     <span
       title={out ? 'Out of stock' : `${label} in stock`}
-      className={`absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-pill text-[10px] font-bold tabular ${
+      className={`absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-pill text-[12px] md:text-[10px] font-bold tabular ${
         out ? 'bg-danger-bg text-danger-text' : low ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'
       }`}
     >
@@ -514,7 +543,7 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
     setVal('')
   }
   return (
-    <div className="flex items-center gap-1 h-9 rounded-input border border-line-strong bg-surface px-1.5" role="group" aria-label={`Weigh ${p.name} into the cart`}>
+    <div className="flex items-center gap-1 h-11 md:h-9 rounded-input border border-line-strong bg-surface px-1.5" role="group" aria-label={`Weigh ${p.name} into the cart`}>
       <input
         type="text"
         inputMode="decimal"
@@ -525,11 +554,11 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         aria-label={`${p.name} quantity in ${unitLabel(p.unit)}`}
         className="w-14 min-w-0 bg-transparent text-center font-bold text-[13px] tabular text-ink placeholder:text-ink-subtle/50 outline-none"
       />
-      <span className="text-[10px] font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
+      <span className="text-[12px] md:text-[10px] font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
       <button
         onClick={submit}
         aria-label={`Add ${p.name} by weight`}
-        className="w-7 h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0 hover:brightness-110"
+        className="w-11 h-11 md:w-7 md:h-7 rounded-full bg-brand text-white flex items-center justify-center shrink-0 hover:brightness-110"
       >
         <Plus size={13} strokeWidth={3} aria-hidden />
       </button>
@@ -567,7 +596,7 @@ function ProductCard({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
         </div>
         <div className="flex-1 min-h-0 p-2 pb-1 flex flex-col">
           <p className="font-semibold text-[13px] leading-snug text-ink line-clamp-2 min-h-[2.1em]">{p.name}</p>
-          <p className="text-[11px] text-ink-subtle mt-0.5 truncate">{p.sku || p.categoryName || '\u00a0'}</p>
+          <p className="text-[13px] md:text-[11px] text-ink-subtle mt-0.5 truncate">{p.sku || p.categoryName || '\u00a0'}</p>
         </div>
       </button>
       {/* Full-width control zone, the + Add button and the − qty + stepper
@@ -576,17 +605,17 @@ function ProductCard({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
       <div className="px-2 pb-2 pt-1 space-y-1.5">
         <div className="flex items-center justify-between gap-1.5">
           <span className={`font-bold text-[15px] tabular leading-none ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
-          {inCart && <span className="text-[10px] font-bold uppercase tracking-wide text-brand shrink-0">in cart</span>}
+          {inCart && <span className="text-[12px] md:text-[10px] font-bold uppercase tracking-wide text-brand shrink-0">in cart</span>}
         </div>
         {inCart ? (
           // Quantity-aware control: once the item is in the sale the card
           // becomes a stepper (− qty +) so the cashier never has to hunt
           // through the cart to adjust a count.
-          <div className="flex items-stretch rounded-input border border-brand overflow-hidden h-9 bg-brand-soft" role="group" aria-label={`${p.name} quantity in cart`}>
+          <div className="flex items-stretch rounded-input border border-brand overflow-hidden h-11 md:h-9 bg-brand-soft" role="group" aria-label={`${p.name} quantity in cart`}>
             <button
               onClick={onDec}
               aria-label={qty === 1000 ? `Remove ${p.name} from cart` : `Decrease ${p.name} quantity`}
-              className="w-10 font-bold text-brand hover:bg-brand/10 flex items-center justify-center"
+              className="w-11 md:w-10 font-bold text-brand hover:bg-brand/10 flex items-center justify-center"
             >
               <Minus size={15} strokeWidth={3} aria-hidden />
             </button>
@@ -595,7 +624,7 @@ function ProductCard({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
               onClick={onInc}
               aria-label={`Increase ${p.name} quantity`}
               disabled={out || (p.trackStock && qty >= p.stockQtyMilli)}
-              className="w-10 font-bold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
+              className="w-11 md:w-10 font-bold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
             >
               <Plus size={15} strokeWidth={3} aria-hidden />
             </button>
@@ -605,7 +634,7 @@ function ProductCard({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
             onClick={onAdd}
             disabled={out}
             aria-label={`Add ${p.name} to cart`}
-            className={`w-full h-9 rounded-input font-bold text-[13px] flex items-center justify-center gap-1 transition-colors ${
+            className={`w-full h-11 md:h-9 rounded-input font-bold text-[13px] flex items-center justify-center gap-1 transition-colors ${
               out
                 ? 'bg-surface-muted text-ink-subtle cursor-not-allowed'
                 : 'bg-brand text-white hover:brightness-110 active:brightness-95'
@@ -641,20 +670,20 @@ function ProductRow({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
       </div>
       <button onClick={onAdd} disabled={out} className="flex-1 min-w-0 text-left">
         <p className="font-semibold text-[13px] text-ink leading-snug truncate">{p.name}</p>
-        <p className="text-[11px] text-ink-subtle">{p.sku || p.categoryName}</p>
+        <p className="text-[13px] md:text-[11px] text-ink-subtle">{p.sku || p.categoryName}</p>
       </button>
       {p.trackStock && (
-        <span className={`text-[10px] font-bold tabular whitespace-nowrap px-1.5 py-0.5 rounded-pill ${out ? 'bg-danger-bg text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'}`}>
+        <span className={`text-[12px] md:text-[10px] font-bold tabular whitespace-nowrap px-1.5 py-0.5 rounded-pill ${out ? 'bg-danger-bg text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'}`}>
           {out ? 'OUT' : `${fmtQty(p.stockQtyMilli)}${p.unit ? ` ${p.unit}` : ''} left`}
         </span>
       )}
       <span className={`font-bold text-[14px] tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
       {inCart ? (
-        <div className="flex items-center rounded-pill border border-brand overflow-hidden h-8 bg-brand-soft shrink-0" role="group" aria-label={`${p.name} quantity in cart`}>
+        <div className="flex items-center rounded-pill border border-brand overflow-hidden h-11 md:h-8 bg-brand-soft shrink-0" role="group" aria-label={`${p.name} quantity in cart`}>
           <button
             onClick={onDec}
             aria-label={qty === 1000 ? `Remove ${p.name} from cart` : `Decrease ${p.name} quantity`}
-            className="w-7 h-full font-bold text-brand hover:bg-brand/10 flex items-center justify-center"
+            className="w-11 md:w-7 h-full font-bold text-brand hover:bg-brand/10 flex items-center justify-center"
           >
             <Minus size={13} strokeWidth={3} aria-hidden />
           </button>
@@ -663,7 +692,7 @@ function ProductRow({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
             onClick={onInc}
             aria-label={`Increase ${p.name} quantity`}
             disabled={out || (p.trackStock && qty >= p.stockQtyMilli)}
-            className="w-7 h-full font-bold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
+            className="w-11 md:w-7 h-full font-bold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
           >
             <Plus size={13} strokeWidth={3} aria-hidden />
           </button>
@@ -673,7 +702,7 @@ function ProductRow({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
           onClick={onAdd}
           disabled={out}
           aria-label={`Add ${p.name} to cart`}
-          className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+          className={`w-11 h-11 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 ${
             out ? 'bg-surface-muted text-ink-subtle cursor-not-allowed' : 'bg-brand text-white hover:brightness-110'
           }`}
         >

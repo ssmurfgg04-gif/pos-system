@@ -4,6 +4,7 @@
 // admin, printer target + test print, the audit log, and System (backups
 // + demo data reset).
 
+import { LanguageSwitch } from '../components/LanguageSwitch'
 import { useEffect, useRef, useState } from 'react'
 import {
   api,
@@ -208,6 +209,7 @@ export function Settings() {
 
         {tab === 'store' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2"><LanguageSwitch /></div>
             <Field label="App name" hint="Shown in the browser title and login screen">
               <Input value={values.app_name ?? ''} onChange={(e) => set('app_name', e.target.value)} />
             </Field>
