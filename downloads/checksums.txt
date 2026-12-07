@@ -1,6 +1,6 @@
-LedgerPOS 1.12.2 — SHA-256 of the download packages
+LedgerPOS 1.13.0 — SHA-256 of the download packages
 
-400c68b2f3fe58d3d8aee83c0c5fe0ddcd9da4e47168145778127f23b83e7214  ledgerpos-setup-windows-x64.exe
-7b845b35800b55c8607beea5fe33066f6ec86e5c61c014a8b3d03a382346eca4  ledgerpos-macos-apple-silicon.zip
-8d9a902dc3ae97084295937fb17898c74924d049bfb750939ce887be15921faa  ledgerpos-macos-intel.zip
-e722984ad531e33d68f503ca3513bd7bb5400446fe35ac363e3dd021b9eb34fe  ledgerpos-linux-x64.tar.xz
+c1b317e050f55f49c512fde5d7482cd74a48efecd3942cbfe49618a50dc143c6  ledgerpos-setup-windows-x64.exe
+ca0bfe6579006f21561c0ae726ade6fc616203284a918cf2bf81b3ff88115339  ledgerpos-macos-apple-silicon.zip
+f2b8ec8bfd9093bb1de9774e0e4385a9117f36baddb2399366b0d4cc673395db  ledgerpos-macos-intel.zip
+5c7db492b862a0f92835af794a21361f12602f38d25cb9d883d0a9f784e02156  ledgerpos-linux-x64.tar.xz
