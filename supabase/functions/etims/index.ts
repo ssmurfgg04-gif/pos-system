@@ -248,7 +248,7 @@ function stampOf(d: Device, inv: any) {
 async function withLease<T>(team: string, fn: () => Promise<T>): Promise<T | null> {
   const holder = crypto.randomUUID();
   for (let i = 0; i < 6; i++) {
-    if (await rpc<boolean>("etims_lease", { p_team: team, p_holder: holder, p_seconds: 70 })) {
+    if (await rpc<boolean>("etims_lease", { p_team: team, p_holder: holder, p_seconds: 120 })) {
       try {
         return await fn();
       } finally {
@@ -260,11 +260,25 @@ async function withLease<T>(team: string, fn: () => Promise<T>): Promise<T | nul
   return null; // another till is sending: the caller retries in a few seconds
 }
 
-async function patchInvoice(team: string, clientRef: string, kind: string, patch: Record<string, unknown>) {
-  await db(`etims_invoices?team_code=eq.${encodeURIComponent(team)}&client_ref=eq.${encodeURIComponent(clientRef)}&kind=eq.${kind}`, {
+// Returns false when the row could not be written: callers that record a
+// KRA signature must fail the response (the till retries) rather than
+// report success for a stamp the cloud never stored.
+async function patchInvoice(team: string, clientRef: string, kind: string, patch: Record<string, unknown>): Promise<boolean> {
+  const r = await db(`etims_invoices?team_code=eq.${encodeURIComponent(team)}&client_ref=eq.${encodeURIComponent(clientRef)}&kind=eq.${kind}`, {
     method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
   });
   await rpc("etims_bump_attempts", { p_team: team, p_client_ref: clientRef, p_kind: kind });
+  return r.ok;
+}
+
+// A number whose request already went to KRA at least once may have been
+// signed even when we never saw the answer (timeout after acceptance, or
+// the "signed" patch failed). Such a number is NEVER handed back: a later
+// refusal can be KRA's answer to a duplicate, and releasing would give an
+// already-signed invcNo to a different sale. It is parked as rejected with
+// a reconcile note instead (a gap is recoverable, a reused number is not).
+function unreleasedPatch(r: any) {
+  return { status: "rejected", response: { ...(r.raw ?? {}), reconcile: "refused on re-send: may already be signed at KRA, number not reused" } };
 }
 
 function signedPatch(r: any) {
@@ -284,17 +298,16 @@ async function drainHead(d: Device, except: string): Promise<boolean> {
   if (!head) return true;
   const r = await kra(d.env, "/saveTrnsSalesOsdc", head.request, d);
   if (r.ok) {
-    await patchInvoice(d.team_code, head.client_ref, head.kind, signedPatch(r));
-    return true;
+    return await patchInvoice(d.team_code, head.client_ref, head.kind, signedPatch(r));
   }
   if (r.retry) {
     await patchInvoice(d.team_code, head.client_ref, head.kind, { response: r.raw });
     return false;
   }
-  // KRA refused it for good: it is the newest number (nothing newer can be
-  // numbered while it waits), so hand the number back; its till re-sends.
-  await patchInvoice(d.team_code, head.client_ref, head.kind, { status: "rejected", response: r.raw });
-  await rpc("etims_release_invoice", { p_team: d.team_code, p_client_ref: head.client_ref, p_kind: head.kind });
+  // KRA refused it for good. Its request was saved before an earlier send,
+  // so it may already be signed (see unreleasedPatch): park it, keep the
+  // number, and let the queue move on.
+  await patchInvoice(d.team_code, head.client_ref, head.kind, unreleasedPatch(r));
   return true;
 }
 
@@ -335,6 +348,32 @@ async function sale(team: string, b: any) {
     const res = await rpc<any>("etims_reserve_invoice", { p_team: team, p_client_ref: clientRef, p_kind: kind, p_org_invc_no: orgInvcNo });
     if (!res?.ok) return { status: 503, body: { ok: false, error: res?.error ?? "could not number the invoice", retry: true } };
     if (res.status === "signed") return { status: 200, body: { ok: true, stamp: stampOf(d, res) } };
+    if (res.status === "rejected") {
+      // Parked after a refused re-send (see unreleasedPatch): never send
+      // the same number again; the owner reconciles it with KRA.
+      return { status: 409, body: { ok: false, error: `invoice ${res.invc_no} needs reconciling with KRA (it may already be signed)`, retry: false } };
+    }
+    // A request saved by an earlier run was (or may have been) sent: re-send
+    // exactly that request, never a rebuilt one, and never release its number.
+    const prior = res.existing
+      ? (await rows(`etims_invoices?team_code=eq.${encodeURIComponent(team)}&client_ref=eq.${encodeURIComponent(clientRef)}&kind=eq.${kind}&select=request`))[0]
+      : null;
+    if (prior?.request) {
+      const r = await kra(d.env, "/saveTrnsSalesOsdc", prior.request, d);
+      if (r.ok && r.data) {
+        const patch = signedPatch(r);
+        if (!(await patchInvoice(team, clientRef, kind, patch))) {
+          return { status: 503, body: { ok: false, error: "signed by KRA but not saved, retrying", retry: true } };
+        }
+        return { status: 200, body: { ok: true, stamp: stampOf(d, { invc_no: res.invc_no, ...patch }) } };
+      }
+      if (r.retry) {
+        await patchInvoice(team, clientRef, kind, { response: r.raw });
+        return { status: 503, body: { ok: false, error: `KRA: ${r.msg || r.code}`, code: r.code, retry: true } };
+      }
+      await patchInvoice(team, clientRef, kind, unreleasedPatch(r));
+      return { status: 409, body: { ok: false, error: `invoice ${res.invc_no} needs reconciling with KRA (it may already be signed)`, code: r.code, retry: false } };
+    }
     const confirmedAt = /^\d{14}$/.test(String(s.confirmedAt ?? "")) ? String(s.confirmedAt) : kenyaStamp(new Date());
     let payload;
     try {
@@ -361,11 +400,19 @@ async function sale(team: string, b: any) {
     }
     // Saved BEFORE sending: if this run dies mid-call, the next send
     // re-sends exactly this invoice first (same number, same content).
-    await patchInvoice(team, clientRef, kind, { request: payload, status: "pending" });
+    if (!(await patchInvoice(team, clientRef, kind, { request: payload, status: "pending" }))) {
+      // Not saved means not sent: hand the (newest) number back.
+      await rpc("etims_release_invoice", { p_team: team, p_client_ref: clientRef, p_kind: kind });
+      return { status: 503, body: { ok: false, error: "could not save the invoice before sending, retrying", retry: true } };
+    }
     const r = await kra(d.env, "/saveTrnsSalesOsdc", payload, d);
     if (r.ok && r.data) {
       const patch = signedPatch(r);
-      await patchInvoice(team, clientRef, kind, patch);
+      if (!(await patchInvoice(team, clientRef, kind, patch))) {
+        // KRA signed it but the cloud row still says pending: fail so the
+        // till retries; the re-send path above reconciles it.
+        return { status: 503, body: { ok: false, error: "signed by KRA but not saved, retrying", retry: true } };
+      }
       return { status: 200, body: { ok: true, stamp: stampOf(d, { invc_no: res.invc_no, ...patch }) } };
     }
     if (r.retry) {

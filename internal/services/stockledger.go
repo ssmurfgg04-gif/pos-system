@@ -252,8 +252,13 @@ func (s *Service) AdjustProductStock(productID, deltaMilli int64, note string, p
 				return 0, err
 			}
 		} else {
-			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = CASE WHEN stock_qty_milli + ? > 0 THEN stock_qty_milli + ? ELSE 0 END,
-				stock_qty = CASE WHEN stock_qty_milli + ? > 0 THEN stock_qty_milli + ? ELSE 0 END / 1000 WHERE id = ?`),
+			// The clamp is a LOCAL rule (staff cannot remove more than the
+			// till holds); the amount actually applied is what is emitted,
+			// so receivers still just add a delta and converge (M1).
+			// CASE, not MAX(0, x): portable to Postgres.
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET
+                                stock_qty_milli = CASE WHEN stock_qty_milli + ? < 0 THEN 0 ELSE stock_qty_milli + ? END,
+                                stock_qty = CASE WHEN stock_qty_milli + ? < 0 THEN 0 ELSE stock_qty_milli + ? END / 1000 WHERE id = ?`),
 				deltaMilli, deltaMilli, deltaMilli, deltaMilli, productID); err != nil {
 				return 0, err
 			}

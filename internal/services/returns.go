@@ -231,7 +231,9 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 		}
 	}
 	if method == models.RefundStoreCredit {
-		s.EmitLedger(req.CustomerID, models.LedgerRefund, total, 0, "return "+number)
+		// Emit-once path (marks synced_at): the refund row carries the
+		// order id, so a bare EmitLedger was re-emitted by the backfill.
+		s.emitLedgerForOrder(req.OrderID)
 		s.EmitCustomer(req.CustomerID)
 	}
 	return doc, nil

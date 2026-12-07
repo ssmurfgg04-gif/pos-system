@@ -54,6 +54,13 @@ type Service struct {
 	transferMu sync.Mutex // v1.12 stock transfers (send/receive/cancel one at a time)
 	promoMu    sync.Mutex // v1.12 promotion sender (one drain at a time)
 
+	// v34 hybrid logical clock for team-sync LWW stamps (syncStamp).
+	hlcMu     sync.Mutex
+	hlcLast   time.Time
+	hlcSeeded bool
+
+	rosterCheckedAt time.Time // v34 rollout gate (refreshTeamProtocol)
+
 	// transferRPCForTest replaces the cloud for stock-transfer tests.
 	transferRPCForTest transferRPCFunc
 	// promo senders replaced in tests

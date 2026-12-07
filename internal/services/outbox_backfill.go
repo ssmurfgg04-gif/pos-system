@@ -20,7 +20,10 @@ package services
 // Money paths get full coverage: orders (clientUuid), voids
 // (orderClientUuid), and unsynced ledger movements (synced_at cursor).
 
-import "log"
+import (
+	"log"
+	"time"
+)
 
 const backfillWindowDays = 7
 const backfillBatch = 200
@@ -40,19 +43,23 @@ func (s *Service) BackfillMissingEvents() int {
 		log.Printf("[backfill] skipped: probes are SQLite-dialect, server-mode Postgres not supported yet")
 		return 0
 	}
-	total := s.backfillOrders() + s.backfillVoids() + s.backfillLedger()
+	total := s.backfillOrders() + s.backfillVoids() + s.backfillLedger() + s.backfillSaleStock()
 	return total
 }
 
 func (s *Service) backfillOrders() int {
+	// Only orders rung up HERE (M6): an order received from another till
+	// has no row in this outbox by design, and re-emitting it under this
+	// device's id echoed every sale around the team N times.
 	rows, err := s.db.Query(s.db.Rebind(`SELECT o.id FROM orders o
                 WHERE COALESCE(o.client_uuid,'') != ''
+                  AND COALESCE(o.device_id,'') IN ('', ?)
                   AND o.created_at > datetime('now', '-' || ? || ' days')
                   AND NOT EXISTS (
                         SELECT 1 FROM sync_outbox ob
                         WHERE ob.entity = 'order'
                           AND json_extract(ob.payload, '$.clientUuid') = o.client_uuid)
-                ORDER BY o.id DESC LIMIT ?`), backfillWindowDays, backfillBatch)
+                ORDER BY o.id DESC LIMIT ?`), s.deviceID(), backfillWindowDays, backfillBatch)
 	if err != nil {
 		return 0
 	}
@@ -74,10 +81,16 @@ func (s *Service) backfillOrders() int {
 }
 
 func (s *Service) backfillVoids() int {
+	// Statuses are uppercase (M4: the old 'voided' never matched, so a
+	// lost void event was never re-emitted). A void this till APPLIED
+	// from sync (payments stamped 'synced void:') is not ours to re-emit.
 	rows, err := s.db.Query(s.db.Rebind(`SELECT o.id FROM orders o
-                WHERE o.status = 'voided'
+                WHERE o.status = 'VOIDED'
                   AND COALESCE(o.client_uuid,'') != ''
                   AND o.created_at > datetime('now', '-' || ? || ' days')
+                  AND NOT EXISTS (
+                        SELECT 1 FROM payments p
+                        WHERE p.order_id = o.id AND p.result_desc LIKE 'synced void:%')
                   AND NOT EXISTS (
                         SELECT 1 FROM sync_outbox ob
                         WHERE ob.entity = 'void'
@@ -106,8 +119,9 @@ func (s *Service) backfillVoids() int {
 func (s *Service) backfillLedger() int {
 	// Ledger rows carry their own emit-once cursor (synced_at). Any row that
 	// moved money but still shows unsynced gets re-emitted; emitLedgerForOrder
-	// marks the rows only after a successful outbox insert, so this is
-	// idempotent by construction.
+	// stamps synced_at in the same transaction as the outbox insert, and
+	// receivers dedupe by ledgerUuid, so this is idempotent by construction.
+	// Received rows ('remote') and void reversals ('void') are never here.
 	rows, err := s.db.Query(s.db.Rebind(`SELECT DISTINCT l.order_id FROM customer_ledger l
                 WHERE l.order_id > 0
                   AND COALESCE(l.synced_at,'') = ''
@@ -130,4 +144,83 @@ func (s *Service) backfillLedger() int {
 		log.Printf("[sync] backfill: re-emitted ledger for %d order(s)", len(ids))
 	}
 	return len(ids)
+}
+
+// saleStockTagKey records when this till started tagging sale stock deltas
+// with their order's clientUuid. Orders before it cannot be checked (their
+// deltas carry no tag) and are never backfilled: re-emitting deltas that
+// did go out would move stock twice on every other till.
+const saleStockTagKey = "sale_stock_tag_since"
+
+// backfillSaleStock re-emits the per-line stock deltas of a sale whose
+// deltas never reached the outbox (M5: a crash or outbox failure between
+// the checkout commit and its emits left other tills' stock permanently
+// wrong; the order event was backfilled, its stock never was).
+func (s *Service) backfillSaleStock() int {
+	since := s.settings.Get("syncstate_" + saleStockTagKey)
+	if since == "" {
+		s.settings.Set("syncstate_"+saleStockTagKey, nowStamp())
+		return 0
+	}
+	rows, err := s.db.Query(s.db.Rebind(`SELECT o.id, o.client_uuid FROM orders o
+                WHERE COALESCE(o.client_uuid,'') != ''
+                  AND COALESCE(o.device_id,'') IN ('', ?)
+                  AND o.created_at > ?
+                  AND o.created_at > ?
+                  AND o.created_at < ?
+                  AND EXISTS (
+                        SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id
+                        WHERE oi.order_id = o.id AND COALESCE(p.track_stock,1) = 1 AND COALESCE(oi.sku,'') != '')
+                  AND NOT EXISTS (
+                        SELECT 1 FROM sync_outbox ob
+                        WHERE ob.entity = 'stock'
+                          AND json_extract(ob.payload, '$.orderClientUuid') = o.client_uuid)
+                ORDER BY o.id DESC LIMIT ?`), s.deviceID(), since,
+		// A day inside the outbox's 7-day retention, so a pushed delta is
+		// still there to be found; and never a sale still mid-checkout.
+		time.Now().UTC().AddDate(0, 0, -(backfillWindowDays-1)).Format(nowStampLayout),
+		time.Now().UTC().Add(-2*time.Minute).Format(nowStampLayout), backfillBatch)
+	if err != nil {
+		return 0
+	}
+	type ord struct {
+		id   int64
+		uuid string
+	}
+	var ids []ord
+	for rows.Next() {
+		var o ord
+		if rows.Scan(&o.id, &o.uuid) == nil {
+			ids = append(ids, o)
+		}
+	}
+	rows.Close()
+	n := 0
+	for _, o := range ids {
+		lines, err := s.db.Query(s.db.Rebind(`SELECT oi.sku, oi.qty_milli FROM order_items oi JOIN products p ON p.id = oi.product_id
+                        WHERE oi.order_id = ? AND COALESCE(p.track_stock,1) = 1 AND COALESCE(oi.sku,'') != ''`), o.id)
+		if err != nil {
+			continue
+		}
+		type line struct {
+			sku string
+			qty int64
+		}
+		var ls []line
+		for lines.Next() {
+			var l line
+			if lines.Scan(&l.sku, &l.qty) == nil {
+				ls = append(ls, l)
+			}
+		}
+		lines.Close()
+		for _, l := range ls {
+			s.emitStockDelta(l.sku, -l.qty, o.uuid)
+		}
+		n++
+	}
+	if n > 0 {
+		log.Printf("[sync] backfill: re-emitted stock deltas for %d sale(s)", n)
+	}
+	return n
 }
