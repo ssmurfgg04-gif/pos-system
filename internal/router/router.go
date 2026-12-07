@@ -368,6 +368,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	ts.POST("/team-sync/create", h.TeamSyncCreate)
 	ts.POST("/team-sync/now", h.TeamSyncNow)
 	ts.POST("/team-sync/retry-failed", h.TeamSyncRetryFailed)
+	ts.POST("/team-sync/recover-restore", h.TeamSyncRecoverRestore)
 	ts.POST("/team-sync/use-cloud", h.TeamSyncUseCloud)
 	// Multi-store: stores under one owner cloud + device assignment.
 	ts.POST("/team-sync/stores", h.TeamStoreCreate)

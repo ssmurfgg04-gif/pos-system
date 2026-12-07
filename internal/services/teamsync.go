@@ -750,7 +750,9 @@ func (s *Service) TeamSyncNow(version string) (pushed, applied int, err error) {
 		s.syncError(err)
 		return 0, 0, fmt.Errorf("heartbeat: %w", err)
 	}
-	s.checkRestoredDB() // M7: warn (persistently) when the DB went back in time
+	if s.checkRestoredDB() { // M7: the DB went back in time
+		s.beginRestoreRecovery() // boundary recorded before this cycle pushes
+	}
 	if pushed, err = c.push(s); err != nil {
 		s.syncError(err)
 		return pushed, 0, fmt.Errorf("push: %w", err)
@@ -760,6 +762,13 @@ func (s *Service) TeamSyncNow(version string) (pushed, applied int, err error) {
 		return pushed, applied, fmt.Errorf("pull: %w", err)
 	}
 	s.refreshTeamProtocol(c, time.Now())
+	if s.RestoreRecoveryPending() {
+		// M7: re-import own events made after the restored backup. A
+		// failure keeps the saved cursor; the next cycle resumes.
+		if _, err := c.runRestoreRecovery(s); err != nil {
+			log.Printf("[sync] %v", err)
+		}
+	}
 	if n, err := c.rescanGaps(s, time.Now()); err != nil {
 		log.Printf("[sync] gap rescan: %v", err)
 	} else {
@@ -852,6 +861,7 @@ func (s *Service) TeamSyncStatus(version string) (*models.TeamSyncStatus, error)
 		}
 	}
 	st.StorePending = s.settings.GetBool("sync_store_pending", false)
+	st.RestoreRecoveryPending = s.RestoreRecoveryPending() || s.settings.Get(restoreWarningKey) != ""
 	if w := s.settings.Get(restoreWarningKey); w != "" {
 		st.LastError = w // M7: stays until an owner clears it
 	} else if w := s.settings.Get(syncNoticeKey); w != "" && st.LastError == "" {
