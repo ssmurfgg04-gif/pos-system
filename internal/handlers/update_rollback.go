@@ -159,8 +159,18 @@ func (h *H) PreUpdateSnapshot(version string) (string, error) {
 
 // UndoUpdate (settings.manage) stages a rollback to the newest pre-update
 // archive and quits so the previous build + data come back on next boot.
+//
+// Rolling the shop DBs back drops every sale recorded since the update
+// from the live books (M8). So: refuse while a payment is in flight; when
+// sales or payments were recorded since the archive, answer 409 with the
+// counts until the caller resends {"confirm": true}; and always snapshot
+// the current data first (refusing if that fails), returning where it is.
 func (h *H) UndoUpdate(c *gin.Context) {
 	p := h.principal(c)
+	var body struct {
+		Confirm bool `json:"confirm"`
+	}
+	_ = c.ShouldBindJSON(&body) // empty body = not confirmed
 	dbPath := h.DB.Path()
 	if dbPath == "" {
 		h.fail(c, 400, "undo needs SQLite (postgres deployments: use pg_dump)")
@@ -173,10 +183,35 @@ func (h *H) UndoUpdate(c *gin.Context) {
 		return
 	}
 
-	// Protect whatever the (possibly updated) build produced since.
-	if after, err := h.PreUpdateSnapshot(h.Version + "-before-undo"); err == nil {
-		h.svc(c).Audit(p.ID, p.Username, "UPDATE_UNDO_SNAPSHOT", "system", "update", after)
+	shops := []string{}
+	if h.Shops != nil {
+		shops = h.Shops.ShopIDs()
 	}
+	for _, shopID := range shops {
+		if svc, err := h.Shops.Service(shopID); err == nil && svc.HasPaymentInFlight() {
+			h.fail(c, 409, "a payment is still in progress, finish or void it before undoing the update")
+			return
+		}
+	}
+	orders, payments := h.recordedSince(shops, archiveTime(archive))
+	if (orders > 0 || payments > 0) && !body.Confirm {
+		h.failWith(c, 409, gin.H{
+			"error": fmt.Sprintf("%d sale(s) and %d payment(s) were recorded since the update. Undo removes them from the live books; they are kept in a backup archive. Confirm to continue.",
+				orders, payments),
+			"needsConfirm": true, "ordersSince": orders, "paymentsSince": payments,
+		})
+		return
+	}
+
+	// Protect whatever the (possibly updated) build produced since. This
+	// archive is the only copy of the sales above, so no snapshot, no undo.
+	after, err := h.PreUpdateSnapshot(h.Version + "-before-undo")
+	if err != nil {
+		h.fail(c, 500, "could not back up the current data, undo aborted so no sales are lost: "+err.Error())
+		return
+	}
+	h.svc(c).Audit(p.ID, p.Username, "UPDATE_UNDO_SNAPSHOT", "system", "update",
+		fmt.Sprintf("%s (%d orders, %d payments since the update)", after, orders, payments))
 
 	manifest := pendingRestore{
 		When:   time.Now().UTC().Format(time.RFC3339),
@@ -254,7 +289,8 @@ func (h *H) UndoUpdate(c *gin.Context) {
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "UPDATE_UNDONE", "system", "update", manifest.Reason)
-	h.ok(c, gin.H{"undo": true, "restoring": manifest.Reason})
+	h.ok(c, gin.H{"undo": true, "restoring": manifest.Reason, "keptAt": after,
+		"ordersSince": orders, "paymentsSince": payments})
 	if h.OnQuit != nil {
 		go func() {
 			time.Sleep(300 * time.Millisecond) // let the response flush
@@ -309,6 +345,39 @@ func RelaunchAfterQuit(dataDir string) string {
 	}
 	_ = os.Remove(p)
 	return strings.TrimSpace(string(raw))
+}
+
+// archiveTime reads the UTC capture stamp from a pre-update-<ver>-<stamp>
+// dir name; zero when it cannot (callers then count everything).
+func archiveTime(dir string) time.Time {
+	name := filepath.Base(dir)
+	if len(name) < 15 {
+		return time.Time{}
+	}
+	t, err := time.Parse("20060102-150405", name[len(name)-15:])
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// recordedSince counts orders and payments created at or after since
+// across the given shops (SQLite: datetime() normalises both stamp
+// styles the schema uses).
+func (h *H) recordedSince(shops []string, since time.Time) (orders, payments int) {
+	stamp := since.UTC().Format("2006-01-02 15:04:05")
+	for _, shopID := range shops {
+		db, err := h.Shops.DB(shopID)
+		if err != nil {
+			continue
+		}
+		var o, pm int
+		_ = db.QueryRow(`SELECT COUNT(*) FROM orders WHERE datetime(created_at) >= datetime(?)`, stamp).Scan(&o)
+		_ = db.QueryRow(`SELECT COUNT(*) FROM payments WHERE datetime(created_at) >= datetime(?)`, stamp).Scan(&pm)
+		orders += o
+		payments += pm
+	}
+	return orders, payments
 }
 
 // newestPreUpdateArchive finds the latest backups/pre-update-* dir.
