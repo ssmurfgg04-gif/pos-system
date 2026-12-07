@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -1171,8 +1172,12 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 		return nil, err
 	}
 	if orderStatus == models.OrderVoided {
-		tx.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = 'paid after void, refund required' WHERE id = ?`), paymentID)
-		tx.Commit()
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = 'paid after void, refund required' WHERE id = ?`), paymentID); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
 		s.Audit(0, "system", "PAYMENT_AFTER_VOID", "order", fmt.Sprint(orderID),
 			"money arrived for a voided order, refund from the provider dashboard")
 		return nil, fmt.Errorf("%w: order was voided, refund this payment, do not re-open the sale", ErrInvalidState)
@@ -1217,7 +1222,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 		}
 		if nowStatus != models.OrderPending {
 			discrepancy = 1
-			tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+			if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if won == 1 {
@@ -1250,7 +1257,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 			if n, _ := gres.RowsAffected(); n != 1 {
 				// Money received; stock can't cover. Flag for staff, keep paid.
 				discrepancy = 1
-				tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+				if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			if err := recordStockMoveTx(s, tx, it.ProductID, -it.QtyMilli, models.MoveSale, orderNumber, "", saleUserID, saleUsername); err != nil {
@@ -1261,7 +1270,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 					// Batch short — same discrepancy semantics:
 					// the money landed, flag for staff, keep paid.
 					discrepancy = 1
-					tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+					if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+						return nil, err
+					}
 					continue
 				}
 			}
@@ -1285,7 +1296,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 		return nil, err
 	}
 	if discrepancy == 1 {
-		tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
+		if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+			return nil, err
+		}
 	}
 	// Gift-card products mint one redeemable code per unit (async pay
 	// paths: tab settle, M-Pesa, split with an async leg) —
@@ -1460,8 +1473,12 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 		return nil, err
 	}
 	if collectedOnline > 0 {
-		tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
-		tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', refund owed via provider' WHERE order_id = ? AND status = 'VOIDED' AND method IN ('paystack','mpesa')`), orderID)
+		if _, err := tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID); err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', refund owed via provider' WHERE order_id = ? AND status = 'VOIDED' AND method IN ('paystack','mpesa')`), orderID); err != nil {
+			return nil, err
+		}
 	}
 	// Gift cards minted by this sale stop being shop liability the moment
 	// the sale is voided — an ACTIVE code redeemable after its sale
@@ -1572,9 +1589,9 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	return order, nil
 }
 
-// HandleCallback processes a provider webhook (public endpoint): the
-// M-Pesa callback envelope (Daraja-shaped; Buni posts the same shape)
-// arrives directly or through the cloud relay. Buni legs store a "BUNI-"
+// HandleCallback processes a provider callback: the M-Pesa envelope
+// (Daraja-shaped; Buni posts the same shape) relayed from the token-checked
+// cloud function by SweepBuni. (The public webhook was removed — H1.) Buni legs store a "BUNI-"
 // prefixed checkout id, so both forms resolve here.
 func (s *Service) HandleCallback(cb mpesa.CallbackResult) (*models.Order, error) {
 	var paymentID, storedCents, callbackOrderID int64
@@ -1586,8 +1603,10 @@ func (s *Service) HandleCallback(cb mpesa.CallbackResult) (*models.Order, error)
 	if cb.ResultCode != 0 {
 		// Customer cancelled / failed — payment FAILED, order stays PENDING
 		// so the cashier can retry STK, take a manual code, or void.
-		s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
-			truncStr(cb.ResultDesc, 200), paymentID)
+		if _, err := s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
+			truncStr(cb.ResultDesc, 200), paymentID); err != nil {
+			return nil, fmt.Errorf("mark payment %d failed: %w", paymentID, err)
+		}
 		return s.GetOrderByPayment(paymentID)
 	}
 	// PUBLIC-path hard gate (REVIEW-3 critical #4): this endpoint is
@@ -1603,9 +1622,13 @@ func (s *Service) HandleCallback(cb mpesa.CallbackResult) (*models.Order, error)
 	// (recheck re-queries the provider directly and can still heal a
 	// genuine payment whose callback was spoofed or lost).
 	if cb.AmountCents <= 0 || cb.AmountCents != storedCents {
-		s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
-			truncStr(fmt.Sprintf("amount mismatch on public callback: result %d != stored %d — unverified, not completed", cb.AmountCents, storedCents), 200), paymentID)
-		s.db.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, callbackOrderID)
+		if _, err := s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
+			truncStr(fmt.Sprintf("amount mismatch on callback: result %d != stored %d — unverified, not completed", cb.AmountCents, storedCents), 200), paymentID); err != nil {
+			log.Printf("[mpesa] amount-mismatch FAILED mark not written for payment %d: %v", paymentID, err)
+		}
+		if _, err := s.db.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, callbackOrderID); err != nil {
+			log.Printf("[mpesa] discrepancy flag not written for order %d: %v", callbackOrderID, err)
+		}
 		s.Audit(0, "system", "PAYMENT_AMOUNT_MISMATCH", "order", fmt.Sprint(callbackOrderID),
 			fmt.Sprintf("public callback amount %d does not match stored amount %d — order left PENDING for staff review", cb.AmountCents, storedCents))
 		return nil, fmt.Errorf("%w: public callback amount %d does not match stored amount %d", ErrInvalidState, cb.AmountCents, storedCents)

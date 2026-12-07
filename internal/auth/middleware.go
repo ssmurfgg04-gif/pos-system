@@ -1,8 +1,11 @@
 package auth
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -84,10 +87,14 @@ const (
 
 // RegisterPINFailure increments the counter and (re)locks when threshold hit.
 // Returns how many seconds the account is locked for (0 = not locked).
+// Fails CLOSED (L3): when the counter cannot be read or the lock cannot be
+// written, the caller is told the account is locked — a DB hiccup must
+// never turn into unlimited PIN guesses.
 func RegisterPINFailure(db *database.DB, userID int64) int {
 	var fails int
 	if err := db.QueryRow(`SELECT failed_pin_attempts FROM users WHERE id = ?`, userID).Scan(&fails); err != nil {
-		return 0
+		log.Printf("[auth] PIN failure counter unreadable for user %d: %v", userID, err)
+		return MinLockSeconds
 	}
 	fails++
 	lock := 0
@@ -101,24 +108,40 @@ func RegisterPINFailure(db *database.DB, userID int64) int {
 	if lock > 0 {
 		until = time.Now().UTC().Add(time.Duration(lock) * time.Second).Format(time.RFC3339)
 	}
-	db.Exec(db.Rebind(`UPDATE users SET failed_pin_attempts = ?, pin_locked_until = ? WHERE id = ?`), fails, until, userID)
+	if _, err := db.Exec(db.Rebind(`UPDATE users SET failed_pin_attempts = ?, pin_locked_until = ? WHERE id = ?`), fails, until, userID); err != nil {
+		log.Printf("[auth] PIN lockout not recorded for user %d: %v", userID, err)
+		if lock < MinLockSeconds {
+			lock = MinLockSeconds
+		}
+	}
 	return lock
 }
 
 // ResetPINFailures clears the counter on success.
 func ResetPINFailures(db *database.DB, userID int64) {
-	db.Exec(db.Rebind(`UPDATE users SET failed_pin_attempts = 0, pin_locked_until = '' WHERE id = ?`), userID)
+	if _, err := db.Exec(db.Rebind(`UPDATE users SET failed_pin_attempts = 0, pin_locked_until = '' WHERE id = ?`), userID); err != nil {
+		log.Printf("[auth] PIN failure counter not reset for user %d: %v", userID, err)
+	}
 }
 
 // PINLockRemaining returns seconds remaining in a lock (0 = unlocked).
+// An unknown user is "unlocked" (the caller answers 401 as for any wrong
+// PIN); an unreadable or corrupt lock state fails closed (L3).
 func PINLockRemaining(db *database.DB, userID int64) int {
 	var until string
-	if err := db.QueryRow(`SELECT COALESCE(pin_locked_until,'') FROM users WHERE id = ?`, userID).Scan(&until); err != nil || until == "" {
+	if err := db.QueryRow(`SELECT COALESCE(pin_locked_until,'') FROM users WHERE id = ?`, userID).Scan(&until); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0
+		}
+		log.Printf("[auth] PIN lock state unreadable for user %d: %v", userID, err)
+		return MinLockSeconds
+	}
+	if until == "" {
 		return 0
 	}
 	t, err := time.Parse(time.RFC3339, until)
 	if err != nil {
-		return 0
+		return MinLockSeconds
 	}
 	if d := int(time.Until(t).Seconds()); d > 0 {
 		return d
