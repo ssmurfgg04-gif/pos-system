@@ -127,7 +127,30 @@ func (e *Escpos) Write(data string) (int, error) {
 		return 0, err
 	}
 
-	return e.WriteRaw([]byte(data))
+	return e.WriteRaw(SanitizeText(data))
+}
+
+// SanitizeText drops every byte the printer would read as a command from
+// text: C0 controls except '\n' (ESC, GS, FS, DLE — e.g. DLE DC4 pulses
+// the cash drawer, GS V cuts the paper) and DEL. Receipt text carries
+// customer, product and shop strings, so it must never smuggle commands;
+// the printer's own commands go through WriteRaw and the typed helpers.
+// Tabs become spaces. Bytes >= 0x80 are code-page glyphs, not commands.
+func SanitizeText(data string) []byte {
+	out := make([]byte, 0, len(data))
+	for i := 0; i < len(data); i++ {
+		switch b := data[i]; {
+		case b == '\n':
+			out = append(out, b)
+		case b == '\t':
+			out = append(out, ' ')
+		case b < 0x20 || b == 0x7F:
+			// dropped
+		default:
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 // Sets the printer to print Bold text.

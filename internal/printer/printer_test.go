@@ -234,3 +234,25 @@ func TestQRImageForKRAURL(t *testing.T) {
 		t.Fatalf("QR image: %v", img)
 	}
 }
+
+// M2: a customer or product name carrying a cash-drawer pulse
+// (DLE DC4 fn=1 m=0 t=5) must print as text and never open the drawer.
+func TestRenderStripsInjectedDrawerPulse(t *testing.T) {
+	pulse := "\x10\x14\x01\x00\x05"
+	o := sampleOrder()
+	o.CustomerName = "Jane" + pulse
+	o.Items[0].Name = "Tee" + pulse + "\x1dV\x00"
+	raw, err := Render(BuildReceiptData(o, "My Store", "", "", "", "KES"), 48)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if bytes.Contains(raw, []byte(pulse)) || bytes.Contains(raw, []byte{0x10, 0x14}) {
+		t.Fatal("drawer-pulse bytes from receipt text reached the printer")
+	}
+	if !bytes.Contains(raw, []byte{0x1d, 0x56}) {
+		t.Error("the printer's own cut command must still be sent")
+	}
+	if text := extractPrintable(raw); !strings.Contains(text, "Jane") || !strings.Contains(text, "Tee") {
+		t.Errorf("names must still print: %q", text)
+	}
+}
