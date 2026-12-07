@@ -75,7 +75,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version-file: go.mod # honours the toolchain line (patched Go)
 
       - uses: actions/setup-node@v4
         with:
@@ -104,10 +104,15 @@ jobs:
         run: go test ./internal/database/ -run TestPostgresMigrations -count=1 -v
 
 
+      - name: govulncheck (reachable vulnerabilities)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
       - name: frontend tests
         working-directory: frontend
         run: |
           npm ci
+          npx tsc --noEmit -p .
+          npm audit --omit=dev --audit-level=high
           npm test
 
   deploy:
@@ -142,7 +147,7 @@ jobs:
             exit 0
           fi
           echo "deployed=true" >> "$GITHUB_OUTPUT"
-          npx --yes netlify-cli@latest deploy \
+          npx --yes netlify-cli@27.23.0 deploy \
             --dir frontend/dist \
             --site "$NETLIFY_SITE_ID" \
             --auth "$NETLIFY_AUTH_TOKEN" \
