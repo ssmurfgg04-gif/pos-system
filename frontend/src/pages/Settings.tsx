@@ -5,6 +5,7 @@
 // + demo data reset).
 
 import { useEffect, useRef, useState } from 'react'
+import { AndroidTillPanel } from '../components/AndroidTillPanel'
 import {
   api,
   AuditEntry,
@@ -206,6 +207,7 @@ export function Settings() {
           )}
         </div>
 
+        {tab === 'system' && <AndroidTillPanel />}
         {tab === 'store' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
             <Field label="App name" hint="Shown in the browser title and login screen">

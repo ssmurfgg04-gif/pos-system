@@ -143,7 +143,7 @@ func buniCallback(checkout string, resultCode int, amount float64, receipt strin
 			"Item": []map[string]any{
 				{"Name": "Amount", "Value": amount},
 				{"Name": "MpesaReceiptNumber", "Value": receipt},
-				{"Name": "PhoneNumber", "Value": 254711000111},
+				{"Name": "PhoneNumber", "Value": int64(254711000111)},
 			},
 		}
 	}

@@ -45,6 +45,8 @@ const usage = `usage:
   ledgerpos                 desktop mode (default): local app on 127.0.0.1,
                             data under the OS user directory, opens its own
                             app window (Windows) or your browser elsewhere
+  ledgerpos android         phone till, run by the APK's service (env:
+                            LEDGERPOS_DATA_DIR, LEDGERPOS_LISTEN, LEDGERPOS_LAN)
   ledgerpos serve           server/appliance mode: env-driven (PORT, DB_PATH,
                             DB_DRIVER, POSTGRES_DSN, MDNS_ENABLED, …), binds :PORT
   ledgerpos uninstall       remove the desktop app (shortcuts, registry, files)
@@ -68,6 +70,8 @@ func main() {
 	switch args[0] {
 	case "serve":
 		runServer()
+	case "android": // Android standalone till (see android_mode.go)
+		os.Exit(runAndroid())
 	case "uninstall", "--uninstall":
 		os.Exit(runUninstall())
 	case "version", "--version", "-v":
@@ -170,6 +174,7 @@ type desktopMeta struct {
 	Port     string
 	FirstRun bool
 	OnReady  func() // invoked once the listener accepts (open the browser)
+	Platform string // "android" for the phone till; empty elsewhere
 }
 
 // startApp boots the whole stack and blocks until SIGINT/SIGTERM or an
@@ -271,6 +276,7 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 			FirstRun:      desk.FirstRun,
 			Port:          desk.Port,
 			SignupAllowed: os.Getenv("ALLOW_SIGNUP") == "true",
+			Platform:      desk.Platform,
 		}
 		if onQuit != nil {
 			h.OnQuit = func() { close(onQuit) }
@@ -291,12 +297,19 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	// uploads run per shop (default shop starts here, rest on open).
 	go pw.Run(ctx)
 	h.Shops.EnsureStarted(ctx, h.DefaultShop)
-	go h.Updater.StartLoop(ctx)
+	if !otaDisabled() {
+		go h.Updater.StartLoop(ctx)
+	}
 	// OTA engine: stage releases as they appear, install at the first
 	// quiet moment. This is how tills actually get updates — the old
 	// flow needed a human to click Install on every machine, and the
 	// fleet fell versions behind.
 	go func() {
+		if otaDisabled() {
+			// Android: updates ship as a new APK; the binary is read-only.
+			log.Printf("OTA updater disabled on this platform")
+			return
+		}
 		tick := time.NewTicker(15 * time.Minute)
 		defer tick.Stop()
 		for {

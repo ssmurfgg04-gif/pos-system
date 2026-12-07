@@ -28,6 +28,15 @@ android {
             }
         }
     }
+    // The Go till ships as jniLibs/<abi>/libledgerpos.so (copied in by
+    // scripts/android-build-till.sh / the android workflow). It must be
+    // EXTRACTED to nativeLibraryDir at install: Android 10+ (W^X) only
+    // allows exec from there, never from filesDir.
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
     buildTypes {
         release {
             signingConfig signingConfigs.release
