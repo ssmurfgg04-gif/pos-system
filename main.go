@@ -346,9 +346,18 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 		}
 	}
 
+	// Slowloris / slow-reader / idle-connection limits (M3). The write
+	// budget covers big CSV exports on a slow link. The router lifts these
+	// deadlines for the WebSocket (the hub sets its own) and the
+	// minutes-long OTA download, and caps request bodies per route.
 	srv := &http.Server{
-		Addr:    addr,
-		Handler: engine,
+		Addr:              addr,
+		Handler:           engine,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	// Own the listener so the port is known before serving starts

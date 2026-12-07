@@ -2,15 +2,19 @@
 package router
 
 import (
+	"errors"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"posapp/internal/auth"
 	"posapp/internal/handlers"
+	"posapp/internal/services"
 )
 
 // New builds the gin engine. Public: health, login, PIN, pin-users,
@@ -20,7 +24,17 @@ import (
 // Bearer auth plus the route's permission.
 func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	r := gin.New()
+	// Client IP (M4): gin's default trusts X-Forwarded-For from ANY peer,
+	// so rotating that header handed out fresh per-IP buckets and defeated
+	// the login, PIN, signup and pin-users limiters. Trust no proxy unless
+	// the operator fronts the till with one (Caddy/nginx for TLS, README)
+	// and lists it in TRUSTED_PROXIES (comma-separated IPs/CIDRs).
+	if err := r.SetTrustedProxies(trustedProxies()); err != nil {
+		log.Printf("[router] TRUSTED_PROXIES invalid (%v), trusting no proxy", err)
+		_ = r.SetTrustedProxies(nil)
+	}
 	r.Use(gin.Recovery())
+	r.Use(requestLimits())
 	r.Use(secureHeaders())
 	r.Use(corsMiddleware())
 
@@ -33,33 +47,12 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 			c.AbortWithStatusJSON(401, gin.H{"error": "Authorization header required"})
 			return
 		}
-		userID, shopID, issuedAt, err := auth.ParseToken(h.MasterSecret, token)
-		if err != nil {
-			c.AbortWithStatusJSON(401, gin.H{"error": "invalid or expired token"})
+		p, svc, code, msg := session(h, token)
+		if code != 0 {
+			c.AbortWithStatusJSON(code, gin.H{"error": msg})
 			return
 		}
-		if shopID == "" {
-			shopID = h.DefaultShop // legacy pre-tenancy tokens
-		}
-		svc, err := h.Shops.Service(shopID)
-		if err != nil {
-			c.AbortWithStatusJSON(403, gin.H{"error": "unknown shop"})
-			return
-		}
-		p, err := auth.LoadPrincipal(svc.DB(), userID)
-		if err != nil {
-			c.AbortWithStatusJSON(403, gin.H{"error": "account unavailable"})
-			return
-		}
-		// Sessions die with the credentials they were issued for.
-		// Millisecond-exact via the iat_ms claim (plain iat is only
-		// second-precision, which cannot order same-second events).
-		changedAt := auth.ParseChangedAt(p.PasswordChangedAt)
-		if p.PasswordChangedAt != "" && issuedAt.Before(changedAt) {
-			c.AbortWithStatusJSON(401, gin.H{"error": "session expired, sign in again"})
-			return
-		}
-		p.ShopID = shopID
+		shopID := p.ShopID
 		auth.TouchLastSeen(svc.DB(), shopID, p.ID)
 		auth.WithPrincipal(c, p)
 		auth.WithShopID(c, shopID)
@@ -80,6 +73,17 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 			}
 		}
 		c.Next()
+	}
+	// The WebSocket runs the same session check on connect and on every
+	// keepalive, so revoked users stop receiving live events (L1).
+	if h.Hub != nil {
+		h.Hub.SetAuthorizer(func(token string) (string, error) {
+			p, _, code, msg := session(h, token)
+			if code != 0 {
+				return "", errors.New(msg)
+			}
+			return p.ShopID, nil
+		})
 	}
 	perm := auth.RequirePermission
 	permAny := auth.RequirePermissionAny
@@ -442,6 +446,92 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 		})
 	}
 	return r
+}
+
+// session resolves a bearer token to a fresh principal from its shop's
+// file: signature, shop, active account, and not issued before the last
+// password change. code is 0 on success, else the HTTP status to answer.
+func session(h *handlers.H, token string) (*auth.Principal, *services.Service, int, string) {
+	userID, shopID, issuedAt, err := auth.ParseToken(h.MasterSecret, token)
+	if err != nil {
+		return nil, nil, 401, "invalid or expired token"
+	}
+	if shopID == "" {
+		shopID = h.DefaultShop // legacy pre-tenancy tokens
+	}
+	svc, err := h.Shops.Service(shopID)
+	if err != nil {
+		return nil, nil, 403, "unknown shop"
+	}
+	p, err := auth.LoadPrincipal(svc.DB(), userID)
+	if err != nil {
+		return nil, nil, 403, "account unavailable"
+	}
+	// Sessions die with the credentials they were issued for.
+	// Millisecond-exact via the iat_ms claim (plain iat is only
+	// second-precision, which cannot order same-second events).
+	changedAt := auth.ParseChangedAt(p.PasswordChangedAt)
+	if p.PasswordChangedAt != "" && issuedAt.Before(changedAt) {
+		return nil, nil, 401, "session expired, sign in again"
+	}
+	p.ShopID = shopID
+	return p, svc, 0, ""
+}
+
+// trustedProxies parses TRUSTED_PROXIES; nil (trust none) when unset.
+func trustedProxies() []string {
+	var out []string
+	for _, p := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Request limits (M3). One LAN client must not be able to exhaust the
+// till's memory (one huge body) or its connections (slowloris). The
+// server sets Read/Write/ReadHeader/Idle timeouts (main.go); body caps
+// differ by route, and two routes lift the server deadlines: the
+// WebSocket is long-lived (the hub sets its own per-read/per-write
+// deadlines) and the OTA download handler legitimately runs for minutes.
+const (
+	defaultBodyLimit = 1 << 20 // JSON APIs
+	uploadBodyLimit  = 4 << 20 // 2 MB images/logo + multipart overhead; CSV import; offline sync batches
+	designBodyLimit  = 8 << 20 // 5 MB design attachments + overhead
+)
+
+// bodyLimitFor returns the body cap for a matched route pattern.
+func bodyLimitFor(route string) int64 {
+	switch route {
+	case "/api/v1/design/:id/files":
+		return designBodyLimit
+	case "/api/v1/products/:id/image", "/api/v1/settings/logo", "/api/v1/products/import",
+		"/api/v1/whatsapp/verify-receipt", "/api/v1/sync":
+		return uploadBodyLimit
+	}
+	return defaultBodyLimit
+}
+
+func requestLimits() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		route := c.FullPath()
+		// Best-effort: test recorders cannot set deadlines.
+		rc := http.NewResponseController(c.Writer)
+		switch route {
+		case "/api/v1/ws":
+			_ = rc.SetReadDeadline(time.Time{})
+			_ = rc.SetWriteDeadline(time.Time{})
+			c.Next()
+			return
+		case "/api/v1/system/update/download":
+			_ = rc.SetWriteDeadline(time.Time{})
+		}
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, bodyLimitFor(route))
+		}
+		c.Next()
+	}
 }
 
 // serveStatic serves a real embedded file (with proper MIME) when it

@@ -66,3 +66,26 @@ func TestWebSocketReachableWithoutAuthHeader(t *testing.T) {
 		t.Fatal("oversized handshake should close the socket")
 	}
 }
+
+// L1: the socket runs the full session check, not just the signature — a
+// token killed by a password change (or a deactivated user) is refused.
+func TestWebSocketRefusesRevokedSession(t *testing.T) {
+	engine, admin, _, _ := newTestServer(t)
+	srv := httptest.NewServer(engine)
+	defer srv.Close()
+	me := do(t, engine, "GET", "/api/v1/me", admin, nil)
+	id := itoa64(dataMap(t, me)["id"])
+	time.Sleep(5 * time.Millisecond) // iat_ms strictly before the change
+	if w := do(t, engine, "PUT", "/api/v1/users/"+id+"/password", admin,
+		map[string]any{"password": "rotated-again-2"}); w.Code != 200 {
+		t.Fatalf("password change: %d %s", w.Code, w.Body.String())
+	}
+	c := dialWS(t, srv.URL)
+	defer c.Close()
+	_ = c.WriteJSON(map[string]string{"token": admin}) // signature still valid
+	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var e map[string]string
+	if err := c.ReadJSON(&e); err != nil || e["type"] != "ERROR" {
+		t.Fatalf("revoked session: want ERROR frame, got %v err=%v", e, err)
+	}
+}

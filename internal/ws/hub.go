@@ -18,13 +18,27 @@ type Client struct {
 	conn   *websocket.Conn
 	send   chan []byte
 	shopID string // from the auth token; "" = legacy/global watcher
+	token  string // re-checked on every keepalive tick (L1)
 }
+
+// Authorizer validates a session token the way the HTTP API does (user
+// still active, session not killed by a password change) and returns the
+// token's shop. Without one the hub only checks the signature.
+type Authorizer func(token string) (shopID string, err error)
+
+// writeWait bounds each socket write so one stuck client cannot pin its
+// write pump forever (the server's WriteTimeout is lifted for /ws).
+const writeWait = 10 * time.Second
+
+// keepalive is the ping and session re-check cadence (tests shorten it).
+var keepalive = 30 * time.Second
 
 type Hub struct {
 	mu         sync.RWMutex
 	clients    map[*Client]bool
 	upgrader   websocket.Upgrader
 	secretFn   func() []byte
+	authorize  Authorizer
 	register   chan *Client
 	unregister chan *Client
 }
@@ -41,6 +55,19 @@ func NewHub(secretFn func() []byte) *Hub {
 			CheckOrigin:     func(r *http.Request) bool { return true }, // LAN appliance
 		},
 	}
+}
+
+// SetAuthorizer installs the full session check used on connect and on
+// every keepalive tick. Call before serving.
+func (h *Hub) SetAuthorizer(a Authorizer) { h.authorize = a }
+
+// checkToken returns the token's shop when the session is still valid.
+func (h *Hub) checkToken(token string) (string, error) {
+	if h.authorize != nil {
+		return h.authorize(token)
+	}
+	_, shopID, _, err := auth.ParseToken(h.secretFn(), token)
+	return shopID, err
 }
 
 // Run drives the hub lifecycle.
@@ -143,13 +170,14 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Hub is box-shared: any valid token authenticates, but the token's
 	// shop claim scopes which broadcasts this client receives — a till
 	// signed into shop A never sees shop B's events.
-	_, tokenShop, _, err := auth.ParseToken(h.secretFn(), hs.Token)
+	tokenShop, err := h.checkToken(hs.Token)
 	if err != nil {
 		conn.WriteJSON(map[string]string{"type": "ERROR", "data": "invalid token"})
 		conn.Close()
 		return
 	}
 	client.shopID = tokenShop
+	client.token = hs.Token
 	conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 	conn.SetPongHandler(func(string) error {
 		conn.SetReadDeadline(time.Now().Add(90 * time.Second))
@@ -174,7 +202,7 @@ func (h *Hub) readPump(c *Client) {
 }
 
 func (h *Hub) writePump(c *Client) {
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(keepalive)
 	defer func() {
 		ticker.Stop()
 		c.conn.Close()
@@ -185,10 +213,18 @@ func (h *Hub) writePump(c *Client) {
 			if !ok {
 				return
 			}
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				return
 			}
 		case <-ticker.C:
+			// A deactivated user, or a session killed by a password
+			// change, stops receiving live events within one tick (L1).
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if _, err := h.checkToken(c.token); err != nil {
+				c.conn.WriteJSON(map[string]string{"type": "ERROR", "data": "session ended"})
+				return
+			}
 			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
 			}
