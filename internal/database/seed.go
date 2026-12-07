@@ -526,8 +526,14 @@ func (d *DB) seedProductsInsert() string {
                 WHERE NOT EXISTS (SELECT 1 FROM products WHERE sku = ?)`
 }
 
-// hasColumn probes pragma table_info (the seed path is local SQLite).
+// hasColumn probes pragma table_info (information_schema on Postgres).
 func (d *DB) hasColumn(table, column string) bool {
+	if !d.IsSQLite() {
+		var n int
+		d.QueryRow(`SELECT COUNT(*) FROM information_schema.columns
+                        WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?`, table, column).Scan(&n)
+		return n > 0
+	}
 	rows, err := d.Query("PRAGMA table_info(" + table + ")")
 	if err != nil {
 		return false

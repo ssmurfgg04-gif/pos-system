@@ -252,8 +252,9 @@ func (s *Service) AdjustProductStock(productID, deltaMilli int64, note string, p
 				return 0, err
 			}
 		} else {
-			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = MAX(0, stock_qty_milli + ?), stock_qty = MAX(0, stock_qty_milli + ?) / 1000 WHERE id = ?`),
-				deltaMilli, deltaMilli, productID); err != nil {
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = CASE WHEN stock_qty_milli + ? > 0 THEN stock_qty_milli + ? ELSE 0 END,
+				stock_qty = CASE WHEN stock_qty_milli + ? > 0 THEN stock_qty_milli + ? ELSE 0 END / 1000 WHERE id = ?`),
+				deltaMilli, deltaMilli, deltaMilli, deltaMilli, productID); err != nil {
 				return 0, err
 			}
 		}

@@ -5,7 +5,6 @@ package database
 import (
 	"database/sql"
 	"fmt"
-	"strings"
 
 	_ "github.com/lib/pq"
 	_ "modernc.org/sqlite"
@@ -23,7 +22,7 @@ type DB struct {
 func Open(driver, sqlitePath, pgDSN string) (*DB, error) {
 	switch driver {
 	case "postgres":
-		db, err := sql.Open("postgres", pgDSN)
+		db, err := sql.Open(pgDriverName, pgDSN)
 		if err != nil {
 			return nil, fmt.Errorf("open postgres: %w", err)
 		}
@@ -60,22 +59,25 @@ func (d *DB) IsSQLite() bool { return d.driver == "sqlite" }
 // Path returns the SQLite file path (empty for PostgreSQL).
 func (d *DB) Path() string { return d.path }
 
-// Rebind converts `?` placeholders to `$N` for PostgreSQL.
+// Rebind converts `?` placeholders to `$N` for PostgreSQL. The postgres
+// driver (pgdriver.go) already rebinds every statement, so calling this is
+// optional and calling it twice is harmless.
 func (d *DB) Rebind(query string) string {
 	if d.driver != "postgres" {
 		return query
 	}
-	var b strings.Builder
-	n := 0
-	for _, r := range query {
-		if r == '?' {
-			n++
-			b.WriteString(fmt.Sprintf("$%d", n))
-		} else {
-			b.WriteRune(r)
-		}
+	return rebindPG(query)
+}
+
+// ForUpdate returns " FOR UPDATE" on PostgreSQL and "" on SQLite. Postgres
+// runs at READ COMMITTED, so a read-check-write on a balance (store credit,
+// loyalty points) must lock the row; SQLite's _txlock=immediate already
+// serializes writers and has no FOR UPDATE syntax.
+func (d *DB) ForUpdate() string {
+	if d.IsSQLite() {
+		return ""
 	}
-	return b.String()
+	return " FOR UPDATE"
 }
 
 func (d *DB) nowExpr() string {

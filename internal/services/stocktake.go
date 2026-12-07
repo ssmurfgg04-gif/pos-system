@@ -180,8 +180,8 @@ func (s *Service) CompleteStockCount(p *auth.Principal, countID int64, apply boo
 		}
 		if apply && diff != 0 {
 			// Absolute set with a guard: never lower than zero.
-			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = MAX(?, 0), stock_qty = MAX(?, 0) / 1000 WHERE id = ?`),
-				l.counted.Int64, l.counted.Int64, l.productID); err != nil {
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = ?, stock_qty = ? / 1000 WHERE id = ?`),
+				max(l.counted.Int64, 0), max(l.counted.Int64, 0), l.productID); err != nil {
 				tx.Rollback()
 				return nil, err
 			}
