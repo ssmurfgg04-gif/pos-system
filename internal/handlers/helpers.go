@@ -63,6 +63,8 @@ type DesktopStatus struct {
 	FirstRun      bool   `json:"firstRun,omitempty"`
 	Port          string `json:"port,omitempty"`
 	SignupAllowed bool   `json:"signupAllowed,omitempty"`
+	// Platform is "android" on the phone till (SPA hides Quit/OTA UI).
+	Platform string `json:"platform,omitempty"`
 }
 
 func New(db *database.DB, st *settings.Store, svc *services.Service, hub *ws.Hub, pw *printer.Worker) *H {

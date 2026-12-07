@@ -565,7 +565,7 @@ func (s *Service) CountTake(takeID int64, counts map[int64]int64, p *auth.Princi
 	}
 	for pid, qty := range counts {
 		if qty < 0 || qty > models.MaxStockQtyMilli {
-			return nil, fmt.Errorf("count out of range (0-%d milli)", models.MaxStockQtyMilli)
+			return nil, fmt.Errorf("count out of range (0-%d milli)", int64(models.MaxStockQtyMilli))
 		}
 		res, err := tx.Exec(s.db.Rebind(`
                         UPDATE stock_take_items SET counted_qty_milli = ?, counted_qty = ? / 1000 WHERE take_id = ? AND product_id = ?`),
