@@ -110,6 +110,14 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		}
 	}
 
+	// Offline replay (Service.Sync only): the sale already happened at the
+	// till. It keeps its original time, shelf price and cashier, and is
+	// recorded even when stock has since run out — the money was taken, so
+	// losing the sale would be worse than a negative count the owner fixes.
+	replay := req.Replay
+	rc := s.replayContext(req, p)
+	var replayNotes []string // facts the owner must review (flag + timeline)
+
 	method := req.PaymentMethod
 	mode := req.PaymentMode
 	if method == models.MethodMpesa {
@@ -231,17 +239,29 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
                          FROM products WHERE id = ?`), it.ProductID).
 			Scan(&l.productID, &l.name, &l.sku, &l.unitPriceCents, &track, &active, &l.costCents, &batches, &fraction, &gift, &l.taxType)
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, fmt.Errorf("product %d: %w", it.ProductID, ErrNotFound)
+			}
 			return nil, fmt.Errorf("product %d: %w", it.ProductID, err)
 		}
 		if active != 1 {
-			return nil, fmt.Errorf("product %d is inactive", it.ProductID)
+			if !replay {
+				return nil, fmt.Errorf("product %d is inactive", it.ProductID)
+			}
+			replayNotes = append(replayNotes, fmt.Sprintf("%s was sold offline after it was switched off", l.name))
 		}
 		l.trackStock = track == 1
 		l.trackBatches = batches == 1
 		l.allowFraction = fraction == 1
 		l.isGiftCard = gift == 1
 		// Price override is a permission-gated feature.
-		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
+		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents && replay && s.productChangedSince(it.ProductID, rc.capturedAt) &&
+			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents {
+			// The shelf price changed AFTER the offline sale: the
+			// customer paid the old price, so the record keeps it.
+			replayNotes = append(replayNotes, fmt.Sprintf("%s kept its offline price %d (shelf price now %d)", l.name, it.UnitPriceCents, l.unitPriceCents))
+			l.unitPriceCents = it.UnitPriceCents
+		} else if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
 			if !p.Can("payments.override_price") {
 				return nil, fmt.Errorf("price override requires payments.override_price permission")
 			}
@@ -453,6 +473,10 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		}
 		lastNumber = number
 		now := nowStamp()
+		if rc.stamp != "" {
+			now = rc.stamp // the sale's real time — keeps it in the right shift/day report
+		}
+		stockNotes := []string(nil)
 		// All-instant = single cash/credit OR a split with no async
 		// leg. A split's paymentMethod is only the primary display
 		// method — the legs decide, so ignore the flags when splitting.
@@ -471,7 +495,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		res, err := tx.Exec(s.db.Rebind(`
                         INSERT INTO orders (number, status, subtotal_cents, tax_cents, total_cents, tax_percent, tax_included, discount_cents, discount_label, points_redeemed, cashier_id, cashier_name, customer_name, note, client_uuid, created_at, paid_at, customer_id, buyer_pin, invoice_number, device_id)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, p.ID, principalDisplayName(p), req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin)
+			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, rc.cashierID, rc.cashierName, req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin)
 		if err != nil {
 			tx.Rollback()
 			if isUniqueViolation(err) {
@@ -601,7 +625,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 							tx.Rollback()
 							return nil, err
 						}
-						if stock < l.qtyMilli {
+						if stock < l.qtyMilli && !replay {
 							tx.Rollback()
 							return nil, fmt.Errorf("%w: %s (have %d, need %d milli)", ErrInsufficientStock, l.name, stock, l.qtyMilli)
 						}
@@ -615,8 +639,15 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 							return nil, err
 						}
 						if n, _ := gres.RowsAffected(); n != 1 {
-							tx.Rollback()
-							return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+							if !replay {
+								tx.Rollback()
+								return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+							}
+							if err := s.deductBelowZeroTx(tx, l.productID, l.qtyMilli); err != nil {
+								tx.Rollback()
+								return nil, err
+							}
+							stockNotes = append(stockNotes, l.name+" went below zero stock")
 						}
 						if err := recordStockMoveTx(s, tx, l.productID, -l.qtyMilli, models.MoveSale, number, "", p.ID, p.Username); err != nil {
 							tx.Rollback()
@@ -624,8 +655,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						}
 						if l.trackBatches {
 							if err := allocateSaleBatchesTx(s, tx, itemIDs[li], l.productID, l.qtyMilli); err != nil {
-								tx.Rollback()
-								return nil, err
+								if !replay {
+									tx.Rollback()
+									return nil, err
+								}
+								stockNotes = append(stockNotes, l.name+": batches short")
 							}
 						}
 					}
@@ -654,7 +688,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						tx.Rollback()
 						return nil, err
 					}
-					if stock < l.qtyMilli {
+					if stock < l.qtyMilli && !replay {
 						tx.Rollback()
 						return nil, fmt.Errorf("%w: %s (have %d, need %d milli)", ErrInsufficientStock, l.name, stock, l.qtyMilli)
 					}
@@ -714,8 +748,15 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						return nil, err
 					}
 					if n, _ := gres.RowsAffected(); n != 1 {
-						tx.Rollback()
-						return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+						if !replay {
+							tx.Rollback()
+							return nil, fmt.Errorf("%w: %s", ErrInsufficientStock, l.name)
+						}
+						if err := s.deductBelowZeroTx(tx, l.productID, l.qtyMilli); err != nil {
+							tx.Rollback()
+							return nil, err
+						}
+						stockNotes = append(stockNotes, l.name+" went below zero stock")
 					}
 					if err := recordStockMoveTx(s, tx, l.productID, -l.qtyMilli, models.MoveSale, number, "", p.ID, p.Username); err != nil {
 						tx.Rollback()
@@ -723,8 +764,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 					}
 					if l.trackBatches {
 						if err := allocateSaleBatchesTx(s, tx, itemIDs[li], l.productID, l.qtyMilli); err != nil {
-							tx.Rollback()
-							return nil, err
+							if !replay {
+								tx.Rollback()
+								return nil, err
+							}
+							stockNotes = append(stockNotes, l.name+": batches short")
 						}
 					}
 				}
@@ -774,7 +818,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						tx.Rollback()
 						return nil, err
 					}
-					if stock < l.qtyMilli {
+					if stock < l.qtyMilli && !replay {
 						tx.Rollback()
 						return nil, fmt.Errorf("%w: %s (have %d, need %d milli)", ErrInsufficientStock, l.name, stock, l.qtyMilli)
 					}
@@ -851,14 +895,28 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			}
 		}
 
+		if replay && len(replayNotes)+len(stockNotes) > 0 {
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE orders SET discrepancy = 1 WHERE id = ?`), id); err != nil {
+				tx.Rollback()
+				return nil, err
+			}
+		}
 		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
 		orderID, orderNumber = id, number
+		replayNotes = append(replayNotes, stockNotes...)
 		break
 	}
 	if orderID == 0 {
 		return nil, fmt.Errorf("could not allocate a free order number after 6 attempts (last candidate %s; the day sequence may be behind the orders table)", lastNumber)
+	}
+
+	if replay {
+		s.AddOrderEvent(orderID, "offline", rc.describe(), p)
+		for _, n := range replayNotes {
+			s.AddOrderEvent(orderID, "needs_review", n, p)
+		}
 	}
 
 	// Team sync: broadcast the order + its stock movements (best-effort).

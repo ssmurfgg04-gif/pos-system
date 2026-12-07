@@ -3,7 +3,10 @@ import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
 import { usePosSearch } from '../stores/search'
 import { navigate } from '../lib/router'
-import { Spinner, OfflineBanner } from './ui'
+import { Spinner, Modal } from './ui'
+import { useT, type MsgKey } from '../lib/i18n'
+import { OfflineBar } from './OfflineBar'
+import { LanguageSwitch } from './LanguageSwitch'
 import { startHeartbeat, flushQueue } from '../offline/heartbeat'
 import { connectWs, disconnectWs, onWsEvent, onWsReconnect } from '../ws/client'
 import { toast } from '../stores/toasts'
@@ -12,8 +15,16 @@ import { backendMode, isDemoSync, getDesktopStatus, api, type DesktopStatus, set
 import {
   ShoppingCart, ReceiptText, Palette, Package, Coins, BarChart3, Users, Settings,
   LogOut, RefreshCw, FlaskConical, Power, PowerOff, BookUser, Truck, Search, AlertTriangle, FileText, LifeBuoy, Wallet,
-  Clock, ArrowRightLeft, BookOpen, Megaphone,
+  Clock, ArrowRightLeft, BookOpen, Megaphone, Menu,
 } from 'lucide-react'
+
+// Phone bottom bar (< 768px): the four places a shop uses all day. The
+// rest of NAV lives behind "More". Desktop keeps its rail unchanged.
+const BOTTOM: { to: string; key: MsgKey; perm: string; icon: typeof ShoppingCart }[] = [
+  { to: '/', key: 'nav.sell', perm: 'pos.sell', icon: ShoppingCart },
+  { to: '/orders', key: 'nav.salesToday', perm: 'orders.view', icon: ReceiptText },
+  { to: '/inventory', key: 'nav.stock', perm: 'products.view', icon: Package },
+]
 
 // Nav items: shown strictly by permission (server enforces regardless).
 // Lucide icons (shadcn's icon set) — no emoji anywhere in the chrome.
@@ -121,6 +132,10 @@ export function AppShell({ current, children }: { current: string; children: Rea
   }
 
   const items = NAV.filter((n) => !n.perm || user?.permissions.includes(n.perm))
+  const tr = useT()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const bottom = BOTTOM.filter((n) => !n.perm || user?.permissions.includes(n.perm))
+  const moreItems = items.filter((n) => !bottom.some((b) => b.to === n.to))
   const active = (to: string) => (to === '/' ? current === '/' : current.startsWith(to))
 
   // Below lg the nav is a horizontal strip that scrolls; keep the current
@@ -159,7 +174,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             <p className="text-ink font-bold text-sm truncate leading-tight">
               {branding.store_name || branding.app_name}
             </p>
-            <p className="text-ink-subtle text-[11px] leading-tight truncate">{branding.app_name}</p>
+            <p className="text-ink-subtle text-[13px] md:text-[11px] leading-tight truncate">{branding.app_name}</p>
           </div>
         </div>
         {shops && shops.length > 1 && (
@@ -208,7 +223,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
           </span>
           {demo && (
             <span
-              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-[13px] md:text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
               title="Demo sandbox, a deliberately reduced playground (data lives in your browser only, 3 sample roles). The real app enforces the full role model."
             >
               <FlaskConical size={12} aria-hidden />
@@ -236,11 +251,11 @@ export function AppShell({ current, children }: { current: string; children: Rea
           )}
           <div className="hidden md:flex flex-col items-end leading-tight mr-1">
             <span className="text-ink text-[13px] font-bold">{user?.fullName || user?.username}</span>
-            <span className="text-ink-subtle text-[11px]">{user?.roleName}</span>
+            <span className="text-ink-subtle text-[13px] md:text-[11px]">{user?.roleName}</span>
           </div>
           <button
             onClick={doLogout}
-            className="min-h-10 min-w-10 rounded-input text-ink-muted hover:text-ink hover:bg-surface-muted flex items-center justify-center"
+            className="min-h-11 min-w-11 md:min-h-10 md:min-w-10 rounded-input text-ink-muted hover:text-ink hover:bg-surface-muted flex items-center justify-center"
             aria-label="Log out"
             title="Log out"
           >
@@ -259,7 +274,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
         </div>
       </header>
 
-      <OfflineBanner />
+      <OfflineBar />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         {/* Dark slim navigation rail, 190px at desktop; below lg a horizontally
@@ -267,7 +282,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             as a row, the unshrinkable strip pushed the page ~1000px wide) */}
         <nav
           ref={navRef}
-          className="bg-sidebar flex lg:flex-col items-center lg:items-stretch gap-1 p-2 lg:p-2.5 w-full lg:w-[190px] shrink-0 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden"
+          className="bg-sidebar hidden md:flex lg:flex-col items-center lg:items-stretch gap-1 p-2 lg:p-2.5 w-full lg:w-[190px] shrink-0 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden"
           aria-label="Main"
         >
           {items.map((n) => {
@@ -297,6 +312,59 @@ export function AppShell({ current, children }: { current: string; children: Rea
           <div className={`p-4 lg:p-5 ${current === '/' ? 'h-full' : 'max-w-7xl mx-auto'}`}>{children}</div>
         </main>
       </div>
+
+      {/* Phone bottom navigation */}
+      <nav className="md:hidden shrink-0 bg-surface border-t border-line grid grid-flow-col auto-cols-fr h-16" aria-label="Main">
+        {bottom.map((n) => {
+          const Icon = n.icon
+          const on = active(n.to)
+          return (
+            <button
+              key={n.to}
+              onClick={() => navigate(n.to)}
+              aria-current={on ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold ${on ? 'text-brand' : 'text-ink-muted'}`}
+            >
+              <Icon size={22} strokeWidth={2.25} aria-hidden />
+              {tr(n.key)}
+            </button>
+          )
+        })}
+        <button
+          onClick={() => setMoreOpen(true)}
+          aria-haspopup="dialog"
+          className={`flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold ${moreItems.some((n) => active(n.to)) ? 'text-brand' : 'text-ink-muted'}`}
+        >
+          <Menu size={22} strokeWidth={2.25} aria-hidden />
+          {tr('nav.more')}
+        </button>
+      </nav>
+      <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title={tr('nav.menu')}>
+        <div className="mb-3"><LanguageSwitch /></div>
+        <div className="grid grid-cols-2 gap-2">
+          {moreItems.map((n) => {
+            const Icon = n.icon
+            return (
+              <button
+                key={n.to}
+                onClick={() => { setMoreOpen(false); navigate(n.to) }}
+                aria-current={active(n.to) ? 'page' : undefined}
+                className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
+              >
+                <Icon size={18} strokeWidth={2.25} aria-hidden />
+                {n.label}
+              </button>
+            )
+          })}
+          <button
+            onClick={() => { setMoreOpen(false); doLogout() }}
+            className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
+          >
+            <LogOut size={18} strokeWidth={2.25} aria-hidden />
+            Log out
+          </button>
+        </div>
+      </Modal>
 
       {/* Desktop app stopped, safe-to-close takeover */}
       {stopping && (

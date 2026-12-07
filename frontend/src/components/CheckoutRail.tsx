@@ -14,7 +14,8 @@ import { api, CheckoutRequest, Customer, Order, PaymentConfig, Product, SplitLeg
 import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
-import { cartTotals, formatMoney, formatMoneyCompact, normalizePhoneKe, splitRemaining } from '../lib/money'
+import { cartTotals, formatMoney, formatMoneyCompact, normalizePhoneKe, splitRemaining, redeemValueCents } from '../lib/money'
+import { useT, t as tr } from '../lib/i18n'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import { Button, EmptyState, Field, Input, MoneyInput, Spinner, StatusPill, Modal } from './ui'
 import { ProductPhoto } from './ProductPhoto'
@@ -22,7 +23,7 @@ import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
 import { ReceiptModal } from './Receipt'
 import { shareReceiptWhatsapp } from '../lib/receipt-share'
 import { toast } from '../stores/toasts'
-import { enqueue, newClientUuid } from '../offline/queue'
+import { enqueue, newClientUuid, isMpesaCode } from '../offline/queue'
 import { useNet } from '../offline/heartbeat'
 import { PAID_HOLD_MS, openCustomerDisplay, publishDisplay, railDisplayState } from '../lib/customerDisplay'
 import { withBase } from '../lib/router'
@@ -40,6 +41,7 @@ export function CheckoutRail({
   heldCount,
   onOpenHeld,
   onBusyChange,
+  openPayNonce,
 }: {
   products: Product[] | null
   payConfig: PaymentConfig | null
@@ -53,6 +55,8 @@ export function CheckoutRail({
    *  rail mid-payment — dismissing the poll timer used to let a second
    *  charge start for the same basket. */
   onBusyChange?: (busy: boolean) => void
+  /** Bumped by the phone's sticky Charge bar: jump straight to paying. */
+  openPayNonce?: number
 }) {
   const cart = useCart()
   const branding = useBranding((s) => s.branding)
@@ -68,6 +72,9 @@ export function CheckoutRail({
   // its own KRA PIN on file (tax invoices are then available per sale).
   const [buyerPin, setBuyerPin] = useState('')
   const [received, setReceived] = useState<number | null>(null)
+  // Offline M-Pesa: the code from the customer's SMS, saved with the sale
+  // and checked by the server when the till is back online.
+  const [offlineCode, setOfflineCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // tab / credit picker
@@ -207,7 +214,10 @@ export function CheckoutRail({
   const estTotal = appliedDiscount > 0
     ? cartTotals(cart.lines, branding.tax_percent, branding.tax_included, appliedDiscount).total
     : totals.total
-  const estRedeemCents = redeem > 0 ? Math.min(redeem * 100, Math.floor(estTotal / 2)) : 0
+  // M7: the shop's own loyalty rules (server Checkout parity), not 100c/50%.
+  const estRedeemCents = redeem > 0
+    ? redeemValueCents(redeem, estTotal, payConfig?.loyaltyPointCents ?? 100, payConfig?.loyaltyMaxPercent ?? 50)
+    : 0
   const due = Math.max(0, estTotal - estRedeemCents)
   const tenderDue = (canDiscount && discountCents > 0) || estRedeemCents > 0 ? due : totals.total
 
@@ -301,7 +311,7 @@ export function CheckoutRail({
           handlePaid(o)
         } else if (pay?.status === 'FAILED') {
           setStkStage('failed')
-          setPayError(pay.resultDesc || 'STK push failed or timed out')
+          setPayError(pay.resultDesc || 'The customer did not pay, or the prompt timed out. Send it again or type the M-Pesa code.')
           stopTimers()
         }
       } catch {
@@ -326,7 +336,7 @@ export function CheckoutRail({
     if (elapsed >= 900 && (stkStage === 'waiting' || stkStage === 'slow')) {
       stopTimers()
       setStkStage('failed')
-      setPayError('We stopped auto-watching after 15 minutes. If the customer says they already paid, tap “Check payment status”, it re-verifies the charge and completes the sale. Otherwise send the prompt again or key in the M-Pesa code.')
+      setPayError('No payment seen after 15 minutes. If the customer says they paid, tap “Check again”. Otherwise send the prompt again or type the M-Pesa code.')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsed, mode, stkStage])
@@ -341,7 +351,7 @@ export function CheckoutRail({
       const pay = o.payments?.[o.payments.length - 1]
       if (pay?.status === 'FAILED') {
         setStkStage('failed')
-        setPayError(pay.resultDesc || 'STK push failed')
+        setPayError(pay.resultDesc || 'The payment prompt could not be sent. Check the number and try again.')
       } else {
         setElapsed(0)
         // Brief "prompt sent" beat, then the waiting-for-PIN countdown.
@@ -352,7 +362,7 @@ export function CheckoutRail({
       }
     } catch (err: any) {
       setStkStage('failed')
-      setPayError(err?.message || 'Could not send STK push')
+      setPayError(err?.message ? friendlyCheckoutError(err.message) : 'The payment prompt could not be sent. Check the internet and try again.')
     }
   }
 
@@ -412,7 +422,41 @@ export function CheckoutRail({
       redeemPoints: redeem > 0 && tabCustomer ? redeem : undefined,
       splitPayments: orderedLegs && orderedLegs.length > 0 ? orderedLegs : undefined,
     }
+    // What the offline queue stores: the facts of the sale as it happened
+    // (time, shelf prices, cashier) so the server records it faithfully
+    // whenever it arrives (H3).
+    const forQueue = (extra?: Partial<CheckoutRequest>): CheckoutRequest => ({
+      ...body,
+      items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents })),
+      offlineCapturedAt: new Date().toISOString(),
+      offlineCashierId: user?.id,
+      ...extra,
+    })
+    const offlineMpesa = paymentMethod === 'mpesa' && !legs && !online
     ;(async () => {
+      if (offlineMpesa) {
+        // No internet: the customer paid to the Till/Paybill and read out
+        // the code. Save the sale like cash; the server checks the code
+        // (format, not used before) when it arrives.
+        const code = offlineCode.trim().toUpperCase()
+        if (!isMpesaCode(code)) {
+          setError(tr('pay.mpesaCodeBad'))
+          setBusy(false)
+          return
+        }
+        try {
+          await enqueue(forQueue({ paymentMode: 'manual', mpesaReceipt: code, customerPhone: undefined }))
+          await useNet.getState().refreshPending()
+          toast.info(tr('pay.savedOffline'), tr('pay.savedOfflineMpesa'))
+          setOfflineCode('')
+          handlePaid(null)
+        } catch {
+          setError(tr('pay.failed'))
+        } finally {
+          setBusy(false)
+        }
+        return
+      }
       try {
         const o = await api.post<Order>('/api/v1/orders/checkout', body)
         setActiveOrder(o)
@@ -428,7 +472,7 @@ export function CheckoutRail({
               void pushStk(o, legPhone)
             } else {
               setStkStage('failed')
-              setPayError('Add the customer phone number, then send the STK push.')
+              setPayError('Add the customer’s phone number, then send the payment prompt.')
             }
           } else {
             handlePaid(o)
@@ -443,16 +487,19 @@ export function CheckoutRail({
         if (!navigator.onLine || /network|fetch/i.test(String(err))) {
           if (paymentMethod === 'cash' && !splitNeedsServer) {
             try {
-              await enqueue(body)
-              toast.info('Saved offline', 'Will sync when back online.')
+              await enqueue(forQueue())
+              await useNet.getState().refreshPending()
+              toast.info(tr('pay.savedOffline'), tr('pay.savedOfflineBody'))
               handlePaid(null)
               return
             } catch {
               /* IndexedDB unavailable */
             }
           }
+          setError(tr('pay.noInternet'))
+          return
         }
-        setError(err?.message || 'Checkout failed')
+        setError(friendlyCheckoutError(err?.message))
       } finally {
         setBusy(false)
       }
@@ -477,7 +524,7 @@ export function CheckoutRail({
       handlePaid(o)
       toast.success('Payment confirmed', `Receipt ${code.trim().toUpperCase()}`)
     } catch (err: any) {
-      setPayError(err?.message || 'Invalid receipt code')
+      setPayError(friendlyCheckoutError(err?.message) || tr('pay.mpesaCodeBad'))
     } finally {
       setBusy(false)
     }
@@ -499,6 +546,10 @@ export function CheckoutRail({
   useEffect(() => {
     if (cart.lines.length === 0) setStep('cart')
   }, [cart.lines.length])
+  useEffect(() => {
+    if (openPayNonce && cart.lines.length > 0) setStep('pay')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openPayNonce])
 
   // F12 = pay (keyboard tills): on the cart it opens the payment step; on
   // the payment step it presses the main pay button, only when that button
@@ -578,7 +629,7 @@ export function CheckoutRail({
           </span>
           <div className="min-w-0">
             <h2 className="font-bold text-ink leading-tight">Current Sale</h2>
-            <p className="text-[11px] text-ink-subtle leading-tight">
+            <p className="text-[13px] md:text-[11px] text-ink-subtle leading-tight">
               {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'}
               {canHold && heldCount ? ` · ${heldCount} parked` : ''}
             </p>
@@ -617,7 +668,7 @@ export function CheckoutRail({
             <span className="block text-[12.5px] font-bold text-ink">
               {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'} · {formatMoney(totals.total)}
             </span>
-            <span className="block text-[11px] text-ink-subtle truncate">
+            <span className="block text-[13px] md:text-[11px] text-ink-subtle truncate">
               {cart.lines.map((l) => `${fmtQty(l.qtyMilli)}× ${l.name}`).join(', ')}
             </span>
           </span>
@@ -626,7 +677,7 @@ export function CheckoutRail({
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-1.5">
         {cart.lines.length === 0 ? (
-          <EmptyState icon={<ShoppingCart size={24} strokeWidth={2.25} />} title="Cart is empty" body="Tap products or scan a barcode to add them." />
+          <EmptyState icon={<ShoppingCart size={24} strokeWidth={2.25} />} title={tr('cart.empty')} body={tr('cart.emptyHint')} />
         ) : (
           cart.lines.map((l) => {
             return (
@@ -638,17 +689,17 @@ export function CheckoutRail({
                     <button
                       onClick={() => cart.remove(l.productId)}
                       aria-label={`Remove ${l.name} from cart`}
-                      className="text-ink-subtle hover:text-danger-text w-7 h-7 -mr-1 flex items-center justify-center rounded-input hover:bg-danger-bg shrink-0"
+                      className="text-ink-subtle hover:text-danger-text w-11 h-11 md:w-7 md:h-7 -mr-1 flex items-center justify-center rounded-input hover:bg-danger-bg shrink-0"
                     >
                       <X size={14} strokeWidth={2.5} aria-hidden />
                     </button>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <div className="flex items-center border border-line-strong rounded-input overflow-hidden h-7">
+                    <div className="flex items-center border border-line-strong rounded-input overflow-hidden h-11 md:h-7">
                       <button
                         onClick={() => cart.setQty(l.productId, l.qtyMilli - 1000)}
                         aria-label={l.qtyMilli === 1000 ? `Remove ${l.name}` : 'Decrease quantity'}
-                        className="w-7 h-full bg-surface-muted font-bold text-ink hover:bg-line flex items-center justify-center"
+                        className="w-11 md:w-7 h-full bg-surface-muted font-bold text-ink hover:bg-line flex items-center justify-center"
                       >
                         {/* ALWAYS a − glyph: at quantity 1 it removes the line,
                             but the control must look identical at every count
@@ -665,7 +716,7 @@ export function CheckoutRail({
                             disabled={atCap}
                             aria-label={atCap ? 'No more stock' : 'Increase quantity'}
                             title={atCap ? `Only ${fmtQty(l.stockQtyMilli)} in stock` : undefined}
-                            className={`w-7 h-full bg-surface-muted font-bold flex items-center justify-center ${atCap ? 'text-ink-subtle/60 cursor-not-allowed' : 'text-ink hover:bg-line'}`}
+                            className={`w-11 md:w-7 h-full bg-surface-muted font-bold flex items-center justify-center ${atCap ? 'text-ink-subtle/60 cursor-not-allowed' : 'text-ink hover:bg-line'}`}
                           >
                             <Plus size={12} strokeWidth={2.75} aria-hidden />
                           </button>
@@ -675,7 +726,7 @@ export function CheckoutRail({
                     <div className="flex items-baseline gap-2 text-right">
                       <button
                         onClick={() => { if (canOverride) { setEditing(l.productId); setOverrideVal(l.unitPriceCents) } else toast.error('Price override needs permission') }}
-                        className={`text-[11px] font-semibold ${canOverride ? 'text-ink-subtle hover:text-ink underline' : 'text-ink-subtle'}`}
+                        className={`min-h-11 md:min-h-0 text-[13px] md:text-[11px] font-semibold ${canOverride ? 'text-ink-subtle hover:text-ink underline' : 'text-ink-subtle'}`}
                       >
                         @ {formatMoneyCompact(l.unitPriceCents)}
                       </button>
@@ -712,12 +763,12 @@ export function CheckoutRail({
           <Row label="Subtotal" value={formatMoney(totals.subtotal)} />
           <Row
             label={(totals.byRate?.length ?? 0) > 1
-              ? (branding.tax_included ? 'VAT (incl., mixed rates)' : 'VAT (mixed rates)')
-              : `${branding.tax_percent}% ${branding.tax_included ? 'VAT (incl.)' : 'VAT'}`}
+              ? (branding.tax_included ? 'VAT included (mixed rates)' : 'VAT (mixed rates)')
+              : `${branding.tax_included ? 'Includes VAT' : 'VAT'} ${branding.tax_percent}%`}
             value={formatMoney(totals.tax)}
           />
           <div className="flex items-baseline justify-between border-t border-line-strong pt-1.5 mt-1.5">
-            <span className="font-bold text-ink">TOTAL</span>
+            <span className="font-bold text-ink">{tr('cart.total')}</span>
             <span className="font-extrabold text-[25px] leading-none text-ink tabular tracking-tight">{formatMoney(totals.total)}</span>
           </div>
         </div>
@@ -743,7 +794,7 @@ export function CheckoutRail({
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1">
             <PaymentForm
             {...{
-              method, setMethod, creditEnabled, manualMode, online,
+              method, setMethod, creditEnabled, manualMode, online, offlineCode, setOfflineCode,
               phone, setPhone, phoneOk, normalizedPhone, email, setEmail, customerName, setCustomerName,
               buyerPin, setBuyerPin,
               received, setReceived, quick, change, canCash,
@@ -751,6 +802,7 @@ export function CheckoutRail({
               discountCents, setDiscountCents, discountLabel, setDiscountLabel, redeem, setRedeem,
               splitMode, setSplitMode, splitLegs, setSplitLegs, splitValid, splitNeedsCustomer, splitAsyncLeg,
               canDiscount, canRedeem, loyaltyEnabled, tabCustomerLoyalty: tabCustomer,
+              pointCents: payConfig?.loyaltyPointCents ?? 100,
               tenderDue, totals, busy, error, branding,
               checkout,
             }}
@@ -802,6 +854,7 @@ function creditOf(c: Customer): number {
 function PaymentForm(props: {
   method: Method; setMethod: (m: Method) => void
   creditEnabled: boolean; manualMode: boolean; online: boolean
+  offlineCode: string; setOfflineCode: (v: string) => void; pointCents: number
   phone: string; setPhone: (v: string) => void; phoneOk: boolean; normalizedPhone: string | null
   buyerPin: string; setBuyerPin: (v: string) => void
   email: string; setEmail: (v: string) => void
@@ -819,7 +872,7 @@ function PaymentForm(props: {
   onPark?: () => void
 }) {
   const {
-    method, setMethod, creditEnabled, manualMode, online,
+    method, setMethod, creditEnabled, manualMode, online, offlineCode, setOfflineCode, pointCents,
     phone, setPhone, phoneOk, normalizedPhone, email, setEmail, customerName, setCustomerName,
     buyerPin, setBuyerPin,
     received, setReceived, quick, change, canCash,
@@ -832,9 +885,15 @@ function PaymentForm(props: {
 
   // Card tender rode the retired Paystack rail (v1.4.4) — M-Pesa STK is
   // the electronic tender now, cash and credit carry the rest.
+  const t = useT()
+  // Name, email, KRA PIN and discount are rarely used: tucked behind "More"
+  // so the money and the Charge button fit on a phone screen.
+  const [more, setMore] = useState(false)
+  const offlineMpesa = method === 'mpesa' && !online && !splitMode
+  const codeOk = isMpesaCode(offlineCode)
   const tiles: { key: Method; label: string; sub: string; icon: React.ReactNode; enabled: boolean }[] = [
-    { key: 'mpesa', label: 'M-Pesa', sub: manualMode ? 'Manual code' : 'STK Push', icon: <Smartphone size={17} strokeWidth={2.25} />, enabled: true },
-    { key: 'cash', label: 'Cash', sub: 'Exact / change', icon: <Banknote size={17} strokeWidth={2.25} />, enabled: true },
+    { key: 'mpesa', label: t('pay.mpesa'), sub: manualMode || !online ? 'Type the code' : 'Prompt on phone', icon: <Smartphone size={17} strokeWidth={2.25} />, enabled: true },
+    { key: 'cash', label: t('pay.cash'), sub: 'Exact / change', icon: <Banknote size={17} strokeWidth={2.25} />, enabled: true },
   ]
 
   const chargeDisabled =
@@ -843,24 +902,27 @@ function PaymentForm(props: {
       ? !splitValid
       : (method === 'cash' && !canCash) ||
         (canDiscount && discountCents >= props.totals.subtotal && discountCents > 0) ||
-        (method === 'mpesa' && !manualMode && !normalizePhoneKe(phone)) ||
+        (offlineMpesa && !codeOk) ||
+        (method === 'mpesa' && online && !manualMode && !normalizePhoneKe(phone)) ||
         (method === 'tab' && (!online || !tabCustomer)) ||
-        (method === 'credit' && (!online || !tabCustomer || creditOf(tabCustomer) <= 0)) ||
-        ((method === 'mpesa' && !manualMode) && !online))
+        (method === 'credit' && (!online || !tabCustomer || creditOf(tabCustomer) <= 0)))
 
+  const amount = formatMoney(tenderDue)
   const chargeLabel = busy
     ? 'Working…'
     : splitMode
-      ? `Charge ${formatMoney(tenderDue)}, ${splitLegs.length} payment${splitLegs.length === 1 ? '' : 's'}`
+      ? `Charge ${amount} · ${splitLegs.length} payment${splitLegs.length === 1 ? '' : 's'}`
       : method === 'cash'
-        ? `Take ${formatMoney(tenderDue)}`
+        ? t('pay.takeCash', { amount })
         : method === 'tab'
-          ? `Charge ${formatMoney(tenderDue)} to tab`
+          ? `Pay later · ${amount}`
           : method === 'credit'
-            ? `Take ${formatMoney(tenderDue)} from credit`
-            : manualMode
-                ? `Confirm ${formatMoney(tenderDue)} M-Pesa →`
-                : `Charge ${formatMoney(tenderDue)}, Send STK →`
+            ? `Take ${amount} from store credit`
+            : offlineMpesa
+              ? t('pay.saveOfflineMpesa', { amount })
+              : manualMode
+                ? `Confirm M-Pesa · ${amount}`
+                : t('pay.sendPrompt', { amount })
 
   return (
     <div className="space-y-2.5">
@@ -883,7 +945,7 @@ function PaymentForm(props: {
               {t.icon}
               {t.label}
             </span>
-            <span className="block text-[11px] text-ink-subtle mt-0.5">{t.sub}</span>
+            <span className="block text-[13px] md:text-[11px] text-ink-subtle mt-0.5">{t.sub}</span>
           </button>
         ))}
       </div>
@@ -892,24 +954,24 @@ function PaymentForm(props: {
         <button
           type="button"
           onClick={() => setMethod('tab')}
-          className={`min-h-8 px-2.5 rounded-pill border text-[12px] font-semibold inline-flex items-center gap-1.5 ${
+          className={`min-h-11 md:min-h-8 px-3 md:px-2.5 rounded-pill border text-[13px] md:text-[12px] font-semibold inline-flex items-center gap-1.5 ${
             method === 'tab' ? 'bg-brand-soft border-brand text-brand' : 'border-line text-ink-muted hover:text-ink'
           }`}
         >
-          <BookUser size={13} strokeWidth={2.25} aria-hidden /> Tab
+          <BookUser size={13} strokeWidth={2.25} aria-hidden /> {t('pay.tab')}
         </button>
         {creditEnabled && (
           <button
             type="button"
             onClick={() => setMethod('credit')}
-            className={`min-h-8 px-2.5 rounded-pill border text-[12px] font-semibold inline-flex items-center gap-1.5 ${
+            className={`min-h-11 md:min-h-8 px-3 md:px-2.5 rounded-pill border text-[13px] md:text-[12px] font-semibold inline-flex items-center gap-1.5 ${
               method === 'credit' ? 'bg-brand-soft border-brand text-brand' : 'border-line text-ink-muted hover:text-ink'
             }`}
           >
-            <Wallet size={13} strokeWidth={2.25} aria-hidden /> Store credit
+            <Wallet size={13} strokeWidth={2.25} aria-hidden /> {t('pay.credit')}
           </button>
         )}
-        <label className="flex items-center gap-1.5 text-[12px] font-semibold text-ink cursor-pointer select-none ml-auto">
+        <label className="min-h-11 md:min-h-0 flex items-center gap-1.5 text-[13px] md:text-[12px] font-semibold text-ink cursor-pointer select-none ml-auto">
           <input
             type="checkbox"
             checked={splitMode}
@@ -926,29 +988,64 @@ function PaymentForm(props: {
             className="w-4 h-4 accent-[#0047AB]"
           />
           <SplitSquareHorizontal size={13} strokeWidth={2.25} aria-hidden />
-          Split
+          {t('pay.split')}
         </label>
       </div>
 
       {/* Customer, compact two-row grid (phone is the primary M-Pesa
           identifier; the in-rail "valid" check replaces the permanent hint) */}
+      {offlineMpesa && (
+        <div className="bg-pending-bg border border-pending-text/30 rounded-input p-3 space-y-2" data-testid="offline-mpesa">
+          <p className="text-[14px] font-bold text-pending-text">{t('pay.offlineMpesaTitle')}</p>
+          <p className="text-[13px] text-ink">
+            {t('pay.offlineMpesaHelp')}
+            {(branding.paybill_number || branding.till_number) && (
+              <> <strong>{branding.paybill_number ? `Paybill ${branding.paybill_number}` : `Till ${branding.till_number}`}</strong></>
+            )}
+          </p>
+          <label className="block">
+            <span className="block text-[13px] font-semibold text-ink mb-0.5">{t('pay.mpesaCode')}</span>
+            <Input
+              value={offlineCode}
+              onChange={(e) => setOfflineCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10))}
+              placeholder="SJK1ABC2DE"
+              autoCapitalize="characters"
+              autoComplete="off"
+              className="font-mono text-lg tracking-wider"
+              aria-invalid={offlineCode.length === 10 && !codeOk}
+              aria-describedby="offline-code-help"
+            />
+          </label>
+          <p id="offline-code-help" className={`text-[13px] ${offlineCode.length > 0 && !codeOk ? 'text-danger-text font-semibold' : 'text-ink-muted'}`}>
+            {offlineCode.length > 0 && !codeOk ? t('pay.mpesaCodeBad') : `${offlineCode.length}/10`}
+          </p>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => setMore((v) => !v)}
+        aria-expanded={more}
+        className="min-h-11 md:min-h-8 text-[13px] font-semibold text-brand underline text-left"
+      >
+        {more ? t('pay.lessOptions') : t('pay.moreOptions')}
+      </button>
       <div className="grid grid-cols-2 gap-2">
-        <label className="block">
-          <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Customer phone {method === 'mpesa' && !manualMode ? <em className="not-italic text-danger-text">(required)</em> : ''}</span>
+        <label className={method === 'mpesa' && online && !manualMode && !splitMode ? 'block col-span-2' : more ? 'block' : 'hidden'}>
+          <span className="block text-[13px] md:text-[12px] font-semibold text-ink-muted mb-0.5">{t('pay.phone')} {method === 'mpesa' && online && !manualMode ? <em className="not-italic text-danger-text">(required)</em> : ''}</span>
           <Input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             inputMode="tel"
             placeholder="07XX XXX XXX"
-            className="min-h-9"
+            className="min-h-11 md:min-h-9"
             aria-invalid={method === 'mpesa' && !manualMode && !phoneOk}
           />
         </label>
-        <label className="block">
+        <label className={more ? 'block' : 'hidden'}>
           <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Name</span>
           <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Walk-in" className="min-h-9" />
         </label>
-        <label className="block col-span-2 -mt-1">
+        <label className={more ? 'block col-span-2 -mt-1' : 'hidden'}>
           <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Email <span className="font-normal text-ink-subtle">(optional, for the receipt)</span></span>
           <Input
             type="email"
@@ -959,7 +1056,7 @@ function PaymentForm(props: {
             className="min-h-9"
           />
         </label>
-        {branding.kra_pin ? (
+        {branding.kra_pin && more ? (
           <label className="block col-span-2 -mt-1">
             <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Buyer KRA PIN <span className="font-normal text-ink-subtle">(optional, printed on the invoice)</span></span>
             <Input
@@ -971,8 +1068,8 @@ function PaymentForm(props: {
           </label>
         ) : null}
         {method === 'mpesa' && !manualMode && normalizedPhone && (
-          <span className="col-span-2 flex items-center gap-1 text-[11px] font-bold text-paid-text -mt-1">
-            <Check size={12} strokeWidth={3} aria-hidden /> Valid, STK will be sent to {phone}
+          <span className="col-span-2 flex items-center gap-1 text-[13px] md:text-[11px] font-bold text-paid-text -mt-1">
+            <Check size={12} strokeWidth={3} aria-hidden /> The payment prompt goes to {phone}
           </span>
         )}
       </div>
@@ -1041,7 +1138,7 @@ function PaymentForm(props: {
             />
           </Field>
           {tabCustomer?.priceTier === 'wholesale' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-pending-bg text-pending-text text-[11px] font-bold w-fit -mt-1">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-pending-bg text-pending-text text-[13px] md:text-[11px] font-bold w-fit -mt-1">
               <BadgePercent size={12} strokeWidth={2.5} aria-hidden />
               Wholesale prices
             </span>
@@ -1062,7 +1159,7 @@ function PaymentForm(props: {
                 >
                   <span>
                     <span className="block text-[13px] font-bold text-ink">{c.name}</span>
-                    <span className="block text-[11px] text-ink-subtle">{c.phone || 'no phone'}</span>
+                    <span className="block text-[13px] md:text-[11px] text-ink-subtle">{c.phone || 'no phone'}</span>
                   </span>
                   <span className={`text-[12px] font-bold ${
                     method === 'credit'
@@ -1093,24 +1190,18 @@ function PaymentForm(props: {
             <p className="text-pending-text text-[13px] font-bold">You're offline, {method === 'credit' ? 'store credit' : 'tabs'} need the server for checks.</p>
           )}
         </>
-      ) : method === 'mpesa' && manualMode ? (
+      ) : offlineMpesa ? null : method === 'mpesa' && manualMode ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-[13px] text-ink-muted">
           The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + (branding.till_number || '-')} (Account: the order number). You'll enter their receipt code next.
         </div>
       ) : method === 'mpesa' ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-[13px] text-ink-muted space-y-1">
-          <p>An M-Pesa STK prompt is sent to the customer's phone the moment you charge, they just enter their PIN.</p>
-          {!online && (
-            <p className="text-pending-text font-bold flex items-center gap-1.5">
-              <AlertTriangle size={14} strokeWidth={2.5} aria-hidden />
-              You're offline, M-Pesa needs a connection. Cash sales keep working.
-            </p>
-          )}
+          <p>A payment prompt pops up on the customer's phone. They enter their M-Pesa PIN.</p>
         </div>
       ) : null}
 
       {/* Order-level discount, permission-gated, all tenders */}
-      {canDiscount && (
+      {canDiscount && more && (
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
           <Field label="Discount label" hint="Shown on the order.">
             <Input value={discountLabel} onChange={(e) => setDiscountLabel(e.target.value)} placeholder="e.g. Staff 10%" />
@@ -1135,7 +1226,7 @@ function PaymentForm(props: {
               <Star size={14} strokeWidth={2.5} aria-hidden />
               {tabCustomerLoyalty.name}, {tabCustomerLoyalty.loyaltyPoints} point{tabCustomerLoyalty.loyaltyPoints === 1 ? '' : 's'}
             </span>
-            <span className="text-[11px] text-ink-subtle">1 pt ≈ {formatMoneyCompact(100)}</span>
+            <span className="text-[13px] md:text-[11px] text-ink-subtle">1 pt ≈ {formatMoneyCompact(pointCents)}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1176,7 +1267,9 @@ function PaymentForm(props: {
 
       {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
 
-      {/* Charge */}
+      {/* Charge — sticks to the bottom of the sheet so it is always in
+          reach on a phone, however long the form above gets. */}
+      <div className="sticky bottom-0 -mx-1 px-1 pt-2 pb-1 bg-shell-edge z-10">
       <Button
         variant="primary"
         size="lg"
@@ -1187,11 +1280,12 @@ function PaymentForm(props: {
         onClick={() =>
           splitMode
             ? checkout((splitLegs[0]?.method as Method) ?? 'cash', splitAsyncLeg?.method === 'mpesa' ? (branding.payment_mode as 'auto' | 'stk' | 'manual') : undefined, splitLegs)
-            : checkout(method, method === 'mpesa' ? (branding.payment_mode as 'auto' | 'stk' | 'manual') : undefined)
+            : checkout(method, method === 'mpesa' ? (offlineMpesa ? 'manual' : (branding.payment_mode as 'auto' | 'stk' | 'manual')) : undefined)
         }
       >
         {busy ? <Spinner className="border-t-white" /> : chargeLabel}
       </Button>
+      </div>
       {onPark && (
         <Button variant="secondary" className="w-full" onClick={onPark}>
           <Pause size={15} strokeWidth={2.5} aria-hidden />
@@ -1273,7 +1367,7 @@ function PaymentPanel({
       <header className="px-4 pt-4 pb-3 border-b border-line flex items-center justify-between">
         <div>
           <h2 className="font-bold text-ink">Payment, {order.number}</h2>
-          <p className="text-[11px] text-ink-subtle">Everything stays on this screen, no external windows.</p>
+          <p className="text-[13px] md:text-[11px] text-ink-subtle">Amount and order number below.</p>
         </div>
         <StatusPill status={paid ? 'paid' : 'pending'} label={paid ? 'Paid' : 'Pending'} />
       </header>
@@ -1366,7 +1460,7 @@ function PaymentPanel({
 }
 
 function StkPanel({
-  stage, step, elapsed, phone, setPhone, manualOnly, branding, orderNumber, payError, busy, onSend, onRecheck,
+  stage, step, phone, setPhone, manualOnly, branding, orderNumber, payError, busy, onSend, onRecheck,
   code, setCode, onManualCode,
 }: {
   stage: StkStage
@@ -1388,7 +1482,7 @@ function StkPanel({
   const till = branding.till_number || branding.paybill_number
 
   // Visible state machine: Initiating → Prompt sent → Enter PIN → Result.
-  const steps = ['Initiating', 'Prompt sent', 'Enter PIN', 'Done']
+  const steps = ['Sending', 'Prompt sent', 'Enter PIN', 'Done']
   const stepEl = (
     <ol className="flex items-center gap-0 select-none" aria-label="Payment progress">
       {steps.map((label, i) => {
@@ -1400,7 +1494,7 @@ function StkPanel({
             <div className="flex flex-col items-center gap-1">
               <span
                 aria-current={active ? 'step' : undefined}
-                className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center border transition-colors ${
+                className={`w-6 h-6 rounded-full text-[13px] md:text-[11px] font-bold flex items-center justify-center border transition-colors ${
                   failedHere ? 'bg-danger-bg border-danger-text text-danger-text'
                     : done ? 'bg-paid-bg border-paid-text text-paid-text'
                       : active ? 'bg-brand-soft border-brand text-brand anim-pulse-dot'
@@ -1409,7 +1503,7 @@ function StkPanel({
               >
                 {done ? <Check size={12} strokeWidth={3.5} aria-hidden /> : failedHere ? '!' : i + 1}
               </span>
-              <span className={`text-[10px] font-bold whitespace-nowrap ${failedHere ? 'text-danger-text' : done || active ? 'text-ink' : 'text-ink-subtle'}`}>
+              <span className={`text-[12px] md:text-[10px] font-bold whitespace-nowrap ${failedHere ? 'text-danger-text' : done || active ? 'text-ink' : 'text-ink-subtle'}`}>
                 {label}
               </span>
             </div>
@@ -1426,7 +1520,7 @@ function StkPanel({
         {stepEl}
         <div className="text-center py-6 space-y-3">
           <Spinner className="w-7 h-7 border-4 mx-auto" />
-          <p className="font-bold text-ink">Sending STK push…</p>
+          <p className="font-bold text-ink">Sending the payment prompt…</p>
           <p className="text-ink-muted text-sm">Dialling {phone || 'the customer phone'}</p>
         </div>
       </div>
@@ -1454,17 +1548,18 @@ function StkPanel({
           </span>
         </div>
         <div>
-          <p className="font-bold text-ink text-lg">Waiting for the customer…</p>
+          <p className="font-bold text-ink text-lg">{tr('pay.waiting')}</p>
           <p className="text-ink-muted text-sm mt-1">An M-Pesa prompt was sent to this number, ask them to enter their PIN:</p>
           <p className="mt-2 inline-block tabular font-extrabold text-2xl text-ink bg-surface border border-line rounded-input px-4 py-2 select-none" aria-label="Customer phone number (read-only)">
             {phone}
           </p>
         </div>
-        <div className="h-2 bg-surface-muted rounded-pill overflow-hidden border border-line" aria-hidden>
-          <div className="h-full bg-pending-text transition-[width] duration-1000 ease-linear" style={{ width: `${Math.min(100, (elapsed / 180) * 100)}%` }} />
-        </div>
-        <p className="text-ink-subtle text-xs tabular">{Math.max(0, 180 - elapsed)}s left · auto-checks every 2s</p>
-        <p className="text-[11px] text-ink-subtle max-w-xs mx-auto leading-relaxed">
+        {/* No countdown (UI review #12): a ticking clock pressures the
+            customer; this screen confirms by itself when the money lands. */}
+        <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
+          {tr('pay.checkAgain')}
+        </Button>
+        <p className="text-[13px] md:text-[11px] text-ink-subtle max-w-xs mx-auto leading-relaxed">
           On their phone the prompt shows <strong className="text-ink">7853959-CDC</strong>
           {branding.store_name ? <> for <strong className="text-ink">{branding.store_name}</strong></> : null}
           {' '}, sent through KCB Buni. Money lands in the shop account.
@@ -1497,7 +1592,7 @@ function StkPanel({
           </span>
         </div>
         <div>
-          <p className="font-bold text-ink text-lg">Still waiting, checking every 2s</p>
+          <p className="font-bold text-ink text-lg">{tr('pay.waiting')}</p>
           <p className="text-ink-muted text-sm mt-1 max-w-xs mx-auto">
             Taking longer than usual. If the customer already entered their PIN, this screen
             confirms by itself the moment the money shows up.
@@ -1509,10 +1604,10 @@ function StkPanel({
         <div className="text-left bg-pending-bg border border-pending-text/30 rounded-input p-3">
           <p className="text-[13px] font-bold text-pending-text">While you wait:</p>
           <ul className="text-[13px] text-ink-muted mt-1 space-y-0.5 list-disc pl-4">
-            <li>Ask them to check for the prompt, it can land under “My SIP messages”.</li>
-            <li>They can also pay from their M-Pesa menu, then you key the code below.</li>
-            <li>Resending while the prompt is open is blocked — the phone rejects a second prompt (“Duplicated MSISDN”). It unlocks when they cancel or the push fails.</li>
-            <li>Wrong number? Leave pending and start the sale again.</li>
+            <li>Ask them to look for the M-Pesa pop-up, or check their SIM toolkit messages.</li>
+            <li>They can also pay from their M-Pesa menu, then you type the code below.</li>
+            <li>A prompt is already on their phone. Wait, or ask them to cancel it before you send another.</li>
+            <li>Wrong number? Leave this sale waiting and start it again.</li>
           </ul>
         </div>
         <ManualEntry code={code} setCode={setCode} busy={busy} onSubmit={() => onManualCode(code)} error={payError} plain />
@@ -1528,7 +1623,7 @@ function StkPanel({
             Prompt on phone…
           </Button>
           <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
-            Check payment status
+            {tr('pay.checkAgain')}
           </Button>
         </div>
       </div>
@@ -1548,17 +1643,17 @@ function StkPanel({
         </div>
       )}
       <Button variant="primary" size="lg" className="w-full" onClick={onRecheck} disabled={busy}>
-        Check payment status
+        {tr('pay.checkAgain')}
       </Button>
-      <p className="text-[12px] text-ink-muted text-center -mt-2">
-        Re-verifies the M-Pesa charges on this order and completes the sale if the money arrived.
+      <p className="text-[13px] md:text-[12px] text-ink-muted text-center -mt-2">
+        Looks again for the customer’s M-Pesa payment and finishes the sale if it arrived.
       </p>
       <Field label="Change M-Pesa number" hint="Wrong number? Fix it here, the cart is safe and the order stays put.">
         <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" />
       </Field>
       <Button variant="secondary" size="lg" className="w-full" onClick={onSend} disabled={busy || !phone.trim()}>
         <RotateCcw size={16} strokeWidth={2.5} aria-hidden />
-        Retry, send the STK push again
+        Send the payment prompt again
       </Button>
       {till && (
         <div className="bg-surface-muted border border-line rounded-input p-3">
@@ -1780,4 +1875,20 @@ function ParkModal({
       </div>
     </Modal>
   )
+}
+
+// Server/demo error texts → what a cashier should do next (UI review #10).
+// Unknown messages pass through unchanged.
+function friendlyCheckoutError(msg?: string): string {
+  const m = (msg || '').toLowerCase()
+  if (!m) return tr('pay.failed')
+  if (m.includes('insufficient stock')) return 'Not enough stock for this sale. Lower the quantity, or update the stock count in Stock.'
+  if (m.includes('receipt code already') || m.includes('already used')) return 'That M-Pesa code was already used on another sale. Check the customer’s SMS and type the code again.'
+  if (m.includes('invalid receipt') || m.includes('10 letters')) return tr('pay.mpesaCodeBad')
+  if (m.includes('customer phone')) return 'Check the customer’s phone number (07XX XXX XXX), then try again.'
+  if (m.includes('split total')) return 'The two payments must add up to the total. Change one amount.'
+  if (m.includes('not enough store credit')) return 'The customer does not have enough store credit. Take the rest in cash or M-Pesa.'
+  if (m.includes('not enough loyalty points') || m.includes('points value too small')) return 'Not enough points for this sale. Use fewer points.'
+  if (m.includes('permission')) return 'Your account is not allowed to do this. Ask the owner.'
+  return msg as string
 }

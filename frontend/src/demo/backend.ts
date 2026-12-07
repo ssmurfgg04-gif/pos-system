@@ -1258,6 +1258,8 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       },
       creditEnabled: (d.settings.credit_enabled ?? 'true') !== 'false',
       loyaltyEnabled: (d.settings.loyalty_enabled ?? 'true') !== 'false',
+      loyaltyPointCents: Number(d.settings.loyalty_point_cents ?? 100),
+      loyaltyMaxPercent: Number(d.settings.loyalty_max_percent ?? 50),
     } as T
   }
 
@@ -1718,7 +1720,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const lines: { product: DemoDB['products'][number]; qtyMilli: number; unitPriceCents: number }[] = []
     for (const it of items) {
       const prod = d.products.find((x) => x.id === Number(it.productId))
-      if (!prod || !prod.active) throw new ApiError(400, 'product not found or inactive')
+      if (!prod || (!prod.active && !body?._replay)) throw new ApiError(400, 'product not found or inactive')
       // v1.8.0: integer milli-units — 1000 = one unit, min 1 milli.
       const qtyMilli = Math.round(Number(it.qtyMilli) || 0)
       if (qtyMilli < 1 || qtyMilli > MAX_QTY_MILLI) throw new ApiError(400, 'quantity out of range (1 milli to 100k units)')
@@ -1726,7 +1728,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!prod.allowFraction && qtyMilli % 1000 !== 0) {
         throw new ApiError(400, `${prod.name} sells whole units only (${prod.unit || 'pc'}), ask for a whole amount`)
       }
-      if (prod.trackStock && qtyMilli > prod.stockQtyMilli) throw new ApiError(400, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
+      if (prod.trackStock && qtyMilli > prod.stockQtyMilli && !body?._replay) throw new ApiError(400, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
       let unit = prod.priceCents
       if (it.unitPriceCents !== undefined && Number(it.unitPriceCents) !== prod.priceCents) {
         if (!perms.includes('payments.override_price')) throw new ApiError(403, 'price override needs permission')
@@ -1859,7 +1861,8 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       cashierId: user.id, customerName: tabCustomer ? tabCustomer.name : String(body?.customerName || ''),
       customerId: tabCustomer ? tabCustomer.id : 0, note: String(body?.note || ''),
       clientUuid: String(body?.clientUuid || ''), discrepancy: false,
-      createdAt: nowIso(), paidAt: '', voidedAt: '', voidReason: '',
+      // Offline replay keeps the sale's real time (server parity, H3).
+      createdAt: body?._replay && body?.offlineCapturedAt ? String(body.offlineCapturedAt) : nowIso(), paidAt: '', voidedAt: '', voidReason: '',
       items: lines.map((l, i) => ({
         id: d.seq.item++, productId: l.product.id, name: l.product.name, sku: l.product.sku,
         qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents,
@@ -2374,13 +2377,43 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   if (m === 'POST' && p === '/sync') {
     requirePerm(perms, 'pos.sell')
     const txs = Array.isArray(body?.transactions) ? body.transactions : []
-    const results: { clientUuid: string; orderId: number; orderNumber?: string; status?: string; error?: string }[] = []
+    // Server parity (services/offline_replay.go): a sale rung up offline
+    // already happened — it is recorded even when stock ran out (flagged),
+    // keeps its time, and a typed M-Pesa code is checked now; a bad code
+    // flags the order for the owner instead of losing the sale.
+    const results: { clientUuid: string; orderId: number; orderNumber?: string; status?: string; error?: string; rejected?: boolean; needsReview?: boolean; reviewNote?: string }[] = []
     for (const r of txs) {
+      const req = { ...r, _replay: true } as any
+      const code = String(r?.mpesaReceipt || '').trim().toUpperCase()
+      if (code && req.paymentMethod === 'mpesa') req.paymentMode = 'manual'
+      const short: string[] = []
+      for (const it of Array.isArray(r?.items) ? r.items : []) {
+        const prod = d.products.find((x) => x.id === Number(it.productId))
+        if (prod && prod.trackStock && Number(it.qtyMilli) > prod.stockQtyMilli) short.push(`${prod.name} went below zero stock`)
+      }
       try {
-        const o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', r)
-        results.push({ clientUuid: r.clientUuid, orderId: o.id, orderNumber: o.number, status: o.status })
+        const o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        const res: (typeof results)[number] = { clientUuid: r.clientUuid, orderId: o.id, orderNumber: o.number, status: o.status }
+        const live = load().orders.find((x) => x.id === o.id)
+        if (code && o.status === 'PENDING') {
+          try {
+            const done = await demoRequest<DemoOrder>('POST', `/api/v1/orders/${o.id}/manual`, { receiptCode: code })
+            res.status = done.status
+          } catch (e: any) {
+            if (live) live.discrepancy = true
+            res.needsReview = true
+            res.reviewNote = `M-Pesa code ${code}: ${e?.message || 'could not be checked'}. Check the M-Pesa statement, then enter the right code or void the sale.`
+          }
+        }
+        if (short.length && live) {
+          live.discrepancy = true
+          res.needsReview = true
+          res.reviewNote = res.reviewNote || 'Recorded, but check it in Sales: ' + short.join(', ')
+        }
+        persist()
+        results.push(res)
       } catch (e: any) {
-        results.push({ clientUuid: r.clientUuid, orderId: 0, error: e?.message || 'rejected' })
+        results.push({ clientUuid: r.clientUuid, orderId: 0, error: e?.message || 'rejected', rejected: e instanceof ApiError && e.status < 500 })
       }
     }
     return results as T

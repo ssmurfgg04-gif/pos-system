@@ -48,6 +48,7 @@ vi.mock('../src/lib/api', () => ({
 vi.mock('../src/offline/queue', () => ({
   enqueue: vi.fn(async () => {}),
   newClientUuid: () => 'test-uuid-0001',
+  isMpesaCode: (s: string) => /^[A-Z0-9]{10}$/.test(s.trim().toUpperCase()),
 }))
 
 vi.mock('../src/offline/heartbeat', () => ({
@@ -133,7 +134,7 @@ describe('CheckoutRail — in-rail STK payment (white-screen regression)', () =>
     typeInto(phone, '0722123456')
 
     // The charge button must be enabled and labeled with the STK action.
-    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send STK/.test(b.textContent || ''))
+    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send M-Pesa prompt/.test(b.textContent || ''))
     expect(charge).toBeTruthy()
     expect((charge as HTMLButtonElement).disabled).toBe(false)
 
@@ -142,7 +143,7 @@ describe('CheckoutRail — in-rail STK payment (white-screen regression)', () =>
     // Pre-fix, this re-render crashed the whole React tree
     // ("Rendered fewer hooks than expected") — the app white-screened.
     expect(container.textContent).toMatch(/Payment[,:]/)  // em dash was swept from user-facing copy
-    expect(container.textContent).toContain('Initiating')
+    expect(container.textContent).toContain('Sending')
     expect(container.textContent).toContain('Prompt sent')
     expect(container.textContent).toContain('Enter PIN')
     expect(postMock).toHaveBeenCalledTimes(2) // checkout, then the STK push
@@ -163,15 +164,15 @@ describe('CheckoutRail — in-rail STK payment (white-screen regression)', () =>
 
     const phone = container.querySelector('input[placeholder="07XX XXX XXX"]') as HTMLInputElement
     typeInto(phone, '0722123456')
-    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send STK/.test(b.textContent || ''))
+    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send M-Pesa prompt/.test(b.textContent || ''))
     await click(charge!)
 
     expect(container.textContent).toContain('Payment not confirmed yet')
     expect(container.textContent).toContain('Request cancelled by user')
     // The failed rail leads with the late-money recovery path (a customer can
     // pay long after the till stopped watching) alongside the retry.
-    expect(container.textContent).toContain('Check payment status')
-    expect(container.textContent).toContain('Retry')
+    expect(container.textContent).toContain('Check again')
+    expect(container.textContent).toContain('Send the payment prompt again')
     // The cart is NOT cleared by a failed payment (the order stays pending
     // server-side; the rail only clears on verified success or explicit void).
     expect(useCart.getState().lines).toHaveLength(1)
@@ -226,9 +227,9 @@ describe('Tab charge — the button is never a dead end', () => {
   })
 
   const tabPill = () =>
-    Array.from(container.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Tab')
+    Array.from(container.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === 'Pay later')
   const chargeBtn = () =>
-    Array.from(container.querySelectorAll('button')).find((b) => /to tab/.test(b.textContent || ''))
+    Array.from(container.querySelectorAll('button')).find((b) => /Pay later ·/.test(b.textContent || ''))
   const settleSearch = async () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 320)) }) // past the 250ms debounce
   }
@@ -256,7 +257,7 @@ describe('Tab charge — the button is never a dead end', () => {
     await click(Array.from(container.querySelectorAll('button')).find((b) => (b.textContent || '').includes('Sal'))!)
     const charge = chargeBtn()!
     expect(charge.disabled).toBe(false)
-    expect(charge.textContent).toMatch(/Charge KES 550\.00 to tab/)
+    expect(charge.textContent).toMatch(/Pay later · KES 550\.00/)
   })
 
   test('a typed name with no match points to the Customers page instead of silence', async () => {
@@ -293,7 +294,7 @@ describe('Tab charge — the button is never a dead end', () => {
     expect(container.textContent).not.toContain('set a Credit limit')
     const charge = chargeBtn()!
     expect(charge.disabled).toBe(false)
-    expect(charge.textContent).toMatch(/Charge KES 550\.00 to tab/)
+    expect(charge.textContent).toMatch(/Pay later · KES 550\.00/)
   })
 
   test('picked customer WITH a limit: charge enables, label carries the amount; Enter picks a single match', async () => {
@@ -318,7 +319,7 @@ describe('Tab charge — the button is never a dead end', () => {
     expect(search.value).toMatch(/Sal · owes/)
     const charge = chargeBtn()!
     expect(charge.disabled).toBe(false)
-    expect(charge.textContent).toMatch(/Charge KES 550\.00 to tab/)
+    expect(charge.textContent).toMatch(/Pay later · KES 550\.00/)
   })
 })
 

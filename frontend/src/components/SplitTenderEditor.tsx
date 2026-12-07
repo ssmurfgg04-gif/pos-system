@@ -112,10 +112,10 @@ export function SplitTenderEditor({
               />
             )}
             {leg.method === 'mpesa' && leg.phone && !normalizePhoneKe(leg.phone) && (
-              <p className="text-[11px] text-danger-text font-semibold">Not a valid Safaricom number yet.</p>
+              <p className="text-[13px] md:text-[11px] text-danger-text font-semibold">Not a valid Safaricom number yet.</p>
             )}
             {leg.method === 'credit' && !creditReady && (
-              <p className="text-[11px] text-danger-text font-semibold flex items-center gap-1">
+              <p className="text-[13px] md:text-[11px] text-danger-text font-semibold flex items-center gap-1">
                 <AlertTriangle size={12} strokeWidth={2.5} aria-hidden />
                 Pick the customer below, store credit pays from their wallet.
               </p>
@@ -151,7 +151,7 @@ export function SplitTenderEditor({
         </span>
       </div>
 
-      <p className="text-[11px] text-ink-subtle">
+      <p className="text-[13px] md:text-[11px] text-ink-subtle">
         Cash and store credit settle now. One M-Pesa payment can stay pending, a second one is not allowed.
       </p>
     </div>

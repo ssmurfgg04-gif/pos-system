@@ -3,6 +3,7 @@
 // uses. Finishing flips onboarding_done; the rotation gate stays as backup.
 
 import { useEffect, useRef, useState } from 'react'
+import { useLang, LANGS } from '../lib/i18n'
 import { api, Role, setToken } from '../lib/api'
 import { navigate } from '../lib/router'
 import { useAuth } from '../stores/auth'
@@ -11,7 +12,7 @@ import { Button, Card, Field, Input, Select, Spinner } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { Check, ChevronLeft, ChevronRight, Store } from 'lucide-react'
 
-const STEPS = ['Store', 'Logo', 'Receipt', 'Printer', 'Staff'] as const
+const STEPS = ['Your shop', 'Logo', 'Receipts', 'Printer', 'Staff'] as const
 
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const user = useAuth((s) => s.user)
@@ -64,7 +65,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     <div className="min-h-dvh bg-surface-muted flex items-center justify-center p-4">
       <Card
         title="Set up your shop"
-        sub={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step]}`}
+        sub={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}
         pad
       >
         <div className="min-w-80 max-w-md">
@@ -125,11 +126,12 @@ function StoreStep({ onSave, onNext, busy }: { onSave: (v: Record<string, string
   }, [])
   return (
     <div className="space-y-3">
-      <Field label="Store name" hint="Jina la duka, Printed on receipts and shown in the topbar.">
+      <LanguagePicker />
+      <Field label="Shop name" hint="Printed on receipts and shown at the top.">
         <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. Zawadi Prints" />
       </Field>
-      <Field label="Address / Anwani"><Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town, Mtaa, mji" /></Field>
-      <Field label="Phone / Simu"><Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" /></Field>
+      <Field label="Address"><Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town" /></Field>
+      <Field label="Phone"><Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" /></Field>
       <Nav nextLabel={busy ? 'Saving…' : 'Save & continue'} disabled={busy || !name.trim()} onNext={async () => {
         if (await onSave({ store_name: name.trim(), store_address: address.trim(), store_phone: phone.trim() })) onNext()
       }} />
@@ -173,60 +175,55 @@ function LogoStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }
 }
 
 function ReceiptStep({ onSave, onNext, onBack, busy }: { onSave: (v: Record<string, string>) => Promise<boolean>; onNext: () => void; onBack: () => void; busy: boolean }) {
+  // Kenyan defaults: KES and 16% VAT. A shop that is not VAT-registered
+  // ticks one box instead of typing a percentage; other currencies and
+  // rates stay in Settings.
   const [footer, setFooter] = useState('Thank you for your business!')
-  const [currency, setCurrency] = useState('KES')
-  const [tax, setTax] = useState('16')
+  const [vat, setVat] = useState(true)
   return (
     <div className="space-y-3">
-      <Field label="Receipt footer"><Input value={footer} onChange={(e) => setFooter(e.target.value)} /></Field>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Currency">
-          <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            <option value="KES">KES, Kenyan shilling</option>
-            <option value="USD">USD, US dollar</option>
-            <option value="TZS">TZS, Tanzanian shilling</option>
-            <option value="UGX">UGX, Ugandan shilling</option>
-          </Select>
-        </Field>
-        <Field label="VAT %"><Input value={tax} onChange={(e) => setTax(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" /></Field>
-      </div>
+      <Field label="Message at the bottom of receipts"><Input value={footer} onChange={(e) => setFooter(e.target.value)} /></Field>
+      <p className="text-[14px] text-ink">Prices are in <strong>KES</strong>. You can change this later in Settings.</p>
+      <label className="min-h-11 flex items-center gap-2.5 text-[15px] text-ink cursor-pointer">
+        <input type="checkbox" checked={!vat} onChange={(e) => setVat(!e.target.checked)} className="w-5 h-5 accent-[#0047AB]" />
+        My shop is not VAT-registered
+      </label>
+      <p className="text-[13px] text-ink-muted">{vat ? 'Prices include 16% VAT, shown on each receipt.' : 'No VAT is added or shown on receipts.'}</p>
       <Nav onBack={onBack} nextLabel={busy ? 'Saving…' : 'Save & continue'} disabled={busy} onNext={async () => {
-        if (await onSave({ receipt_footer: footer, currency_code: currency, currency_symbol: currency, tax_percent: tax || '0' })) onNext()
+        if (await onSave({ receipt_footer: footer, currency_code: 'KES', currency_symbol: 'KES', tax_percent: vat ? '16' : '0' })) onNext()
       }} />
     </div>
   )
 }
 
 function PrinterStep({ onSave, onNext, onBack, busy }: { onSave: (v: Record<string, string>) => Promise<boolean>; onNext: () => void; onBack: () => void; busy: boolean }) {
-  const [target, setTarget] = useState('')
+  // No printer address up front (UI review #6): most phone shops share
+  // receipts on WhatsApp. The printer address lives in Settings → Printer.
   const [width, setWidth] = useState('80')
-  const test = async () => {
-    try {
-      await api.post('/api/v1/settings/test-print')
-      toast.success('Test receipt sent')
-    } catch (e: any) {
-      toast.error('Test print failed', e?.message)
-    }
-  }
   return (
     <div className="space-y-3">
-      <Field label="Printer target" hint="tcp://192.168.1.200:9100 for network, file:///dev/usb/lp0 for USB. Blank = browser printing.">
-        <Input value={target} onChange={(e) => setTarget(e.target.value.trim())} placeholder="tcp://192.168.1.200:9100" className="font-mono" />
-      </Field>
-      <Field label="Paper width">
-        <Select value={width} onChange={(e) => setWidth(e.target.value)}>
-          <option value="80">80mm (48 columns)</option>
-          <option value="58">58mm (32 columns)</option>
-        </Select>
-      </Field>
-      <div className="flex gap-2">
-        <Button variant="secondary" onClick={async () => {
-          if (await onSave({ printer_target: target, printer_width: width })) test()
-        }} disabled={busy}>Save & test print</Button>
-      </div>
-      <Nav onBack={onBack} nextLabel={busy ? 'Saving…' : 'Save & continue'} disabled={busy} onNext={async () => {
-        if (await onSave({ printer_target: target, printer_width: width })) onNext()
-      }} />
+      <p className="text-[14px] text-ink">Receipts can go to the customer on WhatsApp. No printer needed.</p>
+      <Button variant="primary" className="w-full" disabled={busy} onClick={async () => {
+        if (await onSave({ printer_target: '' })) onNext()
+      }}>
+        Skip — share receipts on WhatsApp
+      </Button>
+      <details className="border border-line rounded-input p-3">
+        <summary className="min-h-11 flex items-center text-[14px] font-semibold text-ink cursor-pointer">I have a receipt printer</summary>
+        <div className="space-y-3 pt-2">
+          <Field label="Paper width">
+            <Select value={width} onChange={(e) => setWidth(e.target.value)}>
+              <option value="80">80mm (wide)</option>
+              <option value="58">58mm (narrow)</option>
+            </Select>
+          </Field>
+          <p className="text-[13px] text-ink-muted">Connect the printer later in Settings → Printer.</p>
+          <Button variant="secondary" disabled={busy} onClick={async () => {
+            if (await onSave({ printer_width: width })) onNext()
+          }}>Save & continue</Button>
+        </div>
+      </details>
+      <Nav onBack={onBack} nextLabel="Continue" onNext={onNext} />
     </div>
   )
 }
@@ -315,6 +312,21 @@ function StaffStep({ adminId, onNext, onBack, busy, setBusy }: { adminId: number
           {busy ? <Spinner /> : <span className="inline-flex items-center gap-2"><Check size={15} strokeWidth={2.5} aria-hidden />Open shop</span>}
         </Button>
       </div>
+    </div>
+  )
+}
+
+function LanguagePicker() {
+  const lang = useLang((s) => s.lang)
+  const setLang = useLang((s) => s.setLang)
+  return (
+    <div className="flex gap-2" role="group" aria-label="Language / Lugha">
+      {LANGS.map((l) => (
+        <button key={l.code} type="button" aria-pressed={lang === l.code} onClick={() => setLang(l.code)}
+          className={`flex-1 min-h-11 rounded-input border text-[15px] font-semibold ${lang === l.code ? 'bg-brand-soft border-brand text-brand' : 'border-line-strong text-ink'}`}>
+          {l.label}
+        </button>
+      ))}
     </div>
   )
 }
