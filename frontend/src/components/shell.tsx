@@ -15,7 +15,7 @@ import { backendMode, isDemoSync, getDesktopStatus, api, type DesktopStatus, set
 import {
   ShoppingCart, ReceiptText, Palette, Package, Coins, BarChart3, Users, Settings,
   LogOut, RefreshCw, FlaskConical, Power, PowerOff, BookUser, Truck, Search, AlertTriangle, FileText, LifeBuoy, Wallet,
-  Clock, ArrowRightLeft, BookOpen, Megaphone, Menu,
+  Clock, ArrowRightLeft, BookOpen, Megaphone, Menu, ShieldCheck,
 } from 'lucide-react'
 
 // Phone bottom bar (< 768px): the four places a shop uses all day. The
@@ -42,6 +42,7 @@ const NAV: { to: string; label: string; perm: string; icon: typeof ShoppingCart 
   { to: '/time', label: 'Time', perm: '', icon: Clock },
   { to: '/transfers', label: 'Transfers', perm: 'transfers.manage', icon: ArrowRightLeft },
   { to: '/reports', label: 'Reports', perm: 'reports.view', icon: BarChart3 },
+  { to: '/mpesa-check', label: 'M-Pesa check', perm: 'payments.reconcile', icon: ShieldCheck },
   { to: '/expenses', label: 'Expenses', perm: 'expenses.view', icon: Wallet },
   { to: '/books', label: 'Books', perm: 'accounting.export', icon: BookOpen },
   { to: '/promotions', label: 'Promotions', perm: 'marketing.send', icon: Megaphone },

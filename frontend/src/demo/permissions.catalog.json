@@ -65,6 +65,11 @@
     "label": "Enter manual M-Pesa receipt codes"
   },
   {
+    "key": "payments.reconcile",
+    "group": "Payments",
+    "label": "Check M-Pesa codes against the M-Pesa statement"
+  },
+  {
     "key": "payments.override_price",
     "group": "Payments",
     "label": "Override line item prices"

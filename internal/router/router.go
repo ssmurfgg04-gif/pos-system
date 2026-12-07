@@ -207,6 +207,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/reports/expiry", perm("reports.view"), h.ExpiryReport)
 	authd.GET("/reports/monthly", perm("reports.view"), h.MonthlyReport)
 	authd.GET("/reports/monthly.csv", perm("reports.view"), h.MonthlyReportCSV)
+	authd.GET("/mpesa-check", perm("payments.reconcile"), h.MpesaCheckReport)
+	authd.POST("/mpesa-check/import", perm("payments.reconcile"), h.MpesaStatementImport)
 	authd.POST("/shifts/open", perm("shifts.manage"), h.OpenShift)
 	authd.POST("/shifts/close", perm("shifts.manage"), h.CloseShift)
 	authd.GET("/shifts/current", perm("shifts.manage"), h.CurrentShift)

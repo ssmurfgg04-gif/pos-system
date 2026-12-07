@@ -23,6 +23,7 @@ var PermissionCatalog = []PermissionDef{
 	{Key: "customers.view", Group: "Selling", Label: "View customers and tabs"},
 	{Key: "customers.manage", Group: "Selling", Label: "Manage customers, credit and tabs"},
 	{Key: "payments.manual", Group: "Payments", Label: "Enter manual M-Pesa receipt codes"},
+	{Key: "payments.reconcile", Group: "Payments", Label: "Check M-Pesa codes against the M-Pesa statement"},
 	{Key: "payments.override_price", Group: "Payments", Label: "Override line item prices"},
 	{Key: "payments.apply_discount", Group: "Payments", Label: "Apply order discounts"},
 	{Key: "loyalty.redeem", Group: "Payments", Label: "Redeem loyalty points as payment"},

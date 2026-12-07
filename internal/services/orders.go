@@ -1457,6 +1457,12 @@ func (s *Service) loadItemsTx(tx *sql.Tx, orderID int64) ([]models.OrderItem, er
 // ManualConfirm completes an order from a cashier-typed 10-character
 // receipt code (customer paid at the till/paybill manually).
 func (s *Service) ManualConfirm(orderID int64, rawCode string, p *auth.Principal) (*models.Order, error) {
+	return s.manualConfirm(orderID, rawCode, p, true)
+}
+
+// manualConfirm: verify=false lets offline replay fix the payment time
+// first and verify afterwards (v40 statement check).
+func (s *Service) manualConfirm(orderID int64, rawCode string, p *auth.Principal, verify bool) (*models.Order, error) {
 	code := mpesa.CanonicalReceipt(rawCode)
 	if err := mpesa.ValidateReceiptCode(code); err != nil {
 		return nil, err
@@ -1506,6 +1512,12 @@ func (s *Service) ManualConfirm(orderID int64, rawCode string, p *auth.Principal
 		return nil, err
 	}
 	s.Audit(p.ID, p.Username, "PAYMENT_MANUAL", "order", order.Number, "receipt "+code)
+	if verify {
+		s.verifyTypedCode(pay.ID, p)
+		if o, gerr := s.GetOrder(orderID); gerr == nil {
+			result = o
+		}
+	}
 	return result, nil
 }
 
