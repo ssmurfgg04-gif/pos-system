@@ -78,6 +78,27 @@ func roundToShilling(cents int64) int64 {
 	return int64(math.Round(float64(cents)/100.0) * 100)
 }
 
+// recordRoundingTx writes an MPESA_ROUNDING audit row when an STK leg asks
+// for a different amount than the exact payable (L5), so the up-to-50-cent
+// gap between payments and the order total is explained, not silent.
+// Runs inside the checkout transaction (a separate write would deadlock
+// against the open tx on a single pooled connection).
+func recordRoundingTx(s *Service, tx *sql.Tx, p *auth.Principal, orderNumber string, exact, requested int64) error {
+	if exact == requested {
+		return nil
+	}
+	var uid int64
+	var uname string
+	if p != nil {
+		uid, uname = p.ID, p.Username
+	}
+	_, err := tx.Exec(s.db.Rebind(
+		`INSERT INTO audit_log (user_id, username, action, entity, entity_id, details) VALUES (?, ?, ?, ?, ?, ?)`),
+		uid, uname, "MPESA_ROUNDING", "order", orderNumber,
+		fmt.Sprintf("M-Pesa STK requests whole shillings: requested %d cents for a payable of %d (difference %+d cents)", requested, exact, requested-exact))
+	return err
+}
+
 // Checkout creates an order atomically. Cash orders complete immediately;
 // M-Pesa orders start PENDING and (in auto/stk mode) receive an STK push
 // AFTER commit — network calls never run inside the transaction.
@@ -548,6 +569,10 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 						tx.Rollback()
 						return nil, err
 					}
+					if err := recordRoundingTx(s, tx, p, number, lg.AmountCents, amount); err != nil {
+						tx.Rollback()
+						return nil, err
+					}
 				}
 			}
 			// Points redeemed on a split deduct now; a void refunds them.
@@ -799,6 +824,10 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			}
 			if _, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, phone, created_at)
                                 VALUES (?, 'mpesa', ?, ?, 'PENDING', ?, ?)`), id, mode, amount, phone, now); err != nil {
+				tx.Rollback()
+				return nil, err
+			}
+			if err := recordRoundingTx(s, tx, p, number, payable, amount); err != nil {
 				tx.Rollback()
 				return nil, err
 			}
@@ -1133,6 +1162,10 @@ func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone st
 		return nil, err
 	}
 	_ = res
+	if err := recordRoundingTx(s, tx, p, order.Number, order.TotalCents, roundToShilling(order.TotalCents)); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
