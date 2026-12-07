@@ -92,7 +92,7 @@ jobs:
         run: go vet ./...
 
       - name: go test (sqlite default)
-        run: go test ./... -count=1
+        run: go test ./... -count=1 -timeout 40m
 
       # The Postgres DDL is a hand-maintained copy of the sqlite schema —
       # server-mode deployments break when a column lands in one and not

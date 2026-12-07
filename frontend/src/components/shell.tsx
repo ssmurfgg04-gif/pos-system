@@ -121,7 +121,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
   }
 
   // Desktop app: admin can stop the whole local app from the toolbar.
-  const canQuit = !!(desk?.desktop && user?.permissions.includes('settings.manage'))
+  const canQuit = !!(desk?.desktop && (desk as { platform?: string }).platform !== 'android' && user?.permissions.includes('settings.manage'))
   const quitApp = async () => {
     if (stopping) return
     if (!window.confirm(`Quit ${branding.app_name || 'the app'}? The local app and its server will stop, your data is saved on this machine.`)) return

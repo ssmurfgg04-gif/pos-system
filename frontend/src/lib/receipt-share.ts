@@ -21,6 +21,7 @@
 // The UI layer renders the result (button label, toast, fallback link) —
 // this module stays headless so it is unit-testable.
 
+import { isAndroidApp, LedgerTill } from './androidTill'
 import { Order, api, blob } from './api'
 
 export interface ReceiptShareResult {
@@ -44,6 +45,8 @@ export interface ShareDeps {
   copyPng: (b: Blob) => Promise<void>
   download: (b: Blob, name: string) => void
   openExternal: (href: string) => void
+  /** Android app only: send the image to this number's WhatsApp chat. */
+  androidShare?: (png: Blob, filename: string, caption: string, digits: string) => Promise<boolean>
   /** v1.6.2: ask the Go host to open the installed WhatsApp app with
    *  the chat preloaded (the reliable WebView2 path — the host process
    *  runs the OS opener itself). Resolves {opened:false} on an old
@@ -124,6 +127,13 @@ function defaultDeps(order: Order): ShareDeps {
     // Anchor-click navigation: the reliable way to hand a custom
     // protocol (whatsapp://) to the OS from a page — Chromium fires the
     // registered handler without navigating the tab away.
+    androidShare: isAndroidApp()
+      ? async (png, filename, caption, digits) => {
+          const data = await blobToBase64(png)
+          await LedgerTill.share({ data, mime: 'image/png', filename, text: caption, phone: digits })
+          return true
+        }
+      : undefined,
     openExternal: (href) => {
       const a = document.createElement('a')
       a.href = href
@@ -161,6 +171,19 @@ export async function shareReceiptWhatsapp(
   // opened nothing, and the share sheet lost the contact — both gone
   // whenever a number is known.
   const b = await d.fetchImage()
+
+  // Leg 1 — ANDROID APP with a known number: the native bridge hands the
+  // image straight to that customer's WhatsApp chat (jid extra), so the
+  // cashier only taps Send. Falls through on any failure.
+  if (digits && d.androidShare) {
+    try {
+      if (await d.androidShare(b, IMG_NAME(order), caption, digits)) {
+        return { ...base, kind: 'app-opened' }
+      }
+    } catch {
+      /* fall through to the generic legs */
+    }
+  }
 
   // Leg 2 — native share sheet (Android, Windows 11 + Store WhatsApp).
   // On a PC with the customer's number known, skip it: Windows' sheet
@@ -212,4 +235,13 @@ export async function shareReceiptWhatsapp(
     d.openExternal(whatsappDeepLink(digits, caption))
   }
   return { ...base, kind: 'app-opened', clipboardOk, hostOpened }
+}
+
+function blobToBase64(b: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(b)
+  })
 }
