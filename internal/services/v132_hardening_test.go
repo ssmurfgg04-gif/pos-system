@@ -146,7 +146,7 @@ func TestOutboxBackfillRecoversVoidAndLedger(t *testing.T) {
 	s := newSyncTestService(t)
 	cashier := seedUser(t, s)
 	s.db.Exec(s.db.Rebind(`INSERT INTO orders (number, status, subtotal_cents, total_cents, cashier_id, client_uuid, created_at)
-                VALUES ('ORD-BF-2', 'voided', 100, 116, ?, 'bf-uuid-2', datetime('now'))`), cashier)
+                VALUES ('ORD-BF-2', 'VOIDED', 100, 116, ?, 'bf-uuid-2', datetime('now'))`), cashier)
 	// A customer + an unsynced ledger movement (money path).
 	s.db.Exec(`INSERT INTO customers (name, phone) VALUES ('BF Customer', '254700000001')`)
 	var custID int64

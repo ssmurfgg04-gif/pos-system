@@ -953,15 +953,22 @@ func TestVaultSyncVoidReplayAndDrops(t *testing.T) {
 		t.Fatalf("double void restored stock twice: %d", got)
 	}
 
-	// 3. Void for an order this till never saw: silently discarded, cursor
-	//    advances — if the order event later arrives, the void is lost.
+	// 3. Void for an order this till never saw: PARKED in dead-letter (v34,
+	//    M4), cursor still advances. Consuming it lost the void for good
+	//    once the order event arrived later (a zombie PAID sale).
 	s1.Emit("void", "upsert", map[string]any{
 		"orderClientUuid": "ord-never-synced", "voidedAt": nowStamp(), "reason": "x",
 	})
 	c1.push(s1)
-	if applied, err := c2.pull(s2); err != nil || applied != 1 {
+	if applied, err := c2.pull(s2); err != nil || applied != 0 {
 		t.Fatalf("unknown-order void pull: applied=%d err=%v", applied, err)
 	}
+	var parked int
+	s2.db.QueryRow(`SELECT COUNT(*) FROM sync_dead_letter WHERE entity='void'`).Scan(&parked)
+	if parked != 1 {
+		t.Fatalf("unknown-order void must be parked for retry, dead-letter rows=%d", parked)
+	}
+	s2.db.Exec(`DELETE FROM sync_dead_letter WHERE entity='void'`) // keep later counts below clean
 	var voided int
 	s2.db.QueryRow(`SELECT COUNT(*) FROM orders WHERE status='VOIDED'`).Scan(&voided)
 	if voided != 1 {
