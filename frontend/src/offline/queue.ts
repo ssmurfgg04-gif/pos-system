@@ -33,6 +33,11 @@ export interface QueuedCheckout {
   queuedAt: number
   attempts?: number
   lastError?: string
+  /** H3: the server refused the sale for a business reason (product gone,
+   *  not enough store credit…). It is KEPT — the money was taken — and
+   *  shown to the owner under "Needs attention" until they send it again or
+   *  remove it themselves. Never deleted automatically. */
+  needsAttention?: boolean
 }
 
 // ---- localStorage mirror (fallback when IndexedDB is unavailable) ----
@@ -191,6 +196,58 @@ export async function markQueueAttempt(clientUuid: string, error: string): Promi
 export async function failedQueueSize(): Promise<number> {
   const all = await drainQueue()
   return all.filter((q) => (q.attempts || 0) > 0).length
+}
+
+/** Change one queued sale in place (read-modify-write, one key). */
+export async function updateQueued(clientUuid: string, patch: (q: QueuedCheckout) => void): Promise<void> {
+  if (!idbBroken) {
+    try {
+      const db = await openDB()
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readwrite')
+        const store = tx.objectStore(STORE)
+        const get = store.get(clientUuid)
+        get.onsuccess = () => {
+          const q = get.result as QueuedCheckout | undefined
+          if (q) {
+            patch(q)
+            store.put(q)
+          }
+        }
+        get.onerror = () => reject(get.error)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+      })
+      db.close()
+      return
+    } catch {
+      idbBroken = true
+    }
+  }
+  const all = lsAll()
+  for (const q of all) if (q.clientUuid === clientUuid) patch(q)
+  lsSave(all)
+}
+
+/** H3: park a refused sale for the owner — kept, visible, never dropped. */
+export function markNeedsAttention(clientUuid: string, error: string): Promise<void> {
+  return updateQueued(clientUuid, (q) => {
+    q.needsAttention = true
+    q.lastError = error
+  })
+}
+
+/** Owner chose "Send again" on a parked sale. */
+export function clearNeedsAttention(clientUuid: string): Promise<void> {
+  return updateQueued(clientUuid, (q) => {
+    q.needsAttention = false
+    q.attempts = 0
+  })
+}
+
+/** Kenyan M-Pesa transaction code: 10 letters/digits (e.g. SJK1ABC2DE). */
+export function isMpesaCode(raw: string): boolean {
+  return /^[A-Z0-9]{10}$/.test(raw.trim().toUpperCase())
 }
 
 /** Generate the idempotency key for a new checkout. */
