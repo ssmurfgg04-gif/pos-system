@@ -1197,6 +1197,23 @@ function TeamSyncPanel() {
     }
   }
 
+  const recoverRestore = async () => {
+    setSyncing(true)
+    try {
+      const res = await api.post<{ applied: Record<string, number>; orders: number; skipped: number; failed: number }>(
+        '/api/v1/team-sync/recover-restore')
+      const total = Object.values(res.applied || {}).reduce((a, b) => a + b, 0)
+      toast.success('Recovery finished',
+        `${res.orders} sale${res.orders === 1 ? '' : 's'} restored, ${total} event${total === 1 ? '' : 's'} re-applied` +
+        (res.failed > 0 ? `, ${res.failed} waiting to retry` : ''))
+      await load()
+    } catch (e: any) {
+      toast.error('Recovery stopped, run it again to resume', e?.message)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   // Revert a hand-configured till to the automatic cloud identity
   // (no project URL / service key / team code needed on this device).
   const switchToCloud = async () => {
@@ -1452,6 +1469,17 @@ function TeamSyncPanel() {
                 the raw sync error in red too read as "something is broken" (VLM round). */}
             {status.lastError && status.approved && (
               <p className="text-[12px] font-bold text-danger-text">Last error: {status.lastError}</p>
+            )}
+            {status.restoreRecoveryPending && (
+              <div className="rounded-input border border-danger-text/30 bg-danger-bg p-3 flex items-center justify-between gap-2">
+                <p className="text-[12.5px] font-bold text-danger-text">
+                  This till was restored from a backup. Sales it made after that backup are still in the cloud.
+                </p>
+                <Button size="sm" variant="secondary" onClick={recoverRestore} disabled={syncing}>
+                  {syncing ? <Spinner /> : <RefreshCw size={14} strokeWidth={2.5} aria-hidden />}
+                  Recover sales made after the backup
+                </Button>
+              </div>
             )}
             {!!status.failed && status.failed.length > 0 && (
               <div className="rounded-input border border-danger-text/30 bg-danger-bg p-3 space-y-2">

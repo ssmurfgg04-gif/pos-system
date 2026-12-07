@@ -528,6 +528,21 @@ func (h *H) TeamSyncRetryFailed(c *gin.Context) {
 	h.ok(c, gin.H{"recovered": recovered})
 }
 
+// TeamSyncRecoverRestore (settings.manage) — re-import the sales, stock
+// and ledger events this till made after the backup its database was
+// restored from (M7). Resumable and idempotent: a re-run applies nothing
+// twice.
+func (h *H) TeamSyncRecoverRestore(c *gin.Context) {
+	res, err := h.svc(c).RecoverRestoredSales()
+	p := h.principal(c)
+	if err != nil {
+		h.svc(c).Audit(p.ID, p.Username, "DB_RESTORE_RECOVERY_FAILED", "sync", "", err.Error())
+		h.fail(c, 502, err.Error())
+		return
+	}
+	h.ok(c, res)
+}
+
 // TeamDeviceApprove (settings.manage) — approve a pending device from the
 // roster (auto-approve is off; this is the Approve button).
 func (h *H) TeamDeviceApprove(c *gin.Context) {

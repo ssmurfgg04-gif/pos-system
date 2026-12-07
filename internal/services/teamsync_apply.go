@@ -809,7 +809,7 @@ func (s *Service) remoteComplete(orderID int64, oe orderEvent) error {
 	// stock here — deduct it now, the way a local completion would.
 	var device, number string
 	tx.QueryRow(`SELECT COALESCE(device_id,''), COALESCE(number,'') FROM orders WHERE id = ?`, orderID).Scan(&device, &number)
-	if s.isLocalOrigin(device) && s.teamOnV34() {
+	if s.isLocalOrigin(device) && s.teamOnV34() && !s.isRecoveredOrderTx(tx, orderID) {
 		items, err := s.loadItemsTx(tx, orderID)
 		if err != nil {
 			return err
@@ -901,7 +901,9 @@ func (s *Service) applyVoid(payload json.RawMessage) error {
 	// regardless of when the money landed. Our OWN order voided on another
 	// till restores only if it was PAID: the origin deducts async orders
 	// at completion, so a pending one never left our stock (C3).
-	if s.isLocalOrigin(device) && status != models.OrderPaid && s.teamOnV34() {
+	// M7: an own order re-imported by restore recovery had its checkout
+	// deltas re-applied as events, so it restores like a receiver.
+	if s.isLocalOrigin(device) && status != models.OrderPaid && s.teamOnV34() && !s.isRecoveredOrderTx(tx, orderID) {
 		items = nil
 	}
 	// Ledger rows written below are void reversals, recomputed by every

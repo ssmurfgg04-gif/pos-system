@@ -24,6 +24,7 @@ import { DesignBoard } from './pages/DesignBoard'
 import { Shifts } from './pages/Shifts'
 import { Reports } from './pages/Reports'
 import { Expenses } from './pages/Expenses'
+import { MpesaCheck } from './pages/MpesaCheck'
 import { Timecards } from './pages/Timecards'
 import { Transfers } from './pages/Transfers'
 import { Books } from './pages/Books'
@@ -118,6 +119,8 @@ function GatedApp({ path, user }: { path: string; user: User }) {
         return user.permissions.includes('shifts.manage') ? <Shifts /> : <NoPerm perm="shifts.manage" />
       case path.startsWith('/reports'):
         return user.permissions.includes('reports.view') ? <Reports /> : <NoPerm perm="reports.view" />
+      case path.startsWith('/mpesa-check'):
+        return user.permissions.includes('payments.reconcile') ? <MpesaCheck /> : <NoPerm perm="payments.reconcile" />
       case path.startsWith('/expenses'):
         return user.permissions.includes('expenses.view') ? <Expenses /> : <NoPerm perm="expenses.view" />
       case path.startsWith('/time'):

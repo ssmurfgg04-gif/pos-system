@@ -3,6 +3,34 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.13.1 — Recover sales after a restore, check M-Pesa codes
+
+- **Check typed M-Pesa codes against your M-Pesa statement.** Owners and
+  admins get a new "M-Pesa check" screen. Import the business statement
+  from the M-Pesa org portal (CSV or Excel; PDF is not supported) and every
+  M-Pesa code typed by hand, online or offline, is checked: matched, amount
+  too low, code too old or wrong date, already used on another sale, not on
+  the statement, or waiting for a statement. Problems flag the sale and go
+  to the audit log, and the screen totals the money at risk per cashier.
+  M-Pesa prompts sent from the till are already confirmed by Safaricom and
+  are not part of this check.
+- **Restoring a backup no longer loses sales.** When a till's database is
+  copied back from an older backup, the till now re-imports from the cloud
+  the sales, stock moves and customer balance changes it made after that
+  backup, with the same order numbers, cashier and payments. It runs
+  automatically on the next sync, or from Settings → Team → "Recover sales
+  made after the backup". It can be interrupted and run again safely:
+  nothing is applied twice. When it finishes the warning clears and the
+  audit log records what came back (DB_RESTORE_RECOVERED).
+- Cloud: new `sync_pull_own` RPC; `sync_pull` now skips rows committed in
+  the last 5 seconds (H2). See db/deploy-v1131-restore-recovery.sql.
+- Limits: a sale rung up on the restored till BEFORE recovery runs can take
+  a receipt number that a recovered sale already had; the recovered sale is
+  then stored with a short suffix (ORD...-XY). Recovery needs the restored
+  database's own records (its outbox, kept 7 days, or its last sync time)
+  to find where the backup ends; a till whose clock was far off may need
+  the owner to check stock after recovery.
+
 ## v1.13.0 — Phone till, offline M-Pesa, sync fixes, security hardening
 
 **Upgrade every till in a shop together.** New tills keep the old sync

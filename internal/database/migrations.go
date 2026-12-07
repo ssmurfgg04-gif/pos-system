@@ -1993,6 +1993,96 @@ UPDATE customer_ledger SET synced_at = 'void' WHERE COALESCE(synced_at,'') = '' 
   AND note IN ('void reversal', 'store credit refund (void)', 'loyalty reversal (void)', 'points refund (void)',
                'void reversal (synced)', 'points refund (synced void)', 'store credit refund (synced void)', 'loyalty reversal (synced void)');
 `,
+	}, {
+		// v40 — M-Pesa code verification. Hand-typed receipt codes
+		// (manual confirm online, offline replay) are checked against an
+		// imported M-Pesa statement: code exists, amount covers the leg,
+		// time plausible, one statement line verifies one sale only.
+		Version: 40,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS mpesa_statement_imports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        filename TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'statement',
+        total_rows INTEGER NOT NULL DEFAULT 0,
+        new_rows INTEGER NOT NULL DEFAULT 0,
+        period_from TEXT NOT NULL DEFAULT '',
+        period_to TEXT NOT NULL DEFAULT '',
+        imported_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS mpesa_statement_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        receipt TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        other_party TEXT NOT NULL DEFAULT '',
+        paid_in_cents INTEGER NOT NULL DEFAULT 0,
+        withdrawn_cents INTEGER NOT NULL DEFAULT 0,
+        import_id INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mpesa_stmt_receipt ON mpesa_statement_lines(receipt);
+CREATE INDEX IF NOT EXISTS idx_mpesa_stmt_time ON mpesa_statement_lines(completed_at);
+CREATE TABLE IF NOT EXISTS mpesa_code_checks (
+        payment_id INTEGER PRIMARY KEY,
+        receipt TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        statement_line_id INTEGER NOT NULL DEFAULT 0,
+        statement_amount_cents INTEGER NOT NULL DEFAULT 0,
+        statement_time TEXT NOT NULL DEFAULT '',
+        statement_details TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        checked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mpesa_check_line ON mpesa_code_checks(statement_line_id) WHERE statement_line_id > 0;
+CREATE INDEX IF NOT EXISTS idx_mpesa_check_status ON mpesa_code_checks(status);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS mpesa_statement_imports (
+        id SERIAL PRIMARY KEY,
+        filename TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'statement',
+        total_rows INTEGER NOT NULL DEFAULT 0,
+        new_rows INTEGER NOT NULL DEFAULT 0,
+        period_from TEXT NOT NULL DEFAULT '',
+        period_to TEXT NOT NULL DEFAULT '',
+        imported_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS mpesa_statement_lines (
+        id SERIAL PRIMARY KEY,
+        receipt TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        other_party TEXT NOT NULL DEFAULT '',
+        paid_in_cents BIGINT NOT NULL DEFAULT 0,
+        withdrawn_cents BIGINT NOT NULL DEFAULT 0,
+        import_id BIGINT NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mpesa_stmt_receipt ON mpesa_statement_lines(receipt);
+CREATE INDEX IF NOT EXISTS idx_mpesa_stmt_time ON mpesa_statement_lines(completed_at);
+CREATE TABLE IF NOT EXISTS mpesa_code_checks (
+        payment_id BIGINT PRIMARY KEY,
+        receipt TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        statement_line_id BIGINT NOT NULL DEFAULT 0,
+        statement_amount_cents BIGINT NOT NULL DEFAULT 0,
+        statement_time TEXT NOT NULL DEFAULT '',
+        statement_details TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        checked_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mpesa_check_line ON mpesa_code_checks(statement_line_id) WHERE statement_line_id > 0;
+CREATE INDEX IF NOT EXISTS idx_mpesa_check_status ON mpesa_code_checks(status);
+`,
+		Go: func(d *DB, tx *sql.Tx) error {
+			return unionRolePerms(d, tx, map[string][]string{
+				"Admin": {"payments.reconcile"},
+				"Owner": {"payments.reconcile"},
+			})
+		},
 	},
 }
 

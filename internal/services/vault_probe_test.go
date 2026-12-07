@@ -63,6 +63,9 @@ type vaultCloud struct {
 	joinTokens      map[string]map[string]any // token -> invite payload
 	usedTokens      map[string]bool
 
+	ownCalls    int // sync_pull_own calls (M7 restore recovery)
+	failOwnCall int // when > 0, that sync_pull_own call (1-based) fails
+
 	registerCalls int
 	pushCalls     int
 	pullCalls     int
@@ -187,6 +190,7 @@ func newVaultCloud(t *testing.T) *vaultCloud {
 			f.events = append(f.events, map[string]any{
 				"id": f.nextID, "device_id": in.DeviceID, "entity": ev.Entity,
 				"op": ev.Op, "client_uuid": ev.ClientUUID, "payload": ev.Payload,
+				"created_at": time.Now().UTC().Format(time.RFC3339Nano),
 			})
 			fresh++
 		}
@@ -217,6 +221,36 @@ func newVaultCloud(t *testing.T) *vaultCloud {
 		for _, ev := range f.events {
 			id, _ := ev["id"].(int64)
 			if id > in.SinceID && ev["device_id"] != in.DeviceID {
+				out = append(out, ev)
+			}
+		}
+		vaultRPC(w, map[string]any{"ok": true, "events": out})
+	})
+
+	// POST /rest/v1/rpc/sync_pull_own — the caller's OWN events (M7).
+	mux.HandleFunc("/rest/v1/rpc/sync_pull_own", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			DeviceID   string `json:"p_device_id"`
+			SecretHash string `json:"p_secret_hash"`
+			SinceID    int64  `json:"p_since_id"`
+			Limit      int    `json:"p_limit"`
+		}
+		json.NewDecoder(r.Body).Decode(&in)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.ownCalls++
+		if f.failOwnCall > 0 && f.ownCalls == f.failOwnCall {
+			w.WriteHeader(503)
+			return
+		}
+		if f.device[in.DeviceID] != in.SecretHash || !f.approved[in.DeviceID] || f.revoked[in.DeviceID] {
+			vaultRPC(w, map[string]any{"ok": false, "error": "device not recognized"})
+			return
+		}
+		out := []map[string]any{}
+		for _, ev := range f.events {
+			id, _ := ev["id"].(int64)
+			if id > in.SinceID && ev["device_id"] == in.DeviceID && (in.Limit <= 0 || len(out) < in.Limit) {
 				out = append(out, ev)
 			}
 		}
@@ -266,8 +300,13 @@ func newVaultCloud(t *testing.T) *vaultCloud {
 	f.srv = httptest.NewServer(mux)
 	f.selfURL = f.srv.URL
 	t.Cleanup(f.srv.Close)
+	lastVaultCloud = f
 	return f
 }
+
+// lastVaultCloud is the most recent fake (tests that get their tills from a
+// helper reach the fake through it; tests in this package run serially).
+var lastVaultCloud *vaultCloud
 
 func vaultRPC(w http.ResponseWriter, body map[string]any) {
 	w.Header().Set("Content-Type", "application/json")

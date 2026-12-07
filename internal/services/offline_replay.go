@@ -160,12 +160,15 @@ func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.Che
 		var done *models.Order
 		cerr := noPerm
 		if cerr == nil {
-			done, cerr = s.ManualConfirm(order.ID, code, p)
+			done, cerr = s.manualConfirm(order.ID, code, p, false)
 		}
 		if cerr == nil && done != nil {
 			// The money moved when the sale was rung up, not now.
 			s.db.Exec(s.db.Rebind(`UPDATE orders SET paid_at = created_at WHERE id = ?`), order.ID)
 			s.db.Exec(s.db.Rebind(`UPDATE payments SET completed_at = created_at WHERE order_id = ? AND status = 'COMPLETED'`), order.ID)
+			if pid := s.manualPaymentID(order.ID, code); pid > 0 {
+				s.verifyTypedCode(pid, p)
+			}
 			if o, gerr := s.GetOrder(order.ID); gerr == nil {
 				done = o
 			}

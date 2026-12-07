@@ -207,6 +207,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/reports/expiry", perm("reports.view"), h.ExpiryReport)
 	authd.GET("/reports/monthly", perm("reports.view"), h.MonthlyReport)
 	authd.GET("/reports/monthly.csv", perm("reports.view"), h.MonthlyReportCSV)
+	authd.GET("/mpesa-check", perm("payments.reconcile"), h.MpesaCheckReport)
+	authd.POST("/mpesa-check/import", perm("payments.reconcile"), h.MpesaStatementImport)
 	authd.POST("/shifts/open", perm("shifts.manage"), h.OpenShift)
 	authd.POST("/shifts/close", perm("shifts.manage"), h.CloseShift)
 	authd.GET("/shifts/current", perm("shifts.manage"), h.CurrentShift)
@@ -368,6 +370,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	ts.POST("/team-sync/create", h.TeamSyncCreate)
 	ts.POST("/team-sync/now", h.TeamSyncNow)
 	ts.POST("/team-sync/retry-failed", h.TeamSyncRetryFailed)
+	ts.POST("/team-sync/recover-restore", h.TeamSyncRecoverRestore)
 	ts.POST("/team-sync/use-cloud", h.TeamSyncUseCloud)
 	// Multi-store: stores under one owner cloud + device assignment.
 	ts.POST("/team-sync/stores", h.TeamStoreCreate)

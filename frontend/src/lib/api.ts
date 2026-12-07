@@ -1233,6 +1233,7 @@ export interface TeamSyncStatus {
   invites?: TeamInvite[]
   /** Hardened sync: events quarantined after repeated apply/push failures. */
   failedEvents?: number
+  restoreRecoveryPending?: boolean
   failed?: { direction: string; entity: string; op: string; error: string; attempts: number; updatedAt: string }[]
   /** v1.3.2 outbox reconciliation: committed rows whose sync event failed to be written locally. */
   outboxFailures?: number
