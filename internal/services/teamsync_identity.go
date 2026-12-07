@@ -271,7 +271,7 @@ func (s *Service) checkRestoredDB() bool {
 	dbTok := s.settings.Get("syncstate_generation")
 	restored := fileTok != "" && dbTok != fileTok
 	if restored {
-		msg := "This till's database was restored from a backup: sales it made after that backup are in the cloud but not on this till, and receipt numbers may repeat. Check today's sales against another till before trading; contact support to re-import them."
+		msg := "This till's database was restored from a backup: sales it made after that backup are in the cloud but not on this till, and receipt numbers may repeat. Check today's sales against another till before trading; they are being re-imported from the cloud automatically (Settings → Team → Recover sales made after the backup)."
 		s.settings.Set(restoreWarningKey, msg)
 		s.Audit(0, "sync", "DB_RESTORE_DETECTED", "sync", "", msg)
 		log.Printf("[sync] %s", msg)

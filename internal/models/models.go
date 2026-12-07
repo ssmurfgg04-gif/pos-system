@@ -684,6 +684,9 @@ type TeamSyncStatus struct {
 	OutboxFailures  int64             `json:"outboxFailures"`
 	OutboxLastError string            `json:"outboxLastError,omitempty"`
 	Failed          []SyncFailedEvent `json:"failed"`
+	// M7: this till's database was restored from a backup and the sales it
+	// made after that backup have not all been re-imported yet.
+	RestoreRecoveryPending bool `json:"restoreRecoveryPending"`
 }
 
 // SyncFailedEvent is one quarantined sync event shown in the Team panel.

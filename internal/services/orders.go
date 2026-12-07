@@ -1327,7 +1327,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 	tx.QueryRow(`SELECT COALESCE(device_id,'') FROM orders WHERE id = ?`, orderID).Scan(&orderDevice)
 	// Rollout (F3): an older till does the opposite on its side, so the
 	// rule only switches on once every till in the team runs v34.
-	localOrigin := s.isLocalOrigin(orderDevice) || !s.teamOnV34()
+	// M7: an own order re-imported by restore recovery already had its
+	// checkout deltas applied here, like a receiver's.
+	localOrigin := (s.isLocalOrigin(orderDevice) && !s.isRecoveredOrderTx(tx, orderID)) || !s.teamOnV34()
 	if won == 1 {
 		// Deduct stock exactly once (guarded).
 		items, err := s.loadItemsTx(tx, orderID)

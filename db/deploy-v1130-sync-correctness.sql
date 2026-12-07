@@ -109,4 +109,4 @@ create trigger sync_events_config_guard before insert on public.sync_events
 -- Optional, for restore recovery (M7): a sync_pull_own(p_device_id,
 -- p_secret_hash, p_since_id, p_limit) returning the caller's OWN events
 -- would let a till restored from a backup re-import the sales it made
--- after that backup. Today the till only warns (Settings → Team).
+-- after that backup. Done in v1.13.1: db/deploy-v1131-restore-recovery.sql.
