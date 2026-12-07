@@ -1951,10 +1951,13 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS removed_at TEXT NOT NULL DEFAULT '';
 		//    carried on the ledger event (ledgerUuid). Receivers skip a
 		//    uuid they already hold, so a re-emitted movement can never
 		//    move a balance twice.
-		// 2) products.uid / customers.uid: a stable cross-till identity, so
-		//    a SKU rename or phone change updates the same row on every
-		//    till instead of creating a duplicate. Assigned lazily on the
-		//    first emit; tills converge on the smallest uid seen.
+		// 2) products.uid / customers.uid (UNIQUE): a stable cross-till
+		//    identity, so a SKU rename or phone change updates the same row
+		//    on every till instead of creating a duplicate. Rows existing now
+		//    get the key pre-v34 tills matched them by (sku:/tel:/name:), so
+		//    already-linked tills agree; duplicates get '#id' (deterministic).
+		//    Rows created later get random uids (never derived from a SKU or
+		//    phone that can be renamed and reused).
 		// 3) Void reversal rows are recomputed by every receiver (applyVoid)
 		//    and must never be emitted; mark the ones still pending.
 		Version: 34,
@@ -1962,9 +1965,14 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS removed_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE customer_ledger ADD COLUMN client_uuid TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_ledger_client_uuid ON customer_ledger(client_uuid) WHERE client_uuid != '';
 ALTER TABLE products ADD COLUMN uid TEXT NOT NULL DEFAULT '';
-CREATE INDEX IF NOT EXISTS idx_products_uid ON products(uid) WHERE uid != '';
 ALTER TABLE customers ADD COLUMN uid TEXT NOT NULL DEFAULT '';
-CREATE INDEX IF NOT EXISTS idx_customers_uid ON customers(uid) WHERE uid != '';
+UPDATE products SET uid = 'sku:' || sku WHERE uid = '' AND COALESCE(sku,'') != '';
+UPDATE products SET uid = 'p:legacy:' || id WHERE uid = '';
+UPDATE products SET uid = uid || '#' || id WHERE id NOT IN (SELECT MIN(id) FROM products GROUP BY uid);
+UPDATE customers SET uid = CASE WHEN COALESCE(phone,'') != '' THEN 'tel:' || phone ELSE 'name:' || name END WHERE uid = '';
+UPDATE customers SET uid = uid || '#' || id WHERE id NOT IN (SELECT MIN(id) FROM customers GROUP BY uid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_uid ON products(uid) WHERE uid != '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_uid ON customers(uid) WHERE uid != '';
 UPDATE customer_ledger SET synced_at = 'void' WHERE COALESCE(synced_at,'') = '' AND order_id > 0
   AND note IN ('void reversal', 'store credit refund (void)', 'loyalty reversal (void)', 'points refund (void)',
                'void reversal (synced)', 'points refund (synced void)', 'store credit refund (synced void)', 'loyalty reversal (synced void)');
@@ -1973,9 +1981,14 @@ UPDATE customer_ledger SET synced_at = 'void' WHERE COALESCE(synced_at,'') = '' 
 ALTER TABLE customer_ledger ADD COLUMN IF NOT EXISTS client_uuid TEXT NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_ledger_client_uuid ON customer_ledger(client_uuid) WHERE client_uuid != '';
 ALTER TABLE products ADD COLUMN IF NOT EXISTS uid TEXT NOT NULL DEFAULT '';
-CREATE INDEX IF NOT EXISTS idx_products_uid ON products(uid) WHERE uid != '';
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS uid TEXT NOT NULL DEFAULT '';
-CREATE INDEX IF NOT EXISTS idx_customers_uid ON customers(uid) WHERE uid != '';
+UPDATE products SET uid = 'sku:' || sku WHERE uid = '' AND COALESCE(sku,'') != '';
+UPDATE products SET uid = 'p:legacy:' || id WHERE uid = '';
+UPDATE products SET uid = uid || '#' || id WHERE id NOT IN (SELECT MIN(id) FROM products GROUP BY uid);
+UPDATE customers SET uid = CASE WHEN COALESCE(phone,'') != '' THEN 'tel:' || phone ELSE 'name:' || name END WHERE uid = '';
+UPDATE customers SET uid = uid || '#' || id WHERE id NOT IN (SELECT MIN(id) FROM customers GROUP BY uid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_uid ON products(uid) WHERE uid != '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_customers_uid ON customers(uid) WHERE uid != '';
 UPDATE customer_ledger SET synced_at = 'void' WHERE COALESCE(synced_at,'') = '' AND order_id > 0
   AND note IN ('void reversal', 'store credit refund (void)', 'loyalty reversal (void)', 'points refund (void)',
                'void reversal (synced)', 'points refund (synced void)', 'store credit refund (synced void)', 'loyalty reversal (synced void)');

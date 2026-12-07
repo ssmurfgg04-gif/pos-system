@@ -1227,7 +1227,9 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 	// picks the completion up in remoteComplete instead.
 	var orderDevice string
 	tx.QueryRow(`SELECT COALESCE(device_id,'') FROM orders WHERE id = ?`, orderID).Scan(&orderDevice)
-	localOrigin := s.isLocalOrigin(orderDevice)
+	// Rollout (F3): an older till does the opposite on its side, so the
+	// rule only switches on once every till in the team runs v34.
+	localOrigin := s.isLocalOrigin(orderDevice) || !s.teamOnV34()
 	if won == 1 {
 		// Deduct stock exactly once (guarded).
 		items, err := s.loadItemsTx(tx, orderID)
@@ -1444,7 +1446,7 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	// them from the void event, so they are stamped never-emit (C2).
 	var ledgerMark int64
 	tx.QueryRow(`SELECT COALESCE(MAX(id),0) FROM customer_ledger`).Scan(&ledgerMark)
-	if !s.isLocalOrigin(orderDevice) && status == models.OrderPending {
+	if !s.isLocalOrigin(orderDevice) && status == models.OrderPending && s.teamOnV34() {
 		// C3: a remote PENDING order's stock left this till through the
 		// checkout's stock deltas — give it back (the PAID branch below
 		// covers the paid case; batches were never allocated here).

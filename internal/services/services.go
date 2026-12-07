@@ -59,6 +59,8 @@ type Service struct {
 	hlcLast   time.Time
 	hlcSeeded bool
 
+	rosterCheckedAt time.Time // v34 rollout gate (refreshTeamProtocol)
+
 	// transferRPCForTest replaces the cloud for stock-transfer tests.
 	transferRPCForTest transferRPCFunc
 	// promo senders replaced in tests

@@ -759,6 +759,7 @@ func (s *Service) TeamSyncNow(version string) (pushed, applied int, err error) {
 		s.syncError(err)
 		return pushed, applied, fmt.Errorf("pull: %w", err)
 	}
+	s.refreshTeamProtocol(c, time.Now())
 	if n, err := c.rescanGaps(s, time.Now()); err != nil {
 		log.Printf("[sync] gap rescan: %v", err)
 	} else {
@@ -853,6 +854,8 @@ func (s *Service) TeamSyncStatus(version string) (*models.TeamSyncStatus, error)
 	st.StorePending = s.settings.GetBool("sync_store_pending", false)
 	if w := s.settings.Get(restoreWarningKey); w != "" {
 		st.LastError = w // M7: stays until an owner clears it
+	} else if w := s.settings.Get(syncNoticeKey); w != "" && st.LastError == "" {
+		st.LastError = w // M10: a refused payment/tax change from another till
 	}
 	return st, nil
 }

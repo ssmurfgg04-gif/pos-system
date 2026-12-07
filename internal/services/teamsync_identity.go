@@ -11,8 +11,10 @@ package services
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -101,81 +103,55 @@ func (s *Service) hlcSeedLocked() {
 
 // ---- stable uids ----
 
-// productLegacyUID / customerLegacyUID derive the uid of a row that has
-// none yet from the key tills matched it by before v34 (SKU, phone, name).
-// Deterministic on purpose: rows that older tills linked by SKU/phone get
-// the SAME uid on every till without a round of convergence.
-func productLegacyUID(sku string) string { return "sku:" + sku }
+// customerLegacyUID is the uid the v34 migration gave a phone-less
+// customer (pre-v34 tills linked those by name). Only used to keep that
+// legacy link working; new rows always get random uids (F1: a uid derived
+// from a SKU or phone is poisoned once that SKU/phone is renamed and
+// reused, and would merge two different records).
+func customerLegacyUID(name string) string { return "name:" + name }
 
-func customerLegacyUID(phone, name string) string {
-	if phone != "" {
-		return "tel:" + phone
-	}
-	return "name:" + name
-}
-
-// ensureProductUID returns the product's uid, assigning one on first use.
+// ensureProductUID returns the product's uid, minting a random one on first
+// use (rows that existed at upgrade time got theirs from the migration).
 func (s *Service) ensureProductUID(id int64) string {
-	var uid, sku string
-	if s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(uid,''), COALESCE(sku,'') FROM products WHERE id = ?`), id).Scan(&uid, &sku) != nil {
-		return ""
-	}
-	if uid != "" {
-		return uid
-	}
-	if sku != "" {
-		uid = productLegacyUID(sku)
-	} else {
-		uid = "p:" + randToken(12)
-	}
-	s.db.Exec(s.db.Rebind(`UPDATE products SET uid = ? WHERE id = ? AND COALESCE(uid,'') = ''`), uid, id)
-	s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(uid,'') FROM products WHERE id = ?`), id).Scan(&uid)
-	return uid
+	return s.ensureUID("products", "p:", id)
 }
 
-// ensureCustomerUID returns the customer's uid, assigning one on first use.
-// A phone-less customer created after v34 gets a random uid: two different
-// "John"s on two tills are no longer merged by name.
+// ensureCustomerUID is ensureProductUID for customers.
 func (s *Service) ensureCustomerUID(id int64) string {
-	var uid, phone string
-	if s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(uid,''), COALESCE(phone,'') FROM customers WHERE id = ?`), id).Scan(&uid, &phone) != nil {
+	return s.ensureUID("customers", "c:", id)
+}
+
+func (s *Service) ensureUID(table, prefix string, id int64) string {
+	var uid string
+	if s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(uid,'') FROM `+table+` WHERE id = ?`), id).Scan(&uid) != nil {
 		return ""
 	}
 	if uid != "" {
 		return uid
 	}
-	if phone != "" {
-		uid = customerLegacyUID(phone, "")
-	} else {
-		uid = "c:" + randToken(12)
-	}
-	s.db.Exec(s.db.Rebind(`UPDATE customers SET uid = ? WHERE id = ? AND COALESCE(uid,'') = ''`), uid, id)
-	s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(uid,'') FROM customers WHERE id = ?`), id).Scan(&uid)
+	s.db.Exec(s.db.Rebind(`UPDATE `+table+` SET uid = ? WHERE id = ? AND COALESCE(uid,'') = ''`), prefix+randToken(12), id)
+	s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(uid,'') FROM `+table+` WHERE id = ?`), id).Scan(&uid)
 	return uid
 }
 
-// minUID is the convergence rule when two tills minted different uids for
-// what their legacy key says is the same row: both keep the smaller one.
-func minUID(a, b string) string {
-	if a == "" {
-		return b
-	}
-	if b == "" || a < b {
-		return a
-	}
-	return b
-}
-
-// lookupProductTx resolves a synced product: uid first, then SKU (then
-// barcode when the event has no SKU). Returns the local id and its uid.
+// lookupProductTx resolves a synced product. An event with a uid matches
+// by uid; on a miss it may claim a same-SKU row only if that row has no
+// uid yet (never linked to another identity). A same-SKU row that already
+// carries a different uid is a DIFFERENT product (e.g. the SKU was renamed
+// and reused): no match, so the caller's insert conflicts on the SKU and
+// the event retries until the rename lands. Events from older tills carry
+// no uid and match by SKU (then barcode), as before v34.
+// Returns the local id and its current uid ("" = caller should adopt).
 func (s *Service) lookupProductTx(q querier, uid, sku, barcode string) (int64, string, error) {
 	var id int64
 	var have string
 	if uid != "" {
-		err := q.QueryRow(s.db.Rebind(`SELECT id, COALESCE(uid,'') FROM products WHERE uid = ? ORDER BY id LIMIT 1`), uid).Scan(&id, &have)
-		if err != sql.ErrNoRows {
+		err := q.QueryRow(s.db.Rebind(`SELECT id, uid FROM products WHERE uid = ?`), uid).Scan(&id, &have)
+		if err != sql.ErrNoRows || sku == "" {
 			return id, have, err
 		}
+		err = q.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ? AND COALESCE(uid,'') = ''`), sku).Scan(&id)
+		return id, "", err
 	}
 	key, col := sku, "sku"
 	if sku == "" {
@@ -188,17 +164,19 @@ func (s *Service) lookupProductTx(q querier, uid, sku, barcode string) (int64, s
 	return id, have, err
 }
 
-// lookupCustomerTx resolves a synced customer: uid first, then phone, then
-// (phone-less) name — but a name only matches a row that has no uid or a
-// legacy name-derived one, never a different person's random uid.
+// lookupCustomerTx is lookupProductTx for customers (phone, then — for a
+// phone-less event from an older till — name, but never a row whose uid
+// marks it as a different person).
 func (s *Service) lookupCustomerTx(q querier, uid, phone, name string) (int64, string, error) {
 	var id int64
 	var have string
 	if uid != "" {
-		err := q.QueryRow(s.db.Rebind(`SELECT id, COALESCE(uid,'') FROM customers WHERE uid = ? ORDER BY id LIMIT 1`), uid).Scan(&id, &have)
-		if err != sql.ErrNoRows {
+		err := q.QueryRow(s.db.Rebind(`SELECT id, uid FROM customers WHERE uid = ?`), uid).Scan(&id, &have)
+		if err != sql.ErrNoRows || phone == "" {
 			return id, have, err
 		}
+		err = q.QueryRow(s.db.Rebind(`SELECT id FROM customers WHERE phone = ? AND COALESCE(uid,'') = '' ORDER BY id LIMIT 1`), phone).Scan(&id)
+		return id, "", err
 	}
 	if phone != "" {
 		err := q.QueryRow(s.db.Rebind(`SELECT id, COALESCE(uid,'') FROM customers WHERE phone = ? ORDER BY id LIMIT 1`), phone).Scan(&id, &have)
@@ -209,7 +187,7 @@ func (s *Service) lookupCustomerTx(q querier, uid, phone, name string) (int64, s
 	}
 	err := q.QueryRow(s.db.Rebind(`SELECT id, COALESCE(uid,'') FROM customers
                 WHERE name = ? AND COALESCE(phone,'') = '' AND (COALESCE(uid,'') = '' OR uid = ?) ORDER BY id LIMIT 1`),
-		name, customerLegacyUID("", name)).Scan(&id, &have)
+		name, customerLegacyUID(name)).Scan(&id, &have)
 	return id, have, err
 }
 
@@ -303,4 +281,106 @@ func (s *Service) checkRestoredDB() bool {
 		s.settings.Set("syncstate_generation", tok)
 	}
 	return restored
+}
+
+// orRandomUID keeps a synced uid, or mints a random one for a row created
+// from an older till's event (never one derived from its SKU/phone, F1).
+func orRandomUID(uid, prefix string) string {
+	if uid != "" {
+		return uid
+	}
+	return prefix + randToken(12)
+}
+
+// syncNoticeKey holds a sync notice for the owner (Settings → Team).
+const syncNoticeKey = "sync_notice"
+
+// ---- rollout gate (F3) ----
+
+// syncProtoMinVersion is the first release whose tills follow the v34
+// stock rule (C3). Until every approved till of the team reports at least
+// this version, tills keep the pre-v34 behaviour, because an older till
+// does the opposite on its side and the two would diverge.
+const syncProtoMinVersion = "1.13.0"
+
+const teamV34Key = "syncstate_team_v34"
+
+// teamOnV34 reports whether every till in the team runs v34+ (as last seen
+// in the cloud roster). Unknown = no: the old behaviour is the safe one.
+func (s *Service) teamOnV34() bool { return s.settings.Get(teamV34Key) == "1" }
+
+// refreshTeamProtocol re-reads the roster at most every 5 minutes.
+func (s *Service) refreshTeamProtocol(c *syncClient, now time.Time) {
+	if now.Sub(s.rosterCheckedAt) < 5*time.Minute {
+		return
+	}
+	devs, err := c.fetchDevices(s)
+	if err != nil {
+		return // keep the last answer
+	}
+	s.rosterCheckedAt = now
+	all := "1"
+	for _, d := range devs {
+		if d.Approved && !d.Revoked && versionBefore(d.AppVersion, syncProtoMinVersion) {
+			all = "0"
+		}
+	}
+	s.settings.Set(teamV34Key, all)
+}
+
+// versionBefore compares dotted release versions ("v1.12.2" < "1.13.0").
+// Unparseable versions (dev builds) count as current.
+func versionBefore(v, min string) bool {
+	parse := func(x string) ([3]int, bool) {
+		var a [3]int
+		x = strings.TrimPrefix(strings.TrimSpace(x), "v")
+		if i := strings.IndexAny(x, "-+ "); i >= 0 {
+			x = x[:i]
+		}
+		parts := strings.Split(x, ".")
+		if len(parts) != 3 {
+			return a, false
+		}
+		for i, p := range parts {
+			n, err := strconv.Atoi(p)
+			if err != nil {
+				return a, false
+			}
+			a[i] = n
+		}
+		return a, true
+	}
+	a, ok1 := parse(v)
+	b, ok2 := parse(min)
+	if !ok1 || !ok2 {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
+}
+
+// legacyLedgerKey is a content key for ledger events from tills older than
+// v34 (no ledgerUuid). Those tills emitted tab settles and store-credit
+// return refunds twice (C1), with different createdAt stamps; the note
+// names the order, so kind+customer+amount+note identifies the movement.
+// Other notes ("adjust", free text) can legitimately repeat: no key.
+func legacyLedgerKey(kind, phone, name string, amount, points int64, note string) string {
+	if !strings.HasPrefix(note, "tab settled ") && !strings.HasPrefix(note, "return ") {
+		return ""
+	}
+	if strings.HasPrefix(note, "return ") {
+		// the old direct emit said "return RET-1", the row "return RET-1 (ORD-9)"
+		if i := strings.Index(note, " ("); i > 0 {
+			note = note[:i]
+		}
+	}
+	who := phone
+	if who == "" {
+		who = "name:" + name
+	}
+	return fmt.Sprintf("legacy|%s|%s|%d|%d|%s", kind, who, amount, points, note)
 }

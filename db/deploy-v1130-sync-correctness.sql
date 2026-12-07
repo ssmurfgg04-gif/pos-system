@@ -5,6 +5,11 @@
 --    anyone who knew its device_id (LAN discovery exposes ids). Claiming
 --    one now records the hash but drops approval: the owner re-approves
 --    it from Settings → Team before it can push or pull again.
+--    Affected: only rows with no hash (tills that have not heartbeated since
+--    hashes were introduced). Such a till shows "awaiting approval" and its
+--    sales wait in its outbox until the owner re-approves it. Count first:
+--      select count(*) from sync_devices
+--       where coalesce(secret_hash,'') = '' and approved and not revoked;
 -- 2) M10: config events that change payment routing or tax are stripped of
 --    those keys unless the event says an Owner/Admin made the change (tills
 --    from v1.13 stamp actorRole; receivers enforce the same rule locally).
@@ -28,10 +33,10 @@ begin
     if cur.revoked then
       return json_build_object('ok', false, 'error', 'device revoked');
     end if;
-    if cur.secret_hash <> '' and cur.secret_hash <> p_secret_hash then
+    if coalesce(cur.secret_hash, '') <> '' and cur.secret_hash <> p_secret_hash then
       return json_build_object('ok', false, 'error', 'identity mismatch');
     end if;
-    if cur.secret_hash = '' then
+    if coalesce(cur.secret_hash, '') = '' then
       -- First hash for a legacy row: bind it, but approval must come from
       -- the owner again (knowing a device_id does not make you the till).
       update sync_devices set device_name = p_device_name, app_version = p_app_version,
@@ -59,13 +64,25 @@ end $$;
 -- ------------------------------------------------------------------ 2. M10
 create or replace function public._sync_events_config_guard()
 returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare p jsonb;
 begin
-  if new.entity = 'config' and new.payload ? 'values'
-     and lower(coalesce(new.payload->>'actorRole', '')) not in ('owner', 'admin') then
-    new.payload := jsonb_set(new.payload, '{values}',
-      (new.payload->'values') - array['payment_mode','till_number','paybill_number',
-        'tax_percent','tax_included','currency_code','paystack_enabled',
-        'paystack_public_key','paystack_currency','paystack_callback_url']);
+  -- Works whether sync_events.payload is json or jsonb (cast for the check,
+  -- assigned back through the column's type). Any error is swallowed: the
+  -- event passes unchanged (receivers enforce the same rule), so this
+  -- trigger can never stop a push.
+  if new.entity = 'config' then
+    begin
+      p := new.payload::jsonb;
+      if p ? 'values' and lower(coalesce(p->>'actorRole', '')) not in ('owner', 'admin') then
+        p := jsonb_set(p, '{values}',
+          (p->'values') - array['payment_mode','till_number','paybill_number',
+            'tax_percent','tax_included','currency_code','paystack_enabled',
+            'paystack_public_key','paystack_currency','paystack_callback_url']);
+        new.payload := p;
+      end if;
+    exception when others then
+      raise warning 'sync config guard skipped: %', sqlerrm;
+    end;
   end if;
   return new;
 end $$;

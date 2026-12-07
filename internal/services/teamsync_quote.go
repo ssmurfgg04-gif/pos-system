@@ -226,10 +226,17 @@ func (s *Service) shadowUserTx(tx *sql.Tx, username, display, device string) int
 	if tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE username = ?`), shadow).Scan(&id) == nil {
 		return id
 	}
+	// Least privilege (F8): the Cashier role, else a dedicated role with no
+	// permissions — never "the first role", which can be Owner.
 	var roleID int64
 	if tx.QueryRow(`SELECT id FROM roles WHERE name = 'Cashier'`).Scan(&roleID) != nil {
-		if tx.QueryRow(`SELECT id FROM roles ORDER BY id LIMIT 1`).Scan(&roleID) != nil {
-			return 0
+		if tx.QueryRow(`SELECT id FROM roles WHERE name = 'Synced (no access)'`).Scan(&roleID) != nil {
+			if _, err := tx.Exec(`INSERT INTO roles (name) VALUES ('Synced (no access)')`); err != nil {
+				return 0
+			}
+			if tx.QueryRow(`SELECT id FROM roles WHERE name = 'Synced (no access)'`).Scan(&roleID) != nil {
+				return 0
+			}
 		}
 	}
 	if _, err := tx.Exec(s.db.Rebind(`INSERT INTO users (username, full_name, password_hash, pin_hash, role_id, is_active, removed_at)

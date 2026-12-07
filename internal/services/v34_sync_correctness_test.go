@@ -31,6 +31,9 @@ func v34Tills(t *testing.T) (a, b *Service, ca, cb *syncClient, pr *auth.Princip
 	a.db.QueryRow(`SELECT id FROM customers WHERE phone='0711000111'`).Scan(&custA)
 	ca = vaultProbeRegister(t, a)
 	cb = vaultProbeRegister(t, b)
+	for _, s := range []*Service{a, b} {
+		s.settings.Set(teamV34Key, "1") // whole team on v34 (rollout gate)
+	}
 	return
 }
 
@@ -254,5 +257,129 @@ func TestV34GapRescanRecoversOutOfOrderCommit(t *testing.T) {
 	}
 	if b.syncGetInt("last_event_"+team) != 1000 {
 		t.Fatal("rescan must not move the cursor backwards")
+	}
+}
+
+// F1: a SKU renamed and then reused for a NEW product must not merge the
+// two on other tills (new rows get random uids, never "sku:<current>").
+func TestV34SkuReuseAfterRenameKeepsProductsApart(t *testing.T) {
+	a, b, _, cb, _, prodID, _ := v34Tills(t)
+	a.EmitProduct(prodID, false)
+	a.TeamSyncNow("t")
+	cb.pull(b)
+	a.db.Exec(`UPDATE products SET sku='SKU-R', name='Old renamed' WHERE id = ?`, prodID)
+	a.EmitProduct(prodID, false)
+	var cat int64
+	a.db.QueryRow(`SELECT category_id FROM products WHERE id = ?`, prodID).Scan(&cat)
+	res, err := a.db.Exec(`INSERT INTO products (sku, name, category_id, price_cents, cost_cents) VALUES ('SKU-P0','Brand new', ?, 100, 50)`, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newID, _ := res.LastInsertId()
+	a.EmitProduct(newID, false)
+	if a.ensureProductUID(newID) == a.ensureProductUID(prodID) {
+		t.Fatal("reused SKU minted the renamed product's uid")
+	}
+	a.TeamSyncNow("t")
+	cb.pull(b)
+	var n int
+	b.db.QueryRow(`SELECT COUNT(*) FROM products WHERE (sku='SKU-R' AND name='Old renamed') OR (sku='SKU-P0' AND name='Brand new')`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("B holds %d of the 2 distinct products", n)
+	}
+}
+
+// F2: rows that exist at upgrade time get their uid from the migration, so
+// a rename that is the first edit after the upgrade still matches.
+func TestV34MigrationBackfillsUIDs(t *testing.T) {
+	a, _, _, _, _, _, _ := v34Tills(t)
+	a.db.Exec(`UPDATE products SET uid = ''`)
+	a.db.Exec(`UPDATE products SET uid = 'sku:' || sku WHERE uid = '' AND COALESCE(sku,'') != ''`) // the v34 statement
+	var uid string
+	a.db.QueryRow(`SELECT uid FROM products WHERE sku='SKU-P0'`).Scan(&uid)
+	if uid != "sku:SKU-P0" {
+		t.Fatalf("migrated uid %q", uid)
+	}
+	var unique int
+	a.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name='idx_products_uid' AND sql LIKE '%UNIQUE%'`).Scan(&unique)
+	if unique != 1 {
+		t.Fatal("products.uid index must be UNIQUE")
+	}
+}
+
+// F3: while an older till is in the team, the cross-till settle keeps the
+// pre-v34 stock behaviour (the older till does its half the old way).
+func TestV34RolloutGateKeepsOldStockRule(t *testing.T) {
+	a, b, _, cb, pr, prodID, custA := v34Tills(t)
+	b.settings.Set(teamV34Key, "0")
+	start := vaultStock(b, "SKU-P0")
+	v34Tab(t, a, pr, prodID, custA, "tab-gate")
+	a.TeamSyncNow("t")
+	cb.pull(b)
+	var bid, buid int64
+	b.db.QueryRow(`SELECT id FROM orders WHERE client_uuid='tab-gate'`).Scan(&bid)
+	b.db.QueryRow(`SELECT id FROM users WHERE username='cash1'`).Scan(&buid)
+	prb := *pr
+	prb.ID = buid
+	if _, err := b.SettleTab(bid, models.MethodCash, "", &prb); err != nil {
+		t.Fatal(err)
+	}
+	if got := vaultStock(b, "SKU-P0"); got != start-2 {
+		t.Fatalf("gate off: B stock %d, want the pre-v34 %d", got, start-2)
+	}
+	if versionBefore("v1.13.0", syncProtoMinVersion) || !versionBefore("1.12.2", syncProtoMinVersion) || versionBefore("dev", syncProtoMinVersion) {
+		t.Fatal("versionBefore")
+	}
+}
+
+// F3/C1: an OLDER till's settle arrives twice without ledgerUuid (direct
+// emit + backfill, different createdAt); it moves the balance once.
+func TestV34LegacyDoubleSettleAppliesOnce(t *testing.T) {
+	_, b, _, _, _, _, _ := v34Tills(t)
+	for i, at := range []string{"2026-01-01T10:00:00.000Z", "2026-01-01T10:00:20.000Z"} {
+		raw, _ := json.Marshal(map[string]any{"phone": "0711000111", "name": "Tab Guy", "kind": models.LedgerPayment,
+			"amountCents": -500, "note": "tab settled ORD-1", "createdAt": at})
+		if err := b.applyEventID(int64(70+i), "ledger", "upsert", raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := v34Balance(b); got != -500 {
+		t.Fatalf("balance %d, want -500", got)
+	}
+}
+
+// F3/M10: an owner's paybill change from an OLD till is not applied but is
+// surfaced (audit + Team panel notice), never silently dropped.
+func TestV34RefusedConfigIsSurfaced(t *testing.T) {
+	_, b, _, _, _, _, _ := v34Tills(t)
+	raw, _ := json.Marshal(map[string]any{"values": map[string]string{"paybill_number": "555"}})
+	if err := b.applyConfig(raw); err != nil {
+		t.Fatal(err)
+	}
+	if b.settings.Get(syncNoticeKey) == "" {
+		t.Fatal("refused change left no notice")
+	}
+	var n int
+	b.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='SYNC_CONFIG_REFUSED'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("audit rows %d", n)
+	}
+}
+
+// F8: a shadow account never gets a privileged role.
+func TestV34ShadowUserLeastPrivilege(t *testing.T) {
+	s := vaultProbeNewService(t)
+	s.db.Exec(`DELETE FROM roles WHERE name = 'Cashier'`)
+	s.db.Exec(`INSERT INTO roles (name, permissions) VALUES ('Owner', '["*"]')`)
+	tx, err := s.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	id := s.shadowUserTx(tx, "mary", "Mary", "dev12345")
+	var role, perms string
+	tx.QueryRow(`SELECT r.name, r.permissions FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?`, id).Scan(&role, &perms)
+	if role != "Synced (no access)" || perms != "[]" {
+		t.Fatalf("shadow role %q perms %s", role, perms)
 	}
 }

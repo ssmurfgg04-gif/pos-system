@@ -201,8 +201,10 @@ func (s *Service) applyConfig(payload json.RawMessage) error {
 		if role == "" {
 			role = "none"
 		}
-		s.Audit(0, "sync", "SYNC_CONFIG_REFUSED", "settings", strings.Join(refused, ","),
-			truncStr(fmt.Sprintf("payment/tax setting change from another till ignored: author %s, role %s (only Owner/Admin may change these)", who, role), 300))
+		msg := fmt.Sprintf("Another till changed %s (author %s, role %s) but this till did not apply it: payment and tax settings sync only from an Owner/Admin on an updated till. Check the value and set it here if it is right.",
+			strings.Join(refused, ", "), who, role)
+		s.Audit(0, "sync", "SYNC_CONFIG_REFUSED", "settings", strings.Join(refused, ","), truncStr(msg, 300))
+		s.settings.Set(syncNoticeKey, truncStr(msg, 400)) // shown in Settings → Team
 	}
 	s.broadcast(EventSettingsUpdate, s.settings.Branding())
 	return nil
@@ -338,9 +340,6 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 	if catID == 0 {
 		s.db.QueryRow(`SELECT id FROM categories ORDER BY sort_order, id LIMIT 1`).Scan(&catID)
 	}
-	if pr.UID == "" && pr.SKU != "" {
-		pr.UID = productLegacyUID(pr.SKU) // older till: derive like the v34 migration
-	}
 	if pr.UpdatedAt != "" {
 		pr.UpdatedAt = s.observeStamp(pr.UpdatedAt) // M3: HLC + future clamp
 	}
@@ -350,8 +349,8 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(updated_at,''), COALESCE(sku,'') FROM products WHERE id = ?`), localID).Scan(&localUpdated, &localSKU)
 		// Two uids for one SKU (minted before either till synced it):
 		// both tills keep the smaller one and converge.
-		if u := minUID(localUID, pr.UID); u != localUID {
-			s.db.Exec(s.db.Rebind(`UPDATE products SET uid = ? WHERE id = ?`), u, localID)
+		if localUID == "" && pr.UID != "" {
+			s.db.Exec(s.db.Rebind(`UPDATE products SET uid = ? WHERE id = ?`), pr.UID, localID) // first link
 		}
 		// LWW on catalog fields; stock only when explicitly set (admin edit).
 		if pr.UpdatedAt != "" && localUpdated != "" && pr.UpdatedAt < localUpdated {
@@ -385,7 +384,7 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 	_, err = s.db.Exec(s.db.Rebind(`
                 INSERT INTO products (sku, barcode, name, category_id, price_cents, cost_cents, stock_qty_milli, track_stock, is_active, is_gift_card, wholesale_price_cents, low_stock_units, updated_at, uid)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		sku, pr.Barcode, pr.Name, catID, pr.PriceCents, pr.CostCents, pr.StockQtyMilli, btoi(pr.TrackStock), btoi(pr.Active), btoi(pr.IsGiftCard), pr.Wholesale, pr.LowStock, pr.UpdatedAt, pr.UID)
+		sku, pr.Barcode, pr.Name, catID, pr.PriceCents, pr.CostCents, pr.StockQtyMilli, btoi(pr.TrackStock), btoi(pr.Active), btoi(pr.IsGiftCard), pr.Wholesale, pr.LowStock, pr.UpdatedAt, orRandomUID(pr.UID, "p:"))
 	if err == nil {
 		var id int64
 		if s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), sku).Scan(&id) == nil {
@@ -438,11 +437,14 @@ func (s *Service) applyStockDelta(eventID int64, payload json.RawMessage) error 
 	// matches nothing (the SKU was renamed on another till while this one
 	// was offline) has to land in dead-letter and retry until the rename
 	// arrives — consuming it here would silently lose the movement.
-	id, _, err := s.lookupProductTx(tx, d.UID, d.SKU, "")
+	id, have, err := s.lookupProductTx(tx, d.UID, d.SKU, "")
 	if err == sql.ErrNoRows {
 		return fmt.Errorf("stock delta for unknown product %q (catalog not synced yet?)", d.SKU)
 	} else if err != nil {
 		return err
+	}
+	if have == "" && d.UID != "" {
+		tx.Exec(s.db.Rebind(`UPDATE products SET uid = ? WHERE id = ?`), d.UID, id) // first link
 	}
 	if ok, err := s.claimSyncEventTx(tx, eventID); err != nil || !ok {
 		return err // already applied (H1): nothing to do
@@ -479,9 +481,6 @@ func (s *Service) applyCustomer(payload json.RawMessage) error {
 	if cu.Name == "" {
 		return fmt.Errorf("customer event has no name")
 	}
-	if cu.UID == "" {
-		cu.UID = customerLegacyUID(cu.Phone, cu.Name) // older till: derive like the v34 migration
-	}
 	if cu.UpdatedAt != "" {
 		cu.UpdatedAt = s.observeStamp(cu.UpdatedAt) // M3: HLC + future clamp
 	}
@@ -489,8 +488,8 @@ func (s *Service) applyCustomer(payload json.RawMessage) error {
 	if err == nil {
 		var updated, phone string
 		s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(updated_at,''), COALESCE(phone,'') FROM customers WHERE id = ?`), id).Scan(&updated, &phone)
-		if u := minUID(localUID, cu.UID); u != localUID {
-			s.db.Exec(s.db.Rebind(`UPDATE customers SET uid = ? WHERE id = ?`), u, id)
+		if localUID == "" && cu.UID != "" {
+			s.db.Exec(s.db.Rebind(`UPDATE customers SET uid = ? WHERE id = ?`), cu.UID, id) // first link
 		}
 		if cu.UpdatedAt != "" && updated != "" && cu.UpdatedAt < updated {
 			return nil // stale
@@ -510,7 +509,7 @@ func (s *Service) applyCustomer(payload json.RawMessage) error {
 	}
 	_, err = s.db.Exec(s.db.Rebind(`
                 INSERT INTO customers (name, phone, email, notes, credit_limit_cents, is_active, price_tier, updated_at, uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		cu.Name, cu.Phone, cu.Email, cu.Notes, cu.CreditLimit, btoi(cu.Active), tierOrRetail(cu.PriceTier), cu.UpdatedAt, cu.UID)
+		cu.Name, cu.Phone, cu.Email, cu.Notes, cu.CreditLimit, btoi(cu.Active), tierOrRetail(cu.PriceTier), cu.UpdatedAt, orRandomUID(cu.UID, "c:"))
 	return err
 }
 
@@ -539,9 +538,6 @@ func (s *Service) applyLedger(eventID int64, payload json.RawMessage) error {
 		// till already recomputed them from the void event (C2).
 		return nil
 	}
-	if le.CustomerUID == "" {
-		le.CustomerUID = customerLegacyUID(le.Phone, le.Name)
-	}
 	// One transaction for the whole move (H1): customer resolution, the
 	// balance update, the ledger row and the exactly-once claim commit
 	// together — a failure anywhere leaves no half-applied balance for a
@@ -563,7 +559,17 @@ func (s *Service) applyLedger(eventID int64, payload json.RawMessage) error {
 			return tx.Commit() // this movement is already on the books (C1)
 		}
 	}
-	custID, _, err := s.lookupCustomerTx(tx, le.CustomerUID, le.Phone, le.Name)
+	if le.LedgerUUID == "" {
+		le.LedgerUUID = legacyLedgerKey(le.Kind, le.Phone, le.Name, le.Amount, le.Points, le.Note)
+		if le.LedgerUUID != "" {
+			var n int
+			tx.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM customer_ledger WHERE client_uuid = ?`), le.LedgerUUID).Scan(&n)
+			if n > 0 {
+				return tx.Commit() // an older till emitted this settle/refund twice (C1)
+			}
+		}
+	}
+	custID, haveUID, err := s.lookupCustomerTx(tx, le.CustomerUID, le.Phone, le.Name)
 	if err == sql.ErrNoRows {
 		// Customer row hasn't landed yet (or was captured on a device whose
 		// customer event is still behind this one). Create the identity now —
@@ -574,13 +580,15 @@ func (s *Service) applyLedger(eventID int64, payload json.RawMessage) error {
 			name = "Customer " + le.Phone
 		}
 		ins, ierr := tx.Exec(s.db.Rebind(`INSERT INTO customers (name, phone, balance_cents, loyalty_points, updated_at, uid) VALUES (?, ?, 0, 0, ?, ?)`),
-			name, le.Phone, nowStamp(), le.CustomerUID)
+			name, le.Phone, nowStamp(), orRandomUID(le.CustomerUID, "c:"))
 		if ierr != nil {
 			return ierr
 		}
 		custID, _ = ins.LastInsertId()
 	} else if err != nil {
 		return err
+	} else if haveUID == "" && le.CustomerUID != "" {
+		tx.Exec(s.db.Rebind(`UPDATE customers SET uid = ? WHERE id = ?`), le.CustomerUID, custID) // first link
 	}
 	// L4: link the row to the local copy of its order (when it is here),
 	// so a later synced void finds the points this sale earned.
@@ -801,7 +809,7 @@ func (s *Service) remoteComplete(orderID int64, oe orderEvent) error {
 	// stock here — deduct it now, the way a local completion would.
 	var device, number string
 	tx.QueryRow(`SELECT COALESCE(device_id,''), COALESCE(number,'') FROM orders WHERE id = ?`, orderID).Scan(&device, &number)
-	if s.isLocalOrigin(device) {
+	if s.isLocalOrigin(device) && s.teamOnV34() {
 		items, err := s.loadItemsTx(tx, orderID)
 		if err != nil {
 			return err
@@ -893,7 +901,7 @@ func (s *Service) applyVoid(payload json.RawMessage) error {
 	// regardless of when the money landed. Our OWN order voided on another
 	// till restores only if it was PAID: the origin deducts async orders
 	// at completion, so a pending one never left our stock (C3).
-	if s.isLocalOrigin(device) && status != models.OrderPaid {
+	if s.isLocalOrigin(device) && status != models.OrderPaid && s.teamOnV34() {
 		items = nil
 	}
 	// Ledger rows written below are void reversals, recomputed by every
