@@ -140,28 +140,102 @@ func (s *Service) applyQuote(payload json.RawMessage) error {
 	return err
 }
 
-// resolveLocalCashierID finds a users.id for a synced order's cashier:
-// the same username when this device knows it, else any active user
-// (the receiving till owns the record — attribution stays informative).
-
+// resolveLocalCashierID is resolveRemoteUserTx for callers that only have
+// names: (username, display name).
 func (s *Service) resolveLocalCashierID(tx *sql.Tx, names ...string) int64 {
-	// v33: each candidate is tried as a username, then as a full name —
-	// orders carry the seller's display name, which is rarely a username.
-	for _, n := range names {
-		if n = strings.TrimSpace(n); n == "" {
-			continue
+	var username, display string
+	if len(names) > 0 {
+		username = names[0]
+	}
+	if len(names) > 1 {
+		display = names[1]
+	}
+	return s.resolveRemoteUserTx(tx, username, display, "")
+}
+
+// resolveRemoteUserTx finds the users.id a synced sale or shift is
+// attributed to (M9). Users do not sync, and cashier_id / user_id are NOT
+// NULL foreign keys, so:
+//
+//  1. a local user with the same username is the same person, unless both
+//     sides know a display name and they differ ("cashier1" on two tills
+//     can be two people);
+//  2. an older event without a username matches a local full name;
+//  3. anyone else gets a per-person shadow account (inactive, no password
+//     or PIN, removed from the team list) named after the remote seller.
+//     Before v34 they fell back to this till's FIRST user, usually the
+//     owner: other tills' sales and shifts landed in the owner's X/Z
+//     reports and drawer variances.
+func (s *Service) resolveRemoteUserTx(tx *sql.Tx, username, display, device string) int64 {
+	username, display = strings.TrimSpace(username), strings.TrimSpace(display)
+	var id int64
+	if username != "" {
+		var full string
+		if tx.QueryRow(s.db.Rebind(`SELECT id, COALESCE(full_name,'') FROM users WHERE username = ?`), username).Scan(&id, &full) == nil {
+			localDisplay := full
+			if localDisplay == "" {
+				localDisplay = username
+			}
+			if display == "" || strings.EqualFold(localDisplay, display) || strings.EqualFold(username, display) {
+				return id
+			}
 		}
-		var id int64
-		if err := tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE username = ?`), n).Scan(&id); err == nil {
+	} else if display != "" {
+		if tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE username = ?`), display).Scan(&id) == nil {
 			return id
 		}
-		if err := tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE full_name = ? ORDER BY id LIMIT 1`), n).Scan(&id); err == nil {
+		if tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE full_name = ? ORDER BY id LIMIT 1`), display).Scan(&id) == nil {
 			return id
 		}
 	}
-	var id int64
+	if id := s.shadowUserTx(tx, username, display, device); id != 0 {
+		return id
+	}
+	// Last resort (no role row to hang a shadow account on): any user, so
+	// the synced record still lands; cashier_name keeps the real seller.
 	if err := tx.QueryRow(`SELECT id FROM users ORDER BY id LIMIT 1`).Scan(&id); err == nil {
 		return id
 	}
 	return 0
+}
+
+// shadowUserTx finds or creates the stand-in account for a remote seller.
+// It can never sign in: inactive, empty password and PIN hashes, and
+// removed_at set keeps it off the team list.
+func (s *Service) shadowUserTx(tx *sql.Tx, username, display, device string) int64 {
+	who := username
+	if who == "" {
+		who = display
+	}
+	if who == "" {
+		who = "unknown"
+	}
+	tag := device
+	if len(tag) > 8 {
+		tag = tag[:8]
+	}
+	shadow := "~" + truncStr(who, 40)
+	if tag != "" {
+		shadow += "@" + tag
+	}
+	full := display
+	if full == "" {
+		full = who
+	}
+	var id int64
+	if tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE username = ?`), shadow).Scan(&id) == nil {
+		return id
+	}
+	var roleID int64
+	if tx.QueryRow(`SELECT id FROM roles WHERE name = 'Cashier'`).Scan(&roleID) != nil {
+		if tx.QueryRow(`SELECT id FROM roles ORDER BY id LIMIT 1`).Scan(&roleID) != nil {
+			return 0
+		}
+	}
+	if _, err := tx.Exec(s.db.Rebind(`INSERT INTO users (username, full_name, password_hash, pin_hash, role_id, is_active, removed_at)
+                VALUES (?, ?, '', '', ?, 0, ?)`), shadow, truncStr(full+" (other till)", 120), roleID, nowStamp()); err != nil {
+		return 0
+	}
+	tx.QueryRow(s.db.Rebind(`SELECT id FROM users WHERE username = ?`), shadow).Scan(&id)
+	return id
 }

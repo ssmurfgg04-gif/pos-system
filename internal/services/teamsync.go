@@ -390,6 +390,13 @@ type pulledEvent struct {
 // sync_state) replays safely instead of double-applying stock and ledger.
 
 func applyPulled(s *Service, team string, events []pulledEvent) int {
+	return applyPulledEvents(s, team, events, true)
+}
+
+// applyPulledEvents applies a page of events. advance=false is the gap
+// rescan (H2): events below the cursor are applied if they were missed,
+// but the cursor itself never moves backwards.
+func applyPulledEvents(s *Service, team string, events []pulledEvent, advance bool) int {
 	applied := 0
 	own := s.deviceID()
 	for _, ev := range events {
@@ -399,14 +406,21 @@ func applyPulled(s *Service, team string, events []pulledEvent) int {
 		if s.isSyncApplied(ev.ID) {
 			continue // already applied (cursor regression / redelivery)
 		}
-		if err := s.applyEvent(ev.Entity, ev.Op, ev.Payload); err != nil {
+		// Stock and ledger handlers claim ev.ID inside their own
+		// transaction (H1); the markSyncApplied below is then a no-op.
+		if err := s.applyEventID(ev.ID, ev.Entity, ev.Op, ev.Payload); err != nil {
 			log.Printf("[sync] apply %s/%s: %v", ev.Entity, ev.Op, err)
 			s.deadLetterApply(ev, err)
 		} else {
 			s.markSyncApplied(ev.ID)
+			// A redelivery that succeeds clears its quarantine copy, or
+			// the retry loop would apply it a second time (L2).
+			s.db.Exec(s.db.Rebind(`DELETE FROM sync_dead_letter WHERE direction = 'apply' AND event_id = ?`), ev.ID)
 			applied++
 		}
-		s.syncSetInt("last_event_"+team, ev.ID)
+		if advance && ev.ID > s.syncGetInt("last_event_"+team) {
+			s.syncSetInt("last_event_"+team, ev.ID)
+		}
 	}
 	return applied
 }
@@ -475,7 +489,12 @@ func (s *Service) retryFailedApplies() int {
 	rows.Close()
 	recovered := 0
 	for _, r := range pending {
-		if err := s.applyEvent(r.entity, r.op, json.RawMessage(r.payload)); err != nil {
+		if s.isSyncApplied(r.eventID) {
+			// Applied meanwhile by a redelivery (L2): drop the stale copy.
+			s.db.Exec(s.db.Rebind(`DELETE FROM sync_dead_letter WHERE id = ?`), r.id)
+			continue
+		}
+		if err := s.applyEventID(r.eventID, r.entity, r.op, json.RawMessage(r.payload)); err != nil {
 			s.db.Exec(s.db.Rebind(`UPDATE sync_dead_letter SET attempts = attempts + 1, error = ?, updated_at = ? WHERE id = ?`),
 				truncStr(err.Error(), 300), nowStamp(), r.id)
 			continue
@@ -493,7 +512,14 @@ func (s *Service) retryFailedApplies() int {
 // pullRPC fetches other approved devices' events through the RPC gateway.
 
 func (c *syncClient) pullRPC(s *Service) (int, error) {
-	cursor := s.syncGetInt("last_event_" + c.team)
+	events, err := c.fetchRPC(s, s.syncGetInt("last_event_"+c.team))
+	if err != nil {
+		return 0, err
+	}
+	return applyPulled(s, c.team, events), nil
+}
+
+func (c *syncClient) fetchRPC(s *Service, cursor int64) ([]pulledEvent, error) {
 	var out struct {
 		OK     bool          `json:"ok"`
 		Error  string        `json:"error"`
@@ -503,12 +529,12 @@ func (c *syncClient) pullRPC(s *Service) (int, error) {
 		"p_device_id": c.device, "p_secret_hash": c.secretHash,
 		"p_since_id": cursor, "p_limit": syncBatchSize,
 	}, &out); err != nil {
-		return 0, err
+		return nil, err
 	}
 	if !out.OK {
-		return 0, fmt.Errorf("pull: %s", out.Error)
+		return nil, fmt.Errorf("pull: %s", out.Error)
 	}
-	return applyPulled(s, c.team, out.Events), nil
+	return out.Events, nil
 }
 
 // pull fetches other devices' events past the cursor and applies them.
@@ -517,7 +543,22 @@ func (c *syncClient) pull(s *Service) (int, error) {
 	if c.mode == "rpc" {
 		return c.pullRPC(s)
 	}
-	cursor := s.syncGetInt("last_event_" + c.team)
+	events, err := c.fetchREST(s, s.syncGetInt("last_event_"+c.team))
+	if err != nil {
+		return 0, err
+	}
+	return applyPulled(s, c.team, events), nil
+}
+
+// fetch reads one page of other devices' events with id > cursor.
+func (c *syncClient) fetch(s *Service, cursor int64) ([]pulledEvent, error) {
+	if c.mode == "rpc" {
+		return c.fetchRPC(s, cursor)
+	}
+	return c.fetchREST(s, cursor)
+}
+
+func (c *syncClient) fetchREST(s *Service, cursor int64) ([]pulledEvent, error) {
 	q := url.Values{}
 	q.Set("team_code", "eq."+c.team)
 	q.Set("device_id", "neq."+c.device)
@@ -526,23 +567,86 @@ func (c *syncClient) pull(s *Service) (int, error) {
 	q.Set("limit", fmt.Sprint(syncBatchSize))
 	req, err := http.NewRequest("GET", c.base+"/sync_events?"+q.Encode(), nil)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.Header = c.headers()
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		io.Copy(io.Discard, resp.Body)
-		return 0, fmt.Errorf("pull: status %d", resp.StatusCode)
+		return nil, fmt.Errorf("pull: status %d", resp.StatusCode)
 	}
 	var events []pulledEvent
 	if err := json.NewDecoder(resp.Body).Decode(&events); err != nil {
+		return nil, err
+	}
+	return events, nil
+}
+
+// pullGapWindow is how long an event id range stays open to late commits.
+// Cloud ids come from a sequence, so two tills pushing at once can commit
+// out of order (ids 101-150 become visible after 151-160). A cursor that
+// jumped to 160 would never see 101-150 (H2). Out-of-order commits settle
+// within one push transaction, far below this window.
+const pullGapWindow = 2 * time.Minute
+
+// rescanGaps re-reads, at most one page per cycle, the id range between
+// the low-water mark (everything below it is final) and the cursor value
+// observed at least pullGapWindow ago. Already-applied events are skipped
+// by sync_applied, so the cost in steady state is one small read of
+// recent events. The low-water mark only advances past ranges that were
+// re-read after they had settled.
+func (c *syncClient) rescanGaps(s *Service, now time.Time) (int, error) {
+	cursorKey, lowKey, ckptKey := "last_event_"+c.team, "pull_low_"+c.team, "pull_ckpt_"+c.team
+	cursor := s.syncGetInt(cursorKey)
+	settled := s.syncGetInt("pull_settled_" + c.team)
+	var ckptAt, ckptCursor int64
+	fmt.Sscanf(s.settings.Get("syncstate_"+ckptKey), "%d:%d", &ckptAt, &ckptCursor)
+	if ckptAt == 0 {
+		// First run (or upgrade): start the window now; nothing settles
+		// until one full window has passed.
+		s.settings.Set("syncstate_"+ckptKey, fmt.Sprintf("%d:%d", now.Unix(), cursor))
+		if s.syncGetInt(lowKey) == 0 {
+			s.syncSetInt(lowKey, cursor)
+		}
+		return 0, nil
+	}
+	if now.Unix()-ckptAt >= int64(pullGapWindow/time.Second) {
+		// The cursor we saw a full window ago is now settled.
+		if ckptCursor > settled {
+			settled = ckptCursor
+			s.syncSetInt("pull_settled_"+c.team, settled)
+		}
+		s.settings.Set("syncstate_"+ckptKey, fmt.Sprintf("%d:%d", now.Unix(), cursor))
+	}
+	low := s.syncGetInt(lowKey)
+	if low >= settled {
+		return 0, nil
+	}
+	events, err := c.fetch(s, low)
+	if err != nil {
 		return 0, err
 	}
-	return applyPulled(s, c.team, events), nil
+	var page []pulledEvent
+	next := settled
+	for _, ev := range events {
+		if ev.ID > settled {
+			break
+		}
+		page = append(page, ev)
+	}
+	if len(events) >= syncBatchSize && len(page) == len(events) && len(page) > 0 {
+		next = page[len(page)-1].ID // full page: continue from here next cycle
+	}
+	applied := applyPulledEvents(s, c.team, page, false)
+	if applied > 0 {
+		log.Printf("[sync] gap rescan recovered %d event(s) committed out of order", applied)
+	}
+	s.syncSetInt(lowKey, next)
+	return applied, nil
 }
 
 // heartbeat registers this device (upsert) so the team list is live.
@@ -646,6 +750,7 @@ func (s *Service) TeamSyncNow(version string) (pushed, applied int, err error) {
 		s.syncError(err)
 		return 0, 0, fmt.Errorf("heartbeat: %w", err)
 	}
+	s.checkRestoredDB() // M7: warn (persistently) when the DB went back in time
 	if pushed, err = c.push(s); err != nil {
 		s.syncError(err)
 		return pushed, 0, fmt.Errorf("push: %w", err)
@@ -653,6 +758,11 @@ func (s *Service) TeamSyncNow(version string) (pushed, applied int, err error) {
 	if applied, err = c.pull(s); err != nil {
 		s.syncError(err)
 		return pushed, applied, fmt.Errorf("pull: %w", err)
+	}
+	if n, err := c.rescanGaps(s, time.Now()); err != nil {
+		log.Printf("[sync] gap rescan: %v", err)
+	} else {
+		applied += n
 	}
 	// Give quarantined events a second chance once per cycle (cheap:
 	// the table is normally empty; the root cause — an out-of-order
@@ -741,6 +851,9 @@ func (s *Service) TeamSyncStatus(version string) (*models.TeamSyncStatus, error)
 		}
 	}
 	st.StorePending = s.settings.GetBool("sync_store_pending", false)
+	if w := s.settings.Get(restoreWarningKey); w != "" {
+		st.LastError = w // M7: stays until an owner clears it
+	}
 	return st, nil
 }
 

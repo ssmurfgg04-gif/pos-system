@@ -841,7 +841,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	s.EmitOrder(orderID)
 	for _, l := range lines {
 		if l.trackStock {
-			s.EmitStockDelta(l.sku, -l.qtyMilli)
+			s.emitStockDelta(l.sku, -l.qtyMilli, req.ClientUUID)
 		}
 	}
 	// Money movements recorded at checkout (tab charge, credit/loyalty
@@ -1220,11 +1220,22 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 			tx.Exec(`UPDATE orders SET discrepancy = 1 WHERE id = ?`, orderID)
 		}
 	}
+	// C3: only the till that rang the sale up deducts here. Every other
+	// till already moved this order's stock at checkout through its
+	// per-line stock-delta events; deducting again would double-move it
+	// there, and the origin (which deducts async orders at completion)
+	// picks the completion up in remoteComplete instead.
+	var orderDevice string
+	tx.QueryRow(`SELECT COALESCE(device_id,'') FROM orders WHERE id = ?`, orderID).Scan(&orderDevice)
+	localOrigin := s.isLocalOrigin(orderDevice)
 	if won == 1 {
 		// Deduct stock exactly once (guarded).
 		items, err := s.loadItemsTx(tx, orderID)
 		if err != nil {
 			return nil, err
+		}
+		if !localOrigin {
+			items = nil
 		}
 		var orderNumber string
 		tx.QueryRow(`SELECT COALESCE(number,'') FROM orders WHERE id = ?`, orderID).Scan(&orderNumber)
@@ -1427,8 +1438,25 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	if err != nil {
 		return nil, err
 	}
-	var voidNumber string
-	tx.QueryRow(`SELECT COALESCE(number,'') FROM orders WHERE id = ?`, orderID).Scan(&voidNumber)
+	var voidNumber, orderDevice string
+	tx.QueryRow(`SELECT COALESCE(number,''), COALESCE(device_id,'') FROM orders WHERE id = ?`, orderID).Scan(&voidNumber, &orderDevice)
+	// Ledger rows written below are void reversals: every till recomputes
+	// them from the void event, so they are stamped never-emit (C2).
+	var ledgerMark int64
+	tx.QueryRow(`SELECT COALESCE(MAX(id),0) FROM customer_ledger`).Scan(&ledgerMark)
+	if !s.isLocalOrigin(orderDevice) && status == models.OrderPending {
+		// C3: a remote PENDING order's stock left this till through the
+		// checkout's stock deltas — give it back (the PAID branch below
+		// covers the paid case; batches were never allocated here).
+		for _, it := range items {
+			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = stock_qty_milli + ?, stock_qty = (stock_qty_milli + ?) / 1000 WHERE id = ?`), it.QtyMilli, it.QtyMilli, it.ProductID); err != nil {
+				return nil, err
+			}
+			if err := recordStockMoveTx(s, tx, it.ProductID, it.QtyMilli, models.MoveVoidRestore, voidNumber, truncStr(reason, 120), p.ID, p.Username); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if status == models.OrderPaid {
 		for _, it := range items {
 			if _, err := tx.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = stock_qty_milli + ?, stock_qty = (stock_qty_milli + ?) / 1000 WHERE id = ?`), it.QtyMilli, it.QtyMilli, it.ProductID); err != nil {
@@ -1558,6 +1586,10 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 		// (Store-credit refund is handled above, right after the
 		// payment flip — summing PENDING/COMPLETED legs there read 0
 		// and silently confiscated the customer's prepaid credit.)
+	}
+	if _, err := tx.Exec(s.db.Rebind(`UPDATE customer_ledger SET synced_at = 'void' WHERE order_id = ? AND id > ? AND COALESCE(synced_at,'') = ''`),
+		orderID, ledgerMark); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
