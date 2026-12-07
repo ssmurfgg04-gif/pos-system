@@ -3,8 +3,17 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
-## v1.13.1 — Recover sales after a database restore
+## v1.13.1 — Recover sales after a restore, check M-Pesa codes
 
+- **Check typed M-Pesa codes against your M-Pesa statement.** Owners and
+  admins get a new "M-Pesa check" screen. Import the business statement
+  from the M-Pesa org portal (CSV or Excel; PDF is not supported) and every
+  M-Pesa code typed by hand, online or offline, is checked: matched, amount
+  too low, code too old or wrong date, already used on another sale, not on
+  the statement, or waiting for a statement. Problems flag the sale and go
+  to the audit log, and the screen totals the money at risk per cashier.
+  M-Pesa prompts sent from the till are already confirmed by Safaricom and
+  are not part of this check.
 - **Restoring a backup no longer loses sales.** When a till's database is
   copied back from an older backup, the till now re-imports from the cloud
   the sales, stock moves and customer balance changes it made after that
