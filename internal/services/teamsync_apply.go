@@ -626,18 +626,18 @@ type orderEvent struct {
 	CashierName    string  `json:"cashierName"`
 	// v33: the seller's username on the origin till ("" from older tills).
 	CashierUsername string `json:"cashierUsername,omitempty"`
-	CustomerName   string  `json:"customerName"`
-	CustomerPhone  string  `json:"customerPhone"`
-	Note           string  `json:"note"`
-	BuyerPin       string  `json:"buyerPin"`
-	InvoiceNumber  string  `json:"invoiceNumber"`
-	CreatedAt      string  `json:"createdAt"`
-	PaidAt         string  `json:"paidAt"`
+	CustomerName    string `json:"customerName"`
+	CustomerPhone   string `json:"customerPhone"`
+	Note            string `json:"note"`
+	BuyerPin        string `json:"buyerPin"`
+	InvoiceNumber   string `json:"invoiceNumber"`
+	CreatedAt       string `json:"createdAt"`
+	PaidAt          string `json:"paidAt"`
 	// v34: set on an order re-emitted after its void (backfill), so a
 	// receiver that never got the void event still voids it.
 	VoidedAt   string `json:"voidedAt,omitempty"`
 	VoidReason string `json:"voidReason,omitempty"`
-	Items          []struct {
+	Items      []struct {
 		SKU       string `json:"sku"`
 		Name      string `json:"name"`
 		QtyMilli  int64  `json:"qtyMilli"`

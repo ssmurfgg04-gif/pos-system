@@ -218,7 +218,7 @@ func TestV34StockDeltasConverge(t *testing.T) {
 	}
 	d(1, -int64(start+3)*1000)
 	d(2, 5000)
-	d(2, 5000) // redelivery
+	d(2, 5000)                                    // redelivery
 	if got := vaultStock(b, "SKU-P0"); got != 2 { // clamped at zero this was 5
 		t.Fatalf("stock %d, want 2", got)
 	}

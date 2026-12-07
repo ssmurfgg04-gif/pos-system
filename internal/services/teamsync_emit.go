@@ -39,7 +39,7 @@ func (s *Service) EmitOrder(orderID int64) {
 		CustomerPhone: phone, Note: order.Note, BuyerPin: order.BuyerPIN,
 		InvoiceNumber: order.InvoiceNumber,
 		CreatedAt:     order.CreatedAt, PaidAt: order.PaidAt,
-		VoidedAt:      order.VoidedAt, VoidReason: order.VoidReason,
+		VoidedAt: order.VoidedAt, VoidReason: order.VoidReason,
 		Items: []struct {
 			SKU       string `json:"sku"`
 			Name      string `json:"name"`
