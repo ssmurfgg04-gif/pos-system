@@ -3,6 +3,51 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.13.0 — Phone till, offline M-Pesa, sync fixes, security hardening
+
+**Upgrade every till in a shop together.** New tills keep the old sync
+rules until every approved till reports v1.13.0, so a mixed team stays
+consistent, but the fixes below only fully apply once all tills are updated.
+
+- **Android phone till (beta).** The Android app can now run the full till
+  by itself, no PC needed ("This phone is the till"), or connect to a PC till
+  on the same WiFi as before. Bluetooth receipt printers and WhatsApp receipts
+  work from the phone. Not yet tested on real phones: try it on one phone
+  before using it for real sales (checklist in docs/ANDROID.md).
+- **M-Pesa works offline.** With no internet, type the M-Pesa code from the
+  customer's SMS; the sale is saved and checked when the till reconnects. A
+  bad or reused code leaves the sale recorded and flagged for the owner.
+  Only users allowed to confirm M-Pesa codes by hand can confirm this way.
+- **Offline sales are never deleted silently.** If stock ran out meanwhile,
+  the sale is still recorded and flagged. A sale the server refuses stays on
+  the device under "needs attention". Every screen shows "Offline – N sales
+  waiting to send".
+- **Phone-friendly selling.** Bigger buttons, a total-and-Charge bar fixed at
+  the bottom, a bottom menu (Sell, Sales today, Stock, More), plain words
+  instead of jargon, and English/Kiswahili on the cashier screens. Setup
+  defaults to KES and 16% VAT and no longer asks for a printer address.
+- **Multi-till sync fixes.** Settling a tab or voiding a sale no longer
+  applies twice on other tills; stock stays the same on every till when a sale
+  is paid on a different till; syncing survives a power cut and no longer
+  skips changes; renaming a product or changing a customer's phone no longer
+  creates duplicates; voids that arrive early are retried.
+- **Only an owner or admin can change the paybill, till number or VAT** for
+  the team. Changes from cashiers or older tills are refused and shown in
+  Settings → Team.
+- **eTIMS** never reuses an invoice number that may already be at KRA.
+- **Security.** Removed an unused public M-Pesa callback that could mark a
+  sale paid; update signatures are always required; updates only install the
+  current published release; receipt text can no longer open the cash drawer;
+  request timeouts and size limits; login lockout can't be dodged with headers;
+  undoing an update asks first and keeps the sales made since; Go 1.26.11 and
+  patched libraries.
+- **Postgres mode works** (login, checkout, payments) for server deployments.
+- Loyalty at checkout now uses the shop's own point value and cap.
+
+Known limits: restoring an old backup warns but does not yet recover later
+sales; stock adjustments lost in transit are not re-sent; the server cannot
+check the amount on an offline M-Pesa code, only that it is valid and unused.
+
 ## v1.12.2 — Cashier attribution, team remove/presence, WhatsApp save & send
 
 - **Cashier attribution fixed.** When a sale arrived from another till, the
