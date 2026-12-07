@@ -19,6 +19,15 @@ func (s *Service) PaymentConfig() *models.PaymentConfig {
 		CreditEnabled:  s.settings.GetBool("credit_enabled", true),
 		LoyaltyEnabled: s.settings.GetBool("loyalty_enabled", true),
 	}
+	// Same defaults and clamps as Checkout's redemption block.
+	cfg.LoyaltyPointCents = s.settings.GetInt("loyalty_point_cents", 100)
+	if cfg.LoyaltyPointCents < 0 {
+		cfg.LoyaltyPointCents = 100
+	}
+	cfg.LoyaltyMaxPercent = s.settings.GetInt("loyalty_max_percent", 50)
+	if cfg.LoyaltyMaxPercent < 0 || cfg.LoyaltyMaxPercent > 100 {
+		cfg.LoyaltyMaxPercent = 50
+	}
 	cfg.Mpesa.Env = s.settings.GetString("mpesa_env", "manual")
 	cfg.Mpesa.Route = s.MpesaRoute()
 	cfg.Mpesa.Till = s.settings.Get("till_number")

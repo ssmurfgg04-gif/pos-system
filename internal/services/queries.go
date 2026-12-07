@@ -303,17 +303,7 @@ func (s *Service) GetOrderByPayment(paymentID int64) (*models.Order, error) {
 func (s *Service) Sync(ctx context.Context, p *auth.Principal, reqs []models.CheckoutRequest) []models.SyncResult {
 	results := make([]models.SyncResult, 0, len(reqs))
 	for _, r := range reqs {
-		res := models.SyncResult{ClientUUID: r.ClientUUID}
-		order, err := s.Checkout(ctx, p, r)
-		if err != nil {
-			res.Error = err.Error()
-			res.Rejected = isSyncRejection(err)
-		} else if order != nil {
-			res.OrderID = order.ID
-			res.OrderNumber = order.Number
-			res.Status = order.Status
-		}
-		results = append(results, res)
+		results = append(results, s.replayOne(ctx, p, r))
 	}
 	return results
 }
