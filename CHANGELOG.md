@@ -3,6 +3,17 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.13.2 — Receipt numbers never repeat after a restore
+
+- **Receipt numbers carry on after restoring a backup.** The till now keeps
+  the highest receipt number it has issued in a small file beside its
+  database. Restoring an older database no longer rolls the numbering back,
+  so sales made after the restore never reuse a number already printed,
+  even offline, and recovered sales keep their exact original numbers (no
+  more "-XY" suffix). If the whole data folder is replaced (for example a
+  new computer), the till falls back to the previous behaviour until
+  recovery has run.
+
 ## v1.13.1 — Recover sales after a restore, check M-Pesa codes
 
 - **Check typed M-Pesa codes against your M-Pesa statement.** Owners and
@@ -24,9 +35,7 @@ this file records what each release means for the shop.
   audit log records what came back (DB_RESTORE_RECOVERED).
 - Cloud: new `sync_pull_own` RPC; `sync_pull` now skips rows committed in
   the last 5 seconds (H2). See db/deploy-v1131-restore-recovery.sql.
-- Limits: a sale rung up on the restored till BEFORE recovery runs can take
-  a receipt number that a recovered sale already had; the recovered sale is
-  then stored with a short suffix (ORD...-XY). Recovery needs the restored
+- Limits: (fixed in v1.13.2: receipt numbers no longer repeat). Recovery needs the restored
   database's own records (its outbox, kept 7 days, or its last sync time)
   to find where the backup ends; a till whose clock was far off may need
   the owner to check stock after recovery.
