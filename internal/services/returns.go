@@ -215,6 +215,7 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	s.noteIssuedNumber("RET-", number)
 
 	s.Audit(p.ID, p.Username, "RETURN_CREATED", "return", number,
 		fmt.Sprintf("%s: %d cents via %s", orderNumber, total, method))

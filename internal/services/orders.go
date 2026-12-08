@@ -904,6 +904,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
+		s.noteIssuedNumber("ORD", number) // after commit: a rolled-back mint stays reusable
 		orderID, orderNumber = id, number
 		replayNotes = append(replayNotes, stockNotes...)
 		break
@@ -1065,6 +1066,12 @@ func (s *Service) nextDocNumber(tx *sql.Tx, prefix string, skip int) (string, er
 		}
 	}
 
+	// Restore-proof: a database copied back from a backup carries an old
+	// counter and none of the later orders, so also continue past the
+	// high-water mark kept beside the database file (numhwm.go).
+	if hwm := s.numHWMFloor(day); hwm >= daySeq {
+		daySeq = hwm + 1
+	}
 	return fmt.Sprintf(prefix+"%s%04d", day, daySeq+skip), nil
 }
 
