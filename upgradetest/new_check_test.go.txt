@@ -1,0 +1,129 @@
+package services
+
+// Copied into the new checkout by the upgrade-test workflow: opens a till
+// database written by v1.13.1 or v1.14.1, upgrades it to v1.15, checks that
+// every sale, payment, return and stock count is kept, and that the old
+// sales and the new v1.15 parts work on it.
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"testing"
+
+	"posapp/internal/auth"
+	"posapp/internal/database"
+	"posapp/internal/models"
+	"posapp/internal/printer"
+	"posapp/internal/settings"
+)
+
+func TestUpgradeCheckNew(t *testing.T) {
+	path := os.Getenv("UPGRADE_DB")
+	var facts map[string]int64
+	raw, err := os.ReadFile(path + ".facts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(raw, &facts)
+	db, err := database.Open("sqlite", path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var before int
+	db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&before)
+	if err := db.Migrate(); err != nil {
+		t.Fatalf("upgrade failed: %v", err)
+	}
+	if err := db.Migrate(); err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	var after int
+	db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&after)
+	if after != database.HeadVersion() || after != 51 {
+		t.Fatalf("schema %d → %d, want 51", before, after)
+	}
+	t.Logf("schema %d → %d", before, after)
+	for k, q := range map[string]string{
+		"orders": `SELECT COUNT(*) FROM orders`, "payments": `SELECT COUNT(*) FROM payments`,
+		"returns": `SELECT COUNT(*) FROM returns`, "items": `SELECT COUNT(*) FROM order_items`,
+		"sales": `SELECT COALESCE(SUM(total_cents),0) FROM orders`, "stock": `SELECT stock_qty_milli FROM products WHERE sku='SKU-U1'`,
+	} {
+		var n int64
+		db.QueryRow(q).Scan(&n)
+		if n != facts[k] {
+			t.Fatalf("%s: %d after upgrade, was %d", k, n, facts[k])
+		}
+	}
+	st, _ := settings.New(db)
+	s := &Service{db: db, settings: st, appVersion: "1.15.0", printer: printer.NewWorker(db, st)}
+	p := &auth.Principal{ID: facts["user"], Username: "cash1", RoleID: facts["role"], RoleName: "Cashier", Active: true}
+
+	// Old discounted sale (KES 1,000 for 2 units, 0.5 already returned):
+	// the rest refunds its paid share.
+	r, err := s.CreateReturn(models.CreateReturnRequest{OrderID: facts["disc"], Method: models.RefundCash,
+		Lines: []models.CreateReturnLine{{OrderItemID: facts["discItem"], QtyMilli: 1500}}}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.TotalCents != 75000 {
+		t.Fatalf("refund of the rest = %d, want 75000", r.TotalCents)
+	}
+	if _, err := s.Void(facts["disc"], "upgrade test", p); err == nil {
+		t.Fatal("void after a return was accepted on an old sale")
+	}
+	// Old tab: a typed code clears the balance, and with the v1.15
+	// Safaricom check on, the code waits for Safaricom.
+	_ = st.Set("safaricom_code_check", "true")
+	if _, err := s.ManualConfirm(facts["tab"], "QUP1T2E3S4", p); err != nil {
+		t.Fatal(err)
+	}
+	var bal int64
+	db.QueryRow(`SELECT balance_cents FROM customers WHERE id = ?`, facts["cust"]).Scan(&bal)
+	if bal != 0 {
+		t.Fatalf("tab balance %d after the code, want 0", bal)
+	}
+	var queued int
+	db.QueryRow(`SELECT COUNT(*) FROM mpesa_safaricom_checks WHERE receipt = 'QUP1T2E3S4' AND state = 'queued'`).Scan(&queued)
+	if queued != 1 {
+		t.Fatalf("Safaricom checks queued = %d, want 1", queued)
+	}
+	// The shift opened before the update still reports.
+	sh, err := s.CurrentShift(p.ID)
+	if err != nil || sh == nil {
+		t.Fatalf("old open shift: %v", err)
+	}
+	rep, err := s.GetShiftReport(sh.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.CashRefundsCents < 75000 {
+		t.Fatalf("shift refunds %d, want at least 75000", rep.CashRefundsCents)
+	}
+	// A new sale on the upgraded database.
+	if _, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
+		Items: []models.CheckoutItem{{ProductID: facts["prod"], QtyMilli: 1000}}, PaymentMethod: models.MethodCash,
+		ClientUUID: "ut-after-update"}); err != nil {
+		t.Fatalf("sale after the update: %v", err)
+	}
+	// v1.15 tables work on an upgraded database.
+	if _, err := s.CreateWebhook(p.ID, p.Username, WebhookRequest{URL: "https://addon.example.com/hook", Events: []string{"sale.completed"}}); err != nil {
+		t.Fatalf("webhook on upgraded till: %v", err)
+	}
+	if _, err := s.CreateAPIToken(p.ID, p.Username, "upgrade test"); err != nil {
+		t.Fatalf("assistant token on upgraded till: %v", err)
+	}
+	out, err := s.CallMCPTool("sales_summary", nil)
+	if err != nil {
+		t.Fatalf("assistant summary on old sales: %v", err)
+	}
+	b, _ := json.Marshal(out)
+	var sum map[string]any
+	json.Unmarshal(b, &sum)
+	if n, _ := sum["paidSales"].(float64); n < 20 {
+		t.Fatalf("assistant counted %v paid sales today, want the old sales too (%s)", sum["paidSales"], b)
+	}
+	s.BackfillMissingEvents() // must not fail on old data (no team: a no-op)
+	t.Logf("upgrade OK: %d orders kept, refund 75000, tab cleared, %s", facts["orders"], b)
+}
