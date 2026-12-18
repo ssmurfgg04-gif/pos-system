@@ -178,6 +178,13 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/orders/:id/receipt", perm("orders.view"), h.ReceiptHTML)
 	authd.GET("/orders/:id/receipt-image", perm("orders.view"), h.ReceiptImage)
 	authd.POST("/orders/checkout", perm("pos.sell"), h.Checkout)
+	// v1.15 lay-by: open and pay need selling rights, cancel needs void.
+	authd.GET("/laybys", perm("pos.sell"), h.ListLaybys)
+	authd.GET("/laybys/:id", perm("pos.sell"), h.GetLayby)
+	authd.POST("/laybys", perm("pos.sell"), h.CreateLayby)
+	authd.POST("/laybys/:id/payments", perm("pos.sell"), h.PayLayby)
+	authd.POST("/laybys/:id/complete", perm("pos.sell"), h.CompleteLayby)
+	authd.POST("/laybys/:id/cancel", perm("pos.void"), h.CancelLayby)
 	authd.POST("/orders/:id/void", perm("pos.void"), h.VoidOrder)
 	authd.POST("/orders/:id/settle", perm("pos.sell"), h.SettleTab)
 	authd.POST("/orders/:id/settle-stk", perm("pos.sell"), h.SettleTabSTK) // v1.15

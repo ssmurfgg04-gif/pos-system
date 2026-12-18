@@ -200,7 +200,7 @@ function ShiftReportModal({ report, loading, onClose }: { report: ShiftReport | 
           </div>
           <div className="border border-line rounded-input divide-y divide-line bg-surface-muted">
             <Row2 label={t('shift.startCash')} value={formatMoney(report.shift.openingFloatCents)} />
-            {(report.tabCashCents ?? 0) > 0 && <Row2 label="Cash taken for tabs" value={formatMoney(report.tabCashCents ?? 0)} />}
+            {(report.tabCashCents ?? 0) > 0 && <Row2 label="Cash taken for tabs and lay-bys" value={formatMoney(report.tabCashCents ?? 0)} />}
             {(report.cashRefundsCents ?? 0) > 0 && <Row2 label="Cash refunded for returns" value={`-${formatMoney(report.cashRefundsCents ?? 0)}`} />}
             <Row2 label={report.open ? 'Cash that should be in the drawer now' : 'Cash that should be in the drawer'} value={formatMoney(report.expectedCashCents)} bold />
             {!report.open && <Row2 label="Counted" value={formatMoney(report.countedCents)} bold />}

@@ -74,21 +74,23 @@ var DefaultSettings = map[string]string{
 	"scale_label_formats":        "21IIIIIWWWWWC,22IIIIIPPPPPC",
 	"scale_label_price_decimals": "0",
 	// v1.15.0: a scale wired to THIS till (never synced): COM3, /dev/ttyUSB0.
-	"scale_port":         "",
-	"scale_baud":         "9600",
-	"scale_request":      "",
-	"backup_auto":        "true",                   // daily 02:00 VACUUM INTO snapshot
-	"backup_keep":        "7",                      // snapshots retained
-	"onboarding_done":    "false",                  // guided first-run wizard completed
-	"update_channel":     "stable",                 // stable | off (auto-update checks)
-	"update_api_base":    "https://api.github.com", // overridable for tests
-	"offsite_enabled":    "false",                  // encrypted push of each snapshot
-	"offsite_endpoint":   "",                       // Supabase project URL, e.g. https://xyzcompany.supabase.co
-	"offsite_bucket":     "",                       // private storage bucket (one project per shop)
-	"offsite_secret_key": "",                       // SECRET — project service_role key, masked in API
-	"offsite_prefix":     "",                       // defaults to OS hostname
-	"offsite_keep":       "14",                     // remote copies retained (free tier is 500MB)
-	"offsite_passphrase": "",                       // SECRET — encrypts snapshots; owner keeps a copy
+	"scale_port":    "",
+	"scale_baud":    "9600",
+	"scale_request": "",
+	// v1.15.0: lay-by — the smallest deposit, as a percent of the total.
+	"layby_min_deposit_pct": "20",
+	"backup_auto":           "true",                   // daily 02:00 VACUUM INTO snapshot
+	"backup_keep":           "7",                      // snapshots retained
+	"onboarding_done":       "false",                  // guided first-run wizard completed
+	"update_channel":        "stable",                 // stable | off (auto-update checks)
+	"update_api_base":       "https://api.github.com", // overridable for tests
+	"offsite_enabled":       "false",                  // encrypted push of each snapshot
+	"offsite_endpoint":      "",                       // Supabase project URL, e.g. https://xyzcompany.supabase.co
+	"offsite_bucket":        "",                       // private storage bucket (one project per shop)
+	"offsite_secret_key":    "",                       // SECRET — project service_role key, masked in API
+	"offsite_prefix":        "",                       // defaults to OS hostname
+	"offsite_keep":          "14",                     // remote copies retained (free tier is 500MB)
+	"offsite_passphrase":    "",                       // SECRET — encrypts snapshots; owner keeps a copy
 	// Loyalty program: earn 1 point per loyalty_earn_per_cents of paid
 	// sales; a point is worth loyalty_point_cents when redeemed as
 	// payment; redemption can cover at most loyalty_max_percent of an

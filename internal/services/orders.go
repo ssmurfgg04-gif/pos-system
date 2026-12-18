@@ -169,7 +169,19 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		default:
 			return nil, fmt.Errorf("invalid payment mode %q", mode)
 		}
+	} else if method == models.MethodLayby {
+		// v1.15: only CompleteLayby rings up a lay-by sale (LaybyID is
+		// never read from JSON); the money was paid in instalments.
+		if req.LaybyID == 0 || replay {
+			return nil, fmt.Errorf("invalid payment method %q", method)
+		}
+		if len(req.SplitPayments) > 0 || req.RedeemPoints > 0 || req.DiscountCents != 0 {
+			return nil, fmt.Errorf("a lay-by sale takes no split, points or discount")
+		}
 	} else if method != models.MethodCash && method != models.MethodAccount && method != models.MethodCredit {
+		return nil, fmt.Errorf("invalid payment method %q", method)
+	}
+	if req.LaybyID != 0 && method != models.MethodLayby {
 		return nil, fmt.Errorf("invalid payment method %q", method)
 	}
 	if method == models.MethodCredit && !s.settings.GetBool("credit_enabled", true) {
@@ -347,7 +359,8 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			replayNotes = append(replayNotes, fmt.Sprintf("%s kept its offline price %d (shelf price now %d)", l.name, it.UnitPriceCents, l.unitPriceCents))
 			l.unitPriceCents = it.UnitPriceCents
 		} else if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
-			if !p.Can("payments.override_price") {
+			// A lay-by keeps the price it was opened at.
+			if !p.Can("payments.override_price") && req.LaybyID == 0 {
 				return nil, fmt.Errorf("price override requires payments.override_price permission")
 			}
 			if it.UnitPriceCents < 0 || it.UnitPriceCents > models.MaxPriceCents {
@@ -489,6 +502,9 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 
 	immediateCash := method == models.MethodCash
 	immediateCredit := method == models.MethodCredit
+	immediateLayby := method == models.MethodLayby
+	var laybyReleased []laybyRelease
+	laybyNote := ""
 	isManual := method == models.MethodMpesa && mode == models.ModeManual
 
 	// ---- Split / mixed tender (optional multi-leg payment) ----
@@ -590,7 +606,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		// All-instant = single cash/credit OR a split with no async
 		// leg. A split's paymentMethod is only the primary display
 		// method — the legs decide, so ignore the flags when splitting.
-		allInstant := (!isSplit && (immediateCash || immediateCredit)) ||
+		allInstant := (!isSplit && (immediateCash || immediateCredit || immediateLayby)) ||
 			(isSplit && splitAllInstant)
 		status := models.OrderPending
 		paidAt := ""
@@ -791,7 +807,23 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 					return nil, err
 				}
 			}
-		} else if immediateCash || immediateCredit {
+		} else if immediateCash || immediateCredit || immediateLayby {
+			if immediateLayby {
+				// The held goods go back on the shelf and this sale
+				// takes them off again, as an ordinary sale.
+				rel, note, err := s.closeLaybyForSaleTx(tx, p, req.LaybyID, id, payable, now)
+				if err != nil {
+					tx.Rollback()
+					return nil, err
+				}
+				laybyReleased, laybyNote = rel, note
+				if note != "" {
+					if _, err := tx.Exec(s.db.Rebind(`UPDATE orders SET discrepancy = 1 WHERE id = ?`), id); err != nil {
+						tx.Rollback()
+						return nil, err
+					}
+				}
+			}
 			// Fail fast on stock BEFORE taking money.
 			for _, l := range lines {
 				if l.trackStock {
@@ -809,6 +841,9 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			payMethod := "cash"
 			if immediateCredit {
 				payMethod = "credit"
+			}
+			if immediateLayby {
+				payMethod = models.MethodLayby
 			}
 			if _, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, created_at, completed_at)
                                 VALUES (?, ?, '', ?, 'COMPLETED', ?, ?)`), id, payMethod, payable, now, now); err != nil {
@@ -1040,10 +1075,18 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	// once, so emitting them here — regardless of when the money lands —
 	// is the canonical move; a later void restores them (see applyVoid).
 	s.EmitOrder(orderID)
+	for _, r := range laybyReleased {
+		if r.sku != "" {
+			s.EmitStockDelta(r.sku, r.milli) // the lay-by's hold, given back
+		}
+	}
 	for _, l := range lines {
 		if l.trackStock {
 			s.emitStockDelta(l.sku, -l.qtyMilli, req.ClientUUID)
 		}
+	}
+	if laybyNote != "" {
+		s.AddOrderEvent(orderID, "needs_review", laybyNote, p)
 	}
 	// Money movements recorded at checkout (tab charge, credit/loyalty
 	// redemptions) follow the team as ledger events — without this, a
@@ -1080,6 +1123,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		if order, err := s.GetOrder(orderID); err == nil {
 			s.printer.Enqueue(order)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
+			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
+		}
+	} else if immediateLayby {
+		s.Audit(p.ID, p.Username, "CHECKOUT_LAYBY", "order", orderNumber, fmt.Sprintf("total %d, paid by lay-by instalments", payable))
+		if order, err := s.GetOrder(orderID); err == nil {
+			s.printer.Enqueue(order)
+			s.QueueWhatsappReceipt(order)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
 	} else if immediateCash {
@@ -1779,7 +1829,7 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	collectedOnline := 0
 	if status == models.OrderPaid {
 		tx.QueryRow(`SELECT COUNT(*) FROM payments WHERE order_id = ? AND status = 'COMPLETED'
-                        AND method IN ('paystack','mpesa') AND amount_cents > 0`, orderID).Scan(&collectedOnline)
+                        AND method IN ('paystack','mpesa','layby') AND amount_cents > 0`, orderID).Scan(&collectedOnline)
 	}
 	if _, err := tx.Exec(`UPDATE payments SET status = 'VOIDED', result_desc = ? WHERE order_id = ? AND status IN ('PENDING','COMPLETED')`,
 		"voided: "+truncStr(reason, 180), orderID); err != nil {
@@ -1790,6 +1840,11 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 			return nil, err
 		}
 		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', refund owed via provider' WHERE order_id = ? AND status = 'VOIDED' AND method IN ('paystack','mpesa')`), orderID); err != nil {
+			return nil, err
+		}
+		// v1.15: a collected lay-by's money was paid in instalments; the
+		// customer is owed it back by hand.
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', lay-by money to refund' WHERE order_id = ? AND status = 'VOIDED' AND method = 'layby'`), orderID); err != nil {
 			return nil, err
 		}
 	}

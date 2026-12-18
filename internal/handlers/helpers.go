@@ -204,7 +204,8 @@ func (h *H) mapErr(c *gin.Context, err error) {
 		errors.Is(err, services.ErrOverpayment),
 		errors.Is(err, services.ErrShiftOpen),
 		errors.Is(err, services.ErrSTKPromptBusy),
-		errors.Is(err, services.ErrClientUUIDReused):
+		errors.Is(err, services.ErrClientUUIDReused),
+		errors.Is(err, services.ErrLaybyClosed):
 		h.fail(c, 409, err.Error())
 	case strings.Contains(msg, "phone"), strings.Contains(msg, "receipt code"),
 		strings.Contains(msg, "invalid payment"), strings.Contains(msg, "quantity"),

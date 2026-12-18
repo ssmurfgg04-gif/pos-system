@@ -33,6 +33,7 @@ const (
 	MethodAccount  = "account"  // charge to a customer tab (customer credit)
 	MethodCredit   = "credit"   // pay from prepaid store credit balance
 	MethodPaystack = "paystack" // card / mobile money via Paystack checkout
+	MethodLayby    = "layby"    // v1.15: a finished lay-by, paid earlier in instalments
 
 	// Store-credit ledger kinds (customer_ledger.kind). Store credit is
 	// money the shop OWES the customer (prepaid) — the mirror of the
@@ -205,6 +206,11 @@ type CheckoutRequest struct {
 	// this till's cap.
 	ApproverID  int64  `json:"approverId,omitempty"`
 	ApproverPIN string `json:"approverPin,omitempty"`
+
+	// LaybyID is set by Service.CompleteLayby only — never from JSON. The
+	// sale is a lay-by being collected: its prices were locked when it
+	// opened and the money was paid in instalments.
+	LaybyID int64 `json:"-"`
 }
 
 // SplitLeg is one tender in a mixed payment. Loyalty redemption is NOT a
@@ -1055,6 +1061,8 @@ const (
 	MoveTransferOut    = "TRANSFER_OUT"    // v1.12.0: sent to another shop of the business
 	MoveTransferIn     = "TRANSFER_IN"     // v1.12.0: received from another shop
 	MoveTransferReturn = "TRANSFER_RETURN" // v1.12.0: a cancelled/refused transfer back on the shelf
+	MoveLaybyHold      = "LAYBY_HOLD"      // v1.15: set aside for a customer's lay-by
+	MoveLaybyRelease   = "LAYBY_RELEASE"   // v1.15: lay-by goods back (cancelled, or collected and sold)
 )
 
 // StockMovement is one audited stock change.

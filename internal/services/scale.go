@@ -34,7 +34,9 @@ type ScaleLabelResult struct {
 
 // ScaleConfig reads the scale settings.
 func (s *Service) ScaleConfig() ScaleConfig {
-	fs, _ := scale.ParseFormats(s.settings.Get("scale_label_formats"))
+	// An install that never saved the setting reads the shipped default
+	// (the common EAN-13 weight and price layouts).
+	fs, _ := scale.ParseFormats(s.settings.GetString("scale_label_formats", "21IIIIIWWWWWC,22IIIIIPPPPPC"))
 	if fs == nil {
 		fs = []string{}
 	}

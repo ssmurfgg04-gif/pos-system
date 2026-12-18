@@ -2355,6 +2355,101 @@ ALTER TABLE orders ADD COLUMN client_fingerprint TEXT NOT NULL DEFAULT '';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_fingerprint VARCHAR(64) NOT NULL DEFAULT '';
 `,
 	},
+	{
+		// v49 (v1.15): lay-by. A customer leaves a deposit, the goods are
+		// set aside (taken off the shelf count), instalments follow, and
+		// the last one turns the lay-by into an ordinary paid sale. Local
+		// to the till that opened it, like its cash. New empty tables.
+		Version: 49,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS laybys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        number TEXT NOT NULL UNIQUE,
+        customer_id INTEGER NOT NULL DEFAULT 0,
+        customer_name TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        total_cents INTEGER NOT NULL DEFAULT 0,
+        paid_cents INTEGER NOT NULL DEFAULT 0,
+        due_date TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        order_id INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        closed_at TEXT NOT NULL DEFAULT '',
+        cancel_reason TEXT NOT NULL DEFAULT '',
+        kept_cents INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_laybys_status ON laybys(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_laybys_customer ON laybys(customer_id);
+CREATE TABLE IF NOT EXISTS layby_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        layby_id INTEGER NOT NULL,
+        product_id INTEGER NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        qty_milli INTEGER NOT NULL DEFAULT 0,
+        unit_price_cents INTEGER NOT NULL DEFAULT 0,
+        line_total_cents INTEGER NOT NULL DEFAULT 0,
+        held_milli INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_layby_items_layby ON layby_items(layby_id);
+CREATE TABLE IF NOT EXISTS layby_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        layby_id INTEGER NOT NULL,
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        method TEXT NOT NULL DEFAULT 'cash',
+        reference TEXT NOT NULL DEFAULT '',
+        user_id INTEGER NOT NULL DEFAULT 0,
+        user_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_layby_payments_layby ON layby_payments(layby_id);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS laybys (
+        id SERIAL PRIMARY KEY,
+        number VARCHAR(32) NOT NULL UNIQUE,
+        customer_id BIGINT NOT NULL DEFAULT 0,
+        customer_name TEXT NOT NULL DEFAULT '',
+        status VARCHAR(16) NOT NULL DEFAULT 'OPEN',
+        total_cents BIGINT NOT NULL DEFAULT 0,
+        paid_cents BIGINT NOT NULL DEFAULT 0,
+        due_date TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        order_id BIGINT NOT NULL DEFAULT 0,
+        created_by BIGINT NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        closed_at TEXT NOT NULL DEFAULT '',
+        cancel_reason TEXT NOT NULL DEFAULT '',
+        kept_cents BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_laybys_status ON laybys(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_laybys_customer ON laybys(customer_id);
+CREATE TABLE IF NOT EXISTS layby_items (
+        id SERIAL PRIMARY KEY,
+        layby_id BIGINT NOT NULL,
+        product_id BIGINT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        qty_milli BIGINT NOT NULL DEFAULT 0,
+        unit_price_cents BIGINT NOT NULL DEFAULT 0,
+        line_total_cents BIGINT NOT NULL DEFAULT 0,
+        held_milli BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_layby_items_layby ON layby_items(layby_id);
+CREATE TABLE IF NOT EXISTS layby_payments (
+        id SERIAL PRIMARY KEY,
+        layby_id BIGINT NOT NULL,
+        amount_cents BIGINT NOT NULL DEFAULT 0,
+        method VARCHAR(16) NOT NULL DEFAULT 'cash',
+        reference TEXT NOT NULL DEFAULT '',
+        user_id BIGINT NOT NULL DEFAULT 0,
+        user_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_layby_payments_layby ON layby_payments(layby_id);
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one

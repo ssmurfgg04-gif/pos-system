@@ -301,6 +301,11 @@ func validScaleSetting(k, v string) error {
 		if len(v) > 16 {
 			return fmt.Errorf("the scale request is at most 16 characters")
 		}
+	case "layby_min_deposit_pct":
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 99 {
+			return fmt.Errorf("the lay-by deposit must be a percent from 0 to 99")
+		}
 	}
 	return nil
 }

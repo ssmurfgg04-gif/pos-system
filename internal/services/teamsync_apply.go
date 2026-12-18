@@ -104,7 +104,8 @@ var configSyncWhitelist = map[string]bool{
 	"discount_cap_pct":            true, "writeoff_cap_cents": true,
 	// v1.15: scale label formats are the shop's; scale_port is per till.
 	"scale_labels_enabled": true, "scale_label_formats": true, "scale_label_price_decimals": true,
-	"paystack_enabled": true, "paystack_public_key": true,
+	"layby_min_deposit_pct": true,
+	"paystack_enabled":      true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
 	brandLogoDataKey: true, // synced logo — applyBrandLogoData materialises the file
 	// v1.14: KRA eTIMS is one connection per store (the cloud signs for

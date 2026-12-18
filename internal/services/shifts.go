@@ -443,7 +443,7 @@ func (s *Service) drawerMoves(userID int64, from, to string) (tabIn, refundsOut 
 			break
 		}
 		switch kind {
-		case DrawerCashRefund:
+		case DrawerCashRefund, DrawerLaybyRefund:
 			refundsOut += -sum
 		default:
 			tabIn += sum
