@@ -333,6 +333,12 @@ const DEMO_SETTINGS: Record<string, string> = {
   offline_tab_cap_cents: '200000',
   discount_cap_pct: '0',
   writeoff_cap_cents: '0',
+  scale_labels_enabled: 'false',
+  scale_label_formats: '21IIIIIWWWWWC,22IIIIIPPPPPC',
+  scale_label_price_decimals: '0',
+  scale_port: '',
+  scale_baud: '9600',
+  scale_request: '',
   backup_auto: 'true',
   backup_keep: '7',
   // WhatsApp receipts (v1.5.0): automatic-only via whapi.cloud. Demo mode

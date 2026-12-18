@@ -34,6 +34,7 @@ import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
 import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
+import { parseFormats } from '../lib/scaleLabels'
 
 type SettingsMap = Record<string, string>
 
@@ -408,6 +409,7 @@ export function Settings() {
               />
               Print brand logo on receipts (when a logo is uploaded)
             </label>
+            <ScaleSettings values={values} set={set} />
           </div>
         )}
 
@@ -1875,3 +1877,73 @@ function TeamSyncPanel() {
 // username, ever, joining must not require or expose the inviter's name.
 export const joinLinkFor = (t: TeamInviteCreated) =>
   `https://awesomeposs.netlify.app/join#t=${encodeURIComponent(t.teamCode)}&r=${encodeURIComponent(t.roleName)}&k=${encodeURIComponent(t.token)}`
+
+/** v1.15 shop scales: labels with the weight or price in the barcode, and
+ *  a scale wired to this till. */
+function ScaleSettings({ values, set }: { values: Record<string, string>; set: (k: string, v: string) => void }) {
+  const [testing, setTesting] = useState(false)
+  const formatsError = parseFormats(values.scale_label_formats ?? '').error
+  const test = async () => {
+    setTesting(true)
+    try {
+      const r = await api.get<{ weightMilli: number; stable: boolean; raw: string }>('/api/v1/scale/read')
+      toast.success(`The scale reads ${(r.weightMilli / 1000).toFixed(3)} kg`, r.stable ? 'Steady' : 'Still moving')
+    } catch (e: any) {
+      toast.error('Couldn’t read the scale', e?.message)
+    } finally {
+      setTesting(false)
+    }
+  }
+  return (
+    <>
+      <div className="sm:col-span-2 pt-3 mt-1 border-t-2 border-line">
+        <p className="text-sm font-bold text-ink">Shop scale</p>
+        <p className="text-[13px] text-ink-muted">
+          Scale labels: the till reads the item and its weight or price from labels your scale prints. In the format, each symbol is one digit:
+          digits are your prefix, <code className="font-mono">I</code> the item code (a product&apos;s barcode or SKU),{' '}
+          <code className="font-mono">W</code> the weight in grams, <code className="font-mono">P</code> the price,{' '}
+          <code className="font-mono">X</code> a digit to skip and <code className="font-mono">C</code> the check digit.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink sm:col-span-2">
+        <input
+          type="checkbox"
+          checked={(values.scale_labels_enabled ?? 'false') === 'true'}
+          onChange={(e) => set('scale_labels_enabled', String(e.target.checked))}
+          className="w-5 h-5 accent-[#10B981]"
+        />
+        Read scale labels at the till
+      </label>
+      <Field label="Label formats" hint={formatsError ?? 'Separate several with commas, like 21IIIIIWWWWWC,22IIIIIPPPPPC'}>
+        <Input
+          value={values.scale_label_formats ?? ''}
+          onChange={(e) => set('scale_label_formats', e.target.value.toUpperCase())}
+          placeholder="21IIIIIWWWWWC,22IIIIIPPPPPC"
+          className="font-mono"
+        />
+      </Field>
+      <Field label="Price on the label">
+        <Select value={values.scale_label_price_decimals ?? '0'} onChange={(e) => set('scale_label_price_decimals', e.target.value)}>
+          <option value="0">Whole shillings (00450 is KES 450)</option>
+          <option value="2">With cents (45000 is KES 450.00)</option>
+        </Select>
+      </Field>
+      <Field label="Scale port on this till" hint="Only for a scale wired to this computer, like COM3 on Windows or /dev/ttyUSB0 on Linux. Leave blank if none.">
+        <Input value={values.scale_port ?? ''} onChange={(e) => set('scale_port', e.target.value.trim())} placeholder="COM3" className="font-mono" />
+      </Field>
+      <Field label="Scale speed (baud)">
+        <Select value={values.scale_baud ?? '9600'} onChange={(e) => set('scale_baud', e.target.value)}>
+          {['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].map((b) => <option key={b} value={b}>{b}</option>)}
+        </Select>
+      </Field>
+      <Field label="Weight request" hint="What the till sends to ask for a weight, like W\r. Leave blank if the scale sends its weight all the time.">
+        <Input value={values.scale_request ?? ''} onChange={(e) => set('scale_request', e.target.value)} placeholder="W\r" className="font-mono" />
+      </Field>
+      <div className="flex items-end">
+        <Button size="sm" variant="ghost" onClick={test} disabled={testing || !values.scale_port}>
+          Test the scale (save first)
+        </Button>
+      </div>
+    </>
+  )
+}

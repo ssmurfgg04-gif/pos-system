@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"posapp/internal/database"
+	"posapp/internal/scale"
 )
 
 const MaskToken = "__SET__"    // echoed for configured secrets; never the value
@@ -263,12 +264,45 @@ func (s *Store) Update(kv map[string]string) ([]string, error) {
 				return changed, fmt.Errorf("tax_percent must be 0-100")
 			}
 		}
+		if err := validScaleSetting(k, v); err != nil {
+			return changed, err
+		}
 		if err := s.Set(k, v); err != nil {
 			return changed, fmt.Errorf("set %s: %w", k, err)
 		}
 		changed = append(changed, k)
 	}
 	return changed, nil
+}
+
+// validScaleSetting checks the v1.15 scale keys before they are saved: a
+// bad label format would misread every scale label, and the port must be
+// a serial port name, never a path to some other file on the till.
+func validScaleSetting(k, v string) error {
+	switch k {
+	case "scale_label_formats":
+		if _, err := scale.ParseFormats(v); err != nil {
+			return err
+		}
+	case "scale_label_price_decimals":
+		if v != "0" && v != "1" && v != "2" {
+			return fmt.Errorf("scale label price decimals must be 0, 1 or 2")
+		}
+	case "scale_port":
+		if v != "" && !scale.ValidPort(v) {
+			return fmt.Errorf("the scale port must be like COM3 or /dev/ttyUSB0")
+		}
+	case "scale_baud":
+		b, err := strconv.Atoi(v)
+		if err != nil || !scale.ValidBaud(b) {
+			return fmt.Errorf("the scale speed must be one of 1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200")
+		}
+	case "scale_request":
+		if len(v) > 16 {
+			return fmt.Errorf("the scale request is at most 16 characters")
+		}
+	}
+	return nil
 }
 
 // internalKeys are runtime bookkeeping keys the app writes itself (sync

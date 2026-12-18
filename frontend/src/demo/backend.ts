@@ -16,6 +16,7 @@ import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../l
 import { cartTotals, computeLines } from '../lib/money'
 import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
+import { findScaleLabel, parseFormats, type ScaleConfig } from '../lib/scaleLabels'
 import { buildSeed, receiptCode, DemoDB, DemoOrder, DemoUser, DemoCustomer, DemoLedgerEntry, DemoPayment, DemoSupplier, DemoPurchaseOrder, DemoStockTake, DemoProductBatch, PERMISSION_CATALOG } from './seed'
 
 const KEY = 'pos-demo-db-v1'
@@ -713,6 +714,7 @@ const ALLOWED_KEYS = new Set([
   'credit_enabled', 'loyalty_enabled', 'loyalty_point_cents', 'loyalty_max_percent', 'loyalty_earn_per_cents',
   // v1.15 limits (server: DefaultSettings)
   'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
+  'scale_labels_enabled', 'scale_label_formats', 'scale_label_price_decimals', 'scale_port', 'scale_baud', 'scale_request',
 ])
 
 function isSecretKey(k: string) {
@@ -797,6 +799,31 @@ function demoValidUnit(d: DemoDB, prod: DemoDB['products'][number], body: any, e
 }
 
 // v1.15 offline tabs and the sale fingerprint (services/offline_tabs.go).
+/** v1.15 scale settings as the till reads them (server parity). */
+function demoScaleConfig(d: DemoDB): ScaleConfig {
+  const { formats, error } = parseFormats(d.settings.scale_label_formats ?? '')
+  return {
+    labelsEnabled: (d.settings.scale_labels_enabled ?? 'false') === 'true',
+    formats: error ? [] : formats,
+    priceDecimals: Number(d.settings.scale_label_price_decimals ?? '0') || 0,
+    scaleSet: !!d.settings.scale_port,
+  }
+}
+
+const DEMO_SCALE_PORT = /^(COM[1-9][0-9]?|\/dev\/(ttyUSB[0-9]{1,2}|ttyACM[0-9]{1,2}|ttyS[0-9]{1,2}|serial\/by-id\/[A-Za-z0-9._:+-]{1,120}))$/
+
+/** Mirror of settings.validScaleSetting. */
+function demoScaleSettingError(k: string, v: string): string | null {
+  switch (k) {
+    case 'scale_label_formats': return parseFormats(v).error
+    case 'scale_label_price_decimals': return ['0', '1', '2'].includes(v) ? null : 'scale label price decimals must be 0, 1 or 2'
+    case 'scale_port': return v === '' || (DEMO_SCALE_PORT.test(v) && !v.includes('..')) ? null : 'the scale port must be like COM3 or /dev/ttyUSB0'
+    case 'scale_baud': return ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].includes(v) ? null : 'the scale speed must be one of 1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200'
+    case 'scale_request': return v.length > 16 ? 'the scale request is at most 16 characters' : null
+  }
+  return null
+}
+
 const DEMO_ID_REUSED = "this sale's offline id was already used for a different sale; ring it up again"
 
 function demoOfflineTabCap(d: DemoDB): number {
@@ -1446,6 +1473,20 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
 
   // products & categories
   if (m === 'GET' && p === '/products') return d.products.map(productDTO) as T
+  // v1.15 shop scales.
+  if (m === 'GET' && p === '/scale/config') return demoScaleConfig(d) as T
+  if (m === 'GET' && p === '/scale/label') {
+    const sh = findScaleLabel(d.products.map(productDTO) as any, demoScaleConfig(d), String(q.get('code') ?? ''))
+    if (!sh) throw new ApiError(404, 'not found')
+    if ('error' in sh) throw new ApiError(422, 'scale label: ' + sh.error)
+    return { productId: sh.product.id, productName: sh.product.name, kind: sh.label.kind, value: sh.label.value,
+      qtyMilli: sh.qtyMilli, itemCode: sh.label.itemCode, labelCode: String(q.get('code') ?? '').trim() } as T
+  }
+  if (m === 'GET' && p === '/scale/read') {
+    if (!d.settings.scale_port) throw new ApiError(422, 'no scale is set up on this till; add its port in Settings')
+    // The demo has no scale on a cable: it answers like one holding 1.250 kg.
+    return { weightMilli: 1250, stable: true, raw: 'ST,GS,+  1.250kg' } as T
+  }
   // v1.15 packs and pieces.
   if (m === 'GET' && p === '/product-units') {
     return (d.productUnits ?? []).filter((u) => u.active).map((u) => ({ ...u })) as T
@@ -3954,6 +3995,10 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         throw new ApiError(400, 'unknown setting key: ' + k)
       }
       if (String(v).length > 500) throw new ApiError(400, 'value too long for key: ' + k)
+    }
+    for (const [k, v] of Object.entries(values)) {
+      const bad = demoScaleSettingError(k, String(v))
+      if (bad) throw new ApiError(400, bad)
     }
     const changed: string[] = []
     for (const [k, v] of Object.entries(values)) {

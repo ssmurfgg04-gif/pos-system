@@ -78,3 +78,31 @@ func (h *H) DeleteProductUnit(c *gin.Context) {
 	}
 	h.ok(c, gin.H{"ok": true})
 }
+
+// ---- v1.15 shop scales ----
+
+// ScaleConfig tells the till how to read scale labels and whether a
+// scale is wired to it.
+func (h *H) ScaleConfig(c *gin.Context) {
+	h.ok(c, h.svc(c).ScaleConfig())
+}
+
+// ScaleLabel reads one scanned scale label against the catalogue.
+func (h *H) ScaleLabel(c *gin.Context) {
+	r, err := h.svc(c).ReadScaleLabel(c.Query("code"))
+	if err != nil {
+		h.mapErr(c, err)
+		return
+	}
+	h.ok(c, r)
+}
+
+// ReadScale weighs on the scale wired to this till.
+func (h *H) ReadScale(c *gin.Context) {
+	r, err := h.svc(c).ReadScale()
+	if err != nil {
+		h.fail(c, 422, err.Error())
+		return
+	}
+	h.ok(c, r)
+}

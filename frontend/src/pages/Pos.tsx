@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, Category, Product, ProductUnit } from '../lib/api'
 import { findByBarcode, packBaseMilli } from '../lib/packs'
+import { findScaleLabel, useScale, type ScaleConfig } from '../lib/scaleLabels'
 import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
@@ -36,7 +37,7 @@ import { onWsEvent, onWsReconnect } from '../ws/client'
 import type { WsEvent } from '../ws/client'
 import { Order } from '../lib/api'
 import {
-  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown,
+  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown, Scale,
 } from 'lucide-react'
 
 type SortKey = 'featured' | 'name' | 'price-asc' | 'price-desc'
@@ -86,6 +87,10 @@ export function Pos() {
       api.get<ProductUnit[]>('/api/v1/product-units')
         .then((u) => setUnits(Array.isArray(u) ? u : []))
         .catch(() => setUnits([]))
+      // v1.15 scale labels; an older server has none (keep what we had).
+      api.get<ScaleConfig>('/api/v1/scale/config')
+        .then((c) => useScale.getState().set(c && Array.isArray(c.formats) ? c : null))
+        .catch(() => {})
     } catch (e: any) {
       // Offline is an expected, non-alarming state (banner handles it).
       if (navigator.onLine) toast.error('Could not load products', e?.message)
@@ -159,7 +164,7 @@ export function Pos() {
             if (hit.unit) addPack(hit.product, hit.unit)
             else addToCart(hit.product)
             if (navigator.vibrate) navigator.vibrate(15)
-          } else {
+          } else if (!addScaleLabel(code)) {
             toast.error('Unknown barcode', code)
           }
           e.preventDefault()
@@ -206,6 +211,8 @@ export function Pos() {
       else addWithTier(hit.product)
       setSearch('')
       toast.success(hit.unit ? `${hit.product.name}, ${hit.unit.name}` : hit.product.name, 'Added to cart')
+    } else if (addScaleLabel(q)) {
+      setSearch('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, products, units])
@@ -249,6 +256,21 @@ export function Pos() {
     }
     addWithTier(p, 1000)
     if (navigator.vibrate) navigator.vibrate(10)
+  }
+
+  /** v1.15: a shop-scale label (weight or price in the barcode). True when
+   *  the code was a scale label, whether or not it could be sold. */
+  const addScaleLabel = (code: string): boolean => {
+    if (!products) return false
+    const sh = findScaleLabel(products, useScale.getState().config, code)
+    if (!sh) return false
+    if ('error' in sh) {
+      toast.error('Scale label', sh.error)
+      return true
+    }
+    addToCartMilli(sh.product, sh.qtyMilli)
+    toast.success(`${sh.product.name}, ${fmtQty(sh.qtyMilli)} ${unitLabel(sh.product.unit)}`, 'Added from the scale label')
+    return true
   }
 
   /** Fraction-aware add: the cashier typed "0.5" on a weighed product. */
@@ -576,6 +598,26 @@ function StockBadge({ p }: { p: Product }) {
  *  types "0.5" and the parsed MILLI quantity rides into the cart. */
 function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: number) => void }) {
   const [val, setVal] = useState('')
+  // v1.15: a scale wired to this till fills the weight in.
+  const scaleSet = useScale((s) => !!s.config?.scaleSet)
+  const [weighing, setWeighing] = useState(false)
+  const weigh = async () => {
+    setWeighing(true)
+    try {
+      const r = await api.get<{ weightMilli: number; stable: boolean }>('/api/v1/scale/read')
+      const q = p.unit === 'g' || p.unit === 'ml' ? r.weightMilli * 1000 : r.weightMilli
+      if (!(q > 0)) {
+        toast.error('Nothing on the scale', 'Put the item on the scale and press Weigh again')
+        return
+      }
+      setVal(fmtQty(q))
+      if (!r.stable) toast.error('The scale is still moving', 'Check the weight, or press Weigh again once it settles')
+    } catch (e: any) {
+      toast.error('Couldn’t read the scale', e?.message)
+    } finally {
+      setWeighing(false)
+    }
+  }
   const submit = () => {
     const m = parseQtyInput(val)
     if (m === null) {
@@ -598,6 +640,17 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         className="w-14 min-w-0 bg-transparent text-center font-bold text-[13px] tabular text-ink placeholder:text-ink-subtle/50 outline-none"
       />
       <span className="text-[12px] md:text-[10px] font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
+      {scaleSet && (
+        <button
+          onClick={weigh}
+          disabled={weighing}
+          aria-label={`Weigh ${p.name} on the scale`}
+          title="Weigh on the scale"
+          className="w-11 h-11 md:w-7 md:h-7 rounded-full border border-line-strong text-ink flex items-center justify-center shrink-0 hover:bg-surface-muted disabled:opacity-50"
+        >
+          <Scale size={13} strokeWidth={2.5} aria-hidden />
+        </button>
+      )}
       <button
         onClick={submit}
         aria-label={`Add ${p.name} by weight`}

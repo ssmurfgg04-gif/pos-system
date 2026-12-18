@@ -141,6 +141,9 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// Products & categories (POS reads; manage gated).
 	authd.GET("/products", h.ListProducts)
 	authd.GET("/product-units", h.ListAllProductUnits) // v1.15: the till's pack barcodes and prices
+	authd.GET("/scale/config", h.ScaleConfig)          // v1.15: scale label formats, scale wired here
+	authd.GET("/scale/label", h.ScaleLabel)
+	authd.GET("/scale/read", h.ReadScale)
 	authd.GET("/products/low-stock", perm("products.view"), h.ListLowStock)
 	authd.GET("/categories", h.ListCategories)
 

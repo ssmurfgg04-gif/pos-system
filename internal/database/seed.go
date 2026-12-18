@@ -69,6 +69,14 @@ var DefaultSettings = map[string]string{
 	// v1.15.0: till-wide caps (0 = none); roles can set their own, the smaller wins.
 	"discount_cap_pct":   "0",
 	"writeoff_cap_cents": "0",
+	// v1.15.0: shop-scale labels with the weight or price in the barcode.
+	"scale_labels_enabled":       "false",
+	"scale_label_formats":        "21IIIIIWWWWWC,22IIIIIPPPPPC",
+	"scale_label_price_decimals": "0",
+	// v1.15.0: a scale wired to THIS till (never synced): COM3, /dev/ttyUSB0.
+	"scale_port":         "",
+	"scale_baud":         "9600",
+	"scale_request":      "",
 	"backup_auto":        "true",                   // daily 02:00 VACUUM INTO snapshot
 	"backup_keep":        "7",                      // snapshots retained
 	"onboarding_done":    "false",                  // guided first-run wizard completed

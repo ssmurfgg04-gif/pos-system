@@ -212,7 +212,7 @@ func (h *H) mapErr(c *gin.Context, err error) {
 		strings.Contains(msg, "out of range"), strings.Contains(msg, "must be positive"),
 		strings.Contains(msg, "exceeds maximum"),
 		strings.Contains(msg, "whole units"), strings.Contains(msg, "whole packs"),
-		strings.Contains(msg, "too many lines"):
+		strings.Contains(msg, "too many lines"), strings.Contains(msg, "scale label"):
 		h.fail(c, 422, err.Error())
 	case strings.Contains(msg, "needs a customer"):
 		h.fail(c, 400, err.Error())
