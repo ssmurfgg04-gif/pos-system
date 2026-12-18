@@ -22,6 +22,7 @@ import { lowStockAt } from '../lib/stock'
 import { Package, Upload, Download, Plus, PackagePlus, Image as ImageIcon, Pencil, Trash2, Printer, History, PackageMinus, Layers, TriangleAlert } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 import { ClassPicker, TAX_TYPES } from '../components/EtimsPanel'
+import { useApproval } from '../components/ApprovalPrompt'
 
 /** Editor preview: the product's CURRENT best photo (uploaded first, then
  *  the demo's bundled fallback) — unlike the thumbnails this must NOT walk
@@ -1100,18 +1101,25 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
   const valid =
     qtyMilli !== null &&
     (!product.trackStock || qtyMilli <= product.stockQtyMilli)
+  // v1.15: a write-off worth more than the cap asks a supervisor's PIN.
+  const approval = useApproval()
 
   const save = async () => {
     if (qtyMilli === null) return
     setBusy(true)
     setError('')
     try {
-      await api.post(`/api/v1/products/${product.id}/dispose`, {
+      const body = {
         qtyMilli,
         reason,
         note: note.trim() || undefined,
         ...(product.trackBatches && batchId > 0 ? { batchId } : {}),
-      })
+      }
+      const done = await approval.run((a) => api.post(`/api/v1/products/${product.id}/dispose`, a ? { ...body, ...a } : body).then(() => true))
+      if (!done) {
+        setError('This write-off needs a supervisor, so nothing was recorded.')
+        return
+      }
       toast.success('Loss recorded', `${product.name}: ${fmtQty(qtyMilli)} ${unitLabel(product.unit)} (${reason})`)
       onSaved()
       onClose()
@@ -1131,6 +1139,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
         </Button>
       </>
     }>
+      {approval.prompt}
       <div className="space-y-3">
         <p className="text-sm text-ink-muted">
           Current stock: <strong className="text-ink tabular">{fmtQty(product.stockQtyMilli)}{product.unit ? ` ${product.unit}` : ''}</strong>

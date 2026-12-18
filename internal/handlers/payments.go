@@ -54,18 +54,16 @@ func (h *H) OpenShift(c *gin.Context) {
 	h.created(c, shift)
 }
 
-type shiftCloseBody struct {
-	CountedCents int64 `json:"countedCents" binding:"min=0"`
-}
-
+// CloseShift: a typed total, or (v1.15) a note-and-coin count the server
+// adds up, plus a supervisor's PIN when the variance is over the limit.
 func (h *H) CloseShift(c *gin.Context) {
 	p := h.principal(c)
-	var body shiftCloseBody
+	var body services.CloseShiftInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		h.fail(c, 400, err.Error())
 		return
 	}
-	shift, err := h.svc(c).CloseShift(p, body.CountedCents)
+	shift, err := h.svc(c).CloseShiftCounted(p, body)
 	if err != nil {
 		h.mapErr(c, err)
 		return
@@ -296,4 +294,15 @@ func (h *H) canInShop(shopID, username, perm string) bool {
 		return false
 	}
 	return op.Can(perm)
+}
+
+// ListApprovers (v1.15): staff who can approve a step needing ?perm=, for
+// the supervisor PIN box. Names and roles only.
+func (h *H) ListApprovers(c *gin.Context) {
+	perm := c.Query("perm")
+	if !models.ValidPermission(perm) {
+		h.fail(c, 400, "unknown permission")
+		return
+	}
+	h.ok(c, h.svc(c).ListApprovers(perm))
 }

@@ -2153,7 +2153,94 @@ CREATE INDEX IF NOT EXISTS idx_price_history_product_time ON product_price_histo
 		// shops behave exactly as before. Roles only, no data touched.
 		Version: 43,
 		Go:      grantMoneyToOwnerAdminV43,
+	}, {
+		// v44 (v1.15.0) — cash-up by note and coin count. The shift keeps
+		// the count (JSON of shillings -> how many), who signed off a
+		// variance over the owner's limit, and the cashier's note. The new
+		// shifts.signoff permission goes to Owner, Admin and Front Desk
+		// roles so a manager can approve on day one.
+		Version: 44,
+		SQLite: `
+ALTER TABLE shifts ADD COLUMN count_detail TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN signoff_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN close_note TEXT NOT NULL DEFAULT '';
+`,
+		Pg: `
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS count_detail TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS signoff_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS close_note TEXT NOT NULL DEFAULT '';
+`,
+		Go: func(d *DB, tx *sql.Tx) error {
+			return grantPermToRolesTx(d, tx, "shifts.signoff", "owner", "admin", "front desk")
+		},
+	}, {
+		// v45 (v1.15.0) — discount and write-off caps per role (0 = no
+		// cap; the till-wide caps live in settings). limits.override lets
+		// someone go past a cap or approve it with their PIN; Owner, Admin
+		// and Front Desk get it so nothing they do today needs a PIN.
+		Version: 45,
+		SQLite: `
+ALTER TABLE roles ADD COLUMN max_discount_pct INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE roles ADD COLUMN max_writeoff_cents INTEGER NOT NULL DEFAULT 0;
+`,
+		Pg: `
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS max_discount_pct BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS max_writeoff_cents BIGINT NOT NULL DEFAULT 0;
+`,
+		Go: func(d *DB, tx *sql.Tx) error {
+			return grantPermToRolesTx(d, tx, "limits.override", "owner", "admin", "front desk")
+		},
 	},
+}
+
+// grantPermToRolesTx adds perm to every role whose name (any case) is one
+// of names, leaving roles that already have it alone. Used by the v1.15
+// migrations that introduce a permission an existing role should keep
+// doing its job with.
+func grantPermToRolesTx(d *DB, tx *sql.Tx, perm string, names ...string) error {
+	want := map[string]bool{}
+	for _, n := range names {
+		want[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	rows, err := tx.Query(`SELECT id, COALESCE(name,''), COALESCE(permissions,'') FROM roles`)
+	if err != nil {
+		return err
+	}
+	type roleRow struct {
+		id    int64
+		perms string
+	}
+	var list []roleRow
+	for rows.Next() {
+		var r roleRow
+		var name string
+		if err := rows.Scan(&r.id, &name, &r.perms); err != nil {
+			rows.Close()
+			return err
+		}
+		if want[strings.ToLower(strings.TrimSpace(name))] {
+			list = append(list, r)
+		}
+	}
+	rows.Close()
+	for _, r := range list {
+		var have []string
+		_ = json.Unmarshal([]byte(r.perms), &have)
+		found := false
+		for _, p := range have {
+			if p == perm {
+				found = true
+			}
+		}
+		if found {
+			continue
+		}
+		b, _ := json.Marshal(append(have, perm))
+		if _, err := tx.Exec(d.Rebind(`UPDATE roles SET permissions = ? WHERE id = ?`), string(b), r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // grantMoneyToOwnerAdminV43 adds settings.money to every role named Owner
@@ -2657,3 +2744,6 @@ func addColumnAlreadyApplied(d *DB, stmt string) bool {
 	}
 	return false
 }
+
+// HeadVersion is the newest schema version this build migrates to.
+func HeadVersion() int { return migrations[len(migrations)-1].Version }

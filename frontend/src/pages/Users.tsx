@@ -546,6 +546,9 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
   const [name, setName] = useState(role?.name ?? '')
   const [description, setDescription] = useState(role?.description ?? '')
   const [perms, setPerms] = useState<Set<string>>(new Set(role?.permissions ?? []))
+  // v1.15 caps for this role (0 = this role adds no cap).
+  const [maxDiscountPct, setMaxDiscountPct] = useState(String(role?.maxDiscountPct ?? 0))
+  const [maxWriteoffKes, setMaxWriteoffKes] = useState(String(Math.round((role?.maxWriteoffCents ?? 0) / 100)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -565,7 +568,11 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
     setBusy(true)
     setError('')
     try {
-      const body = { name, description, permissions: [...perms] }
+      const body = {
+        name, description, permissions: [...perms],
+        maxDiscountPct: Math.min(100, Number(maxDiscountPct) || 0),
+        maxWriteoffCents: (Number(maxWriteoffKes) || 0) * 100,
+      }
       if (role) {
         await api.put(`/api/v1/roles/${role.id}`, body)
         toast.success('Role updated', `${name}: ${perms.size} permissions`)
@@ -597,6 +604,14 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
         <Field label="Description">
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Discount cap (%)" hint="0 = no cap for this role">
+            <Input value={maxDiscountPct} onChange={(e) => setMaxDiscountPct(e.target.value.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" />
+          </Field>
+          <Field label="Write-off cap (KES)" hint="0 = no cap for this role">
+            <Input value={maxWriteoffKes} onChange={(e) => setMaxWriteoffKes(e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
+          </Field>
+        </div>
         <div className="space-y-3">
           {Object.entries(groups).map(([group, items]) => (
             <fieldset key={group} className="border-2 border-line rounded-input p-3">

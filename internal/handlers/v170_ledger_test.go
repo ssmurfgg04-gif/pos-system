@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"posapp/internal/database"
 )
 
 // createCostedProduct makes a tracked product with a known cost and
@@ -330,8 +332,8 @@ func TestV170SystemHealthPage(t *testing.T) {
 		t.Fatalf("health: %d %s", w.Code, w.Body.String())
 	}
 	h := dataMap(t, w)
-	if int64(h["schemaVersion"].(float64)) != 43 {
-		t.Fatalf("schemaVersion: want 43, got %v", h["schemaVersion"])
+	if int64(h["schemaVersion"].(float64)) != int64(database.HeadVersion()) {
+		t.Fatalf("schemaVersion: want %d, got %v", database.HeadVersion(), h["schemaVersion"])
 	}
 	if h["indexesOk"] != true {
 		t.Fatalf("indexes should be complete, missing: %v", h["indexesMissing"])

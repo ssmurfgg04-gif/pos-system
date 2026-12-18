@@ -645,7 +645,15 @@ export interface Shift {
   varianceCents: number
   openedAt: string
   closedAt: string
+  /** v1.15 cash-up: notes and coins counted (shillings -> how many). */
+  countDetail?: Record<string, number>
+  signoffBy?: string
+  closeNote?: string
 }
+
+/** v1.15: a supervisor's PIN for a step over a limit. */
+export interface Approval { approverId: number; approverPin: string }
+export interface Approver { id: number; username: string; fullName: string; roleName: string }
 
 /** X/Z cash-session report (P6): X = live for an open shift, Z = frozen at
  *  close with the counted drawer and signed-off variance. */
@@ -849,6 +857,8 @@ export interface Role {
   permissions: string[]
   system: boolean
   userCount?: number
+  maxDiscountPct?: number
+  maxWriteoffCents?: number
 }
 
 export interface PermissionDef { key: string; group: string; label: string }

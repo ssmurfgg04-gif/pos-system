@@ -12,6 +12,20 @@ type roleBody struct {
 	Name        string   `json:"name" binding:"required"`
 	Description string   `json:"description"`
 	Permissions []string `json:"permissions" binding:"required"`
+	// v1.15 caps (nil = leave as is; 0 = no cap from this role).
+	MaxDiscountPct   *int64 `json:"maxDiscountPct"`
+	MaxWriteoffCents *int64 `json:"maxWriteoffCents"`
+}
+
+// roleCaps validates the optional caps on a role body.
+func roleCaps(b roleBody) (disc, wo int64, ok bool) {
+	if b.MaxDiscountPct != nil {
+		disc = *b.MaxDiscountPct
+	}
+	if b.MaxWriteoffCents != nil {
+		wo = *b.MaxWriteoffCents
+	}
+	return disc, wo, disc >= 0 && disc <= 100 && wo >= 0 && wo <= models.MaxPriceCents
 }
 
 // ListRoles (roles.manage to see; users.manage screens need it too — gate
@@ -19,7 +33,8 @@ type roleBody struct {
 func (h *H) ListRoles(c *gin.Context) {
 	rows, err := h.db(c).Query(`
                 SELECT r.id, r.name, COALESCE(r.description,''), r.is_system, r.permissions,
-                        (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id)
+                        (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id),
+                        COALESCE(r.max_discount_pct,0), COALESCE(r.max_writeoff_cents,0)
                 FROM roles r ORDER BY r.id`)
 	if err != nil {
 		h.fail(c, 500, err.Error())
@@ -28,9 +43,9 @@ func (h *H) ListRoles(c *gin.Context) {
 	defer rows.Close()
 	out := []map[string]any{}
 	for rows.Next() {
-		var id, isSystem, userCount int64
+		var id, isSystem, userCount, maxDisc, maxWo int64
 		var name, desc, permsJSON string
-		if err := rows.Scan(&id, &name, &desc, &isSystem, &permsJSON, &userCount); err != nil {
+		if err := rows.Scan(&id, &name, &desc, &isSystem, &permsJSON, &userCount, &maxDisc, &maxWo); err != nil {
 			break
 		}
 		var perms []string
@@ -38,6 +53,7 @@ func (h *H) ListRoles(c *gin.Context) {
 		out = append(out, map[string]any{
 			"id": id, "name": name, "description": desc,
 			"permissions": perms, "system": isSystem == 1, "userCount": userCount,
+			"maxDiscountPct": maxDisc, "maxWriteoffCents": maxWo,
 		})
 	}
 	h.ok(c, out)
@@ -145,9 +161,14 @@ func (h *H) CreateRole(c *gin.Context) {
 	if !h.guardGrantElevation(c, permsJSON) {
 		return
 	}
+	disc, wo, capsOK := roleCaps(body)
+	if !capsOK {
+		h.fail(c, 400, "discount cap is 0 to 100 percent and the write-off cap can't be negative")
+		return
+	}
 	res, err := h.db(c).Exec(h.db(c).Rebind(
-		`INSERT INTO roles (name, description, is_system, permissions) VALUES (?, ?, 0, ?)`),
-		body.Name, body.Description, permsJSON)
+		`INSERT INTO roles (name, description, is_system, permissions, max_discount_pct, max_writeoff_cents) VALUES (?, ?, 0, ?, ?, ?)`),
+		body.Name, body.Description, permsJSON, disc, wo)
 	if err != nil {
 		h.fail(c, 409, "role name already exists")
 		return
@@ -182,11 +203,24 @@ func (h *H) UpdateRole(c *gin.Context) {
 	if !h.guardLastOwnerStrip(c, id, permsJSON) {
 		return
 	}
+	disc, wo, capsOK := roleCaps(body)
+	if !capsOK {
+		h.fail(c, 400, "discount cap is 0 to 100 percent and the write-off cap can't be negative")
+		return
+	}
 	res, err := h.db(c).Exec(h.db(c).Rebind(
 		`UPDATE roles SET description = ?, permissions = ? WHERE id = ?`), body.Description, permsJSON, id)
 	if err != nil || n(res) != 1 {
 		h.fail(c, 404, "role not found")
 		return
+	}
+	// Caps change only when the request carries them (older screens
+	// don't send them and must not wipe them).
+	if body.MaxDiscountPct != nil {
+		h.db(c).Exec(h.db(c).Rebind(`UPDATE roles SET max_discount_pct = ? WHERE id = ?`), disc, id)
+	}
+	if body.MaxWriteoffCents != nil {
+		h.db(c).Exec(h.db(c).Rebind(`UPDATE roles SET max_writeoff_cents = ? WHERE id = ?`), wo, id)
 	}
 	h.svc(c).Audit(p.ID, p.Username, "ROLE_UPDATED", "role", itoa64(id), permsJSON)
 	h.ok(c, gin.H{"updated": true})

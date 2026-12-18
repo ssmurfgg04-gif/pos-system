@@ -7,7 +7,9 @@ import { t } from '../lib/i18n'
 import { useNet } from '../offline/heartbeat'
 import { api, Shift, ShiftReport } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { useApproval } from '../components/ApprovalPrompt'
+import { cleanCounts, Counts, countTotalCents, DENOMINATIONS } from '../lib/cashup'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { toast } from '../stores/toasts'
 import { onWsEvent } from '../ws/client'
@@ -269,15 +271,24 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: () => voi
 }
 
 function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => void; onDone: () => void }) {
+  // v1.15: count the drawer note by note (the till adds it up); typing one
+  // total is still there for a quick close.
+  const [byNotes, setByNotes] = useState(true)
+  const [counts, setCounts] = useState<Counts>({})
   const [counted, setCounted] = useState(0)
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const { run, prompt } = useApproval()
+  const total = byNotes ? countTotalCents(counts) : counted
 
   const go = async () => {
     setBusy(true)
     setError('')
     try {
-      const closed = await api.post<Shift>('/api/v1/shifts/close', { countedCents: counted })
+      const body = byNotes ? { counts: cleanCounts(counts), note } : { countedCents: counted, note }
+      const closed = await run((a) => api.post<Shift>('/api/v1/shifts/close', { ...body, ...(a || {}) }))
+      if (!closed) return
       const v = closed.varianceCents
       toast.success(t('shift.dayClosed'), v === 0 ? t('shift.exact') : v < 0 ? t('shift.short', { amount: centsToAmount(-v) }) : t('shift.over', { amount: centsToAmount(v) }))
       onDone()
@@ -298,10 +309,39 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
       </>
     }>
       {!useNet.getState().online && <p role="status" className="text-pending-text text-[13px] font-semibold mb-2">{t('shift.offlineWarn')}</p>}
-      <Field label={t('shift.countNow')} hint={`Started with ${formatMoney(shift.openingFloatCents)}. We add the cash sales to know what should be there.`}>
-        <MoneyInput value={counted} onCents={setCounted} autoFocus />
+      <p className="text-[13px] text-ink-muted mb-2">Started with {formatMoney(shift.openingFloatCents)}. We add the cash sales to know what should be there.</p>
+      <Tabs
+        value={byNotes ? 'notes' : 'total'}
+        onChange={(v) => setByNotes(v === 'notes')}
+        tabs={[{ key: 'notes' as const, label: 'Count notes and coins' }, { key: 'total' as const, label: 'Type the total' }]}
+      />
+      {byNotes ? (
+        <div className="grid grid-cols-2 gap-2 mt-3" aria-label="Notes and coins">
+          {DENOMINATIONS.map((d) => (
+            <label key={d.value} className="flex items-center gap-2 text-[13px]">
+              <span className="w-20 tabular text-ink">KES {d.value.toLocaleString()}</span>
+              <span aria-hidden className="text-ink-subtle">×</span>
+              <Input
+                aria-label={`How many ${d.value} shilling ${d.kind}s`}
+                inputMode="numeric"
+                className="w-20"
+                value={counts[String(d.value)] ? String(counts[String(d.value)]) : ''}
+                onChange={(e) => setCounts({ ...counts, [String(d.value)]: Number(e.target.value.replace(/\D/g, '').slice(0, 6)) || 0 })}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <Field label={t('shift.countNow')}>
+          <MoneyInput value={counted} onCents={setCounted} autoFocus />
+        </Field>
+      )}
+      <p className="mt-3 text-sm font-bold text-ink">Counted: <span className="tabular">{formatMoney(total)}</span></p>
+      <Field label="Note (optional)" hint="Why the drawer is over or short, if you know.">
+        <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
       </Field>
       {error && <p role="alert" className="text-danger-text text-sm font-semibold mt-2">{error}</p>}
+      {prompt}
     </Modal>
   )
 }

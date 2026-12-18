@@ -80,6 +80,11 @@
     "label": "Apply order discounts"
   },
   {
+    "key": "limits.override",
+    "group": "Payments",
+    "label": "Give or approve a discount or write-off above the cap"
+  },
+  {
     "key": "loyalty.redeem",
     "group": "Payments",
     "label": "Redeem loyalty points as payment"
@@ -133,6 +138,11 @@
     "key": "shifts.manage",
     "group": "Shifts",
     "label": "Open and close shifts"
+  },
+  {
+    "key": "shifts.signoff",
+    "group": "Shifts",
+    "label": "Sign off a cash-up that is over or short by more than the limit"
   },
   {
     "key": "timecards.manage",

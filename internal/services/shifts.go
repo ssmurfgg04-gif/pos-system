@@ -2,8 +2,11 @@ package services
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strconv"
 	"time"
 
 	"posapp/internal/auth"
@@ -40,15 +43,19 @@ func (s *Service) OpenShift(p *auth.Principal, openingFloatCents int64) (*models
 // GetShift loads one shift.
 func (s *Service) GetShift(id int64) (*models.Shift, error) {
 	var sh models.Shift
-	var openedRaw, closedRaw string
+	var openedRaw, closedRaw, detail string
 	err := s.db.QueryRow(s.db.Rebind(`
                 SELECT sh.id, sh.user_id, COALESCE(u.full_name, u.username, ''), sh.opening_float_cents,
-                        sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,'')
+                        sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,''),
+                        COALESCE(sh.count_detail,''), COALESCE(sh.signoff_by,''), COALESCE(sh.close_note,'')
                 FROM shifts sh JOIN users u ON u.id = sh.user_id WHERE sh.id = ?`), id).
 		Scan(&sh.ID, &sh.UserID, &sh.UserName, &sh.OpeningFloatCents, &sh.ExpectedCents, &sh.CountedCents,
-			&sh.VarianceCents, &openedRaw, &closedRaw)
+			&sh.VarianceCents, &openedRaw, &closedRaw, &detail, &sh.SignoffBy, &sh.CloseNote)
 	if err != nil {
 		return nil, ErrNotFound
+	}
+	if detail != "" {
+		_ = json.Unmarshal([]byte(detail), &sh.CountDetail)
 	}
 	sh.OpenedAt = normTime(openedRaw)
 	sh.ClosedAt = normTime(closedRaw)
@@ -72,6 +79,74 @@ func (s *Service) CurrentShift(userID int64) (*models.Shift, error) {
 // completed during the shift + cash taken against tabs - cash refunds;
 // variance = counted − expected.
 func (s *Service) CloseShift(p *auth.Principal, countedCents int64) (*models.Shift, error) {
+	return s.CloseShiftCounted(p, CloseShiftInput{CountedCents: countedCents})
+}
+
+// CashDenominations are Kenya's notes and coins in shillings, largest
+// first: the cash-up screen asks for a count of each.
+var CashDenominations = []int64{1000, 500, 200, 100, 50, 40, 20, 10, 5, 1}
+
+// CloseShiftInput (v1.15.0): the drawer can be counted note by note. When
+// Counts is given the server adds it up (the typed total is ignored), and
+// the breakdown is kept on the shift. A variance over the owner's limit
+// needs someone with shifts.signoff: the cashier themselves if their role
+// has it, otherwise a supervisor's PIN.
+type CloseShiftInput struct {
+	CountedCents int64            `json:"countedCents"`
+	Counts       map[string]int64 `json:"counts"` // shillings ("1000") -> how many
+	Note         string           `json:"note"`
+	Approval
+}
+
+// CountDrawer adds up a note-and-coin count. Unknown denominations and
+// negative counts are refused so a typo can't move the total silently.
+func CountDrawer(counts map[string]int64) (int64, error) {
+	allowed := map[int64]bool{}
+	for _, d := range CashDenominations {
+		allowed[d] = true
+	}
+	var total int64
+	for k, n := range counts {
+		d, err := strconv.ParseInt(k, 10, 64)
+		if err != nil || !allowed[d] {
+			return 0, fmt.Errorf("%w: %q is not a Kenyan note or coin", ErrInvalidInput, k)
+		}
+		if n < 0 || n > 100000 {
+			return 0, fmt.Errorf("%w: count for %s must be between 0 and 100000", ErrInvalidInput, k)
+		}
+		total += d * 100 * n
+	}
+	return total, nil
+}
+
+func (s *Service) CloseShiftCounted(p *auth.Principal, in CloseShiftInput) (*models.Shift, error) {
+	countedCents := in.CountedCents
+	detail := ""
+	if len(in.Counts) > 0 {
+		total, err := CountDrawer(in.Counts)
+		if err != nil {
+			return nil, err
+		}
+		countedCents = total
+		keys := make([]string, 0, len(in.Counts))
+		clean := map[string]int64{}
+		for k, n := range in.Counts {
+			if n > 0 {
+				keys = append(keys, k)
+				clean[k] = n
+			}
+		}
+		sort.Strings(keys)
+		b, _ := json.Marshal(clean)
+		detail = string(b)
+	}
+	if countedCents < 0 {
+		return nil, fmt.Errorf("%w: counted cash can't be negative", ErrInvalidInput)
+	}
+	note := in.Note
+	if len(note) > 300 {
+		note = note[:300]
+	}
 	shift, err := s.CurrentShift(p.ID)
 	if err != nil || shift == nil {
 		return nil, errors.New("no open shift")
@@ -97,13 +172,29 @@ func (s *Service) CloseShift(p *auth.Principal, countedCents int64) (*models.Shi
 	expected += shift.OpeningFloatCents + tabIn - refundsOut
 	variance := countedCents - expected
 
+	// Over the owner's limit: someone with shifts.signoff has to approve.
+	signoff := ""
+	if limit := s.settings.GetInt("cashup_variance_limit_cents", 0); limit > 0 && absI64(variance) > int64(limit) {
+		ap, err := s.VerifyApprover(p, "shifts.signoff", in.Approval,
+			fmt.Sprintf("The drawer is %s by %s, more than the %s allowed. A supervisor needs to sign off.",
+				map[bool]string{true: "over", false: "short"}[variance > 0], kes(absI64(variance)), kes(int64(limit))))
+		if err != nil {
+			return nil, err
+		}
+		signoff = ap.Username
+		if ap.FullName != "" {
+			signoff = ap.FullName
+		}
+	}
+
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(s.db.Rebind(`UPDATE shifts SET expected_cents = ?, counted_cents = ?, variance_cents = ?, closed_at = ?
-                WHERE id = ? AND closed_at = ''`), expected, countedCents, variance, nowStamp(), shift.ID)
+	res, err := tx.Exec(s.db.Rebind(`UPDATE shifts SET expected_cents = ?, counted_cents = ?, variance_cents = ?, closed_at = ?,
+                count_detail = ?, signoff_by = ?, close_note = ?
+                WHERE id = ? AND closed_at = ''`), expected, countedCents, variance, nowStamp(), detail, signoff, note, shift.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +204,11 @@ func (s *Service) CloseShift(p *auth.Principal, countedCents int64) (*models.Shi
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	s.Audit(p.ID, p.Username, "SHIFT_CLOSED", "shift", fmt.Sprint(shift.ID),
-		fmt.Sprintf("counted %d, expected %d, variance %d", countedCents, expected, variance))
+	msg := fmt.Sprintf("counted %d, expected %d, variance %d", countedCents, expected, variance)
+	if signoff != "" {
+		msg += ", signed off by " + signoff
+	}
+	s.Audit(p.ID, p.Username, "SHIFT_CLOSED", "shift", fmt.Sprint(shift.ID), msg)
 	out, err := s.GetShift(shift.ID)
 	if err == nil {
 		s.broadcast(EventShiftUpdate, out)

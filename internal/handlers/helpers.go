@@ -181,6 +181,12 @@ func (h *H) mapErr(c *gin.Context, err error) {
 	if err == nil {
 		return
 	}
+	// v1.15: a step over a limit asks for a supervisor's PIN.
+	var ae *services.ApprovalError
+	if errors.As(err, &ae) {
+		h.failWith(c, 403, gin.H{"error": ae.Error(), "needsApproval": true, "permission": ae.Perm})
+		return
+	}
 	msg := strings.ToLower(err.Error())
 	switch {
 	case errors.Is(err, services.ErrNotFound), errors.Is(err, sql.ErrNoRows):

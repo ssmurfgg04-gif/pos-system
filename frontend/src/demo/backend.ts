@@ -13,6 +13,7 @@ function isDefaultPassword(pw: string) {
 
 import { ApiError, token } from '../lib/api'
 import { cartTotals, computeLines } from '../lib/money'
+import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
 import { buildSeed, receiptCode, DemoDB, DemoOrder, DemoUser, DemoCustomer, DemoLedgerEntry, DemoPayment, DemoSupplier, DemoPurchaseOrder, DemoStockTake, DemoProductBatch, PERMISSION_CATALOG } from './seed'
 
@@ -577,6 +578,8 @@ function roleDTO(r: DemoDB['roles'][number]) {
     permissions: [...r.permissions],
     system: r.system,
     userCount: db!.users.filter((u) => u.roleId === r.id).length,
+    maxDiscountPct: r.maxDiscountPct || 0,
+    maxWriteoffCents: r.maxWriteoffCents || 0,
   }
 }
 
@@ -753,6 +756,35 @@ function demoKraReadiness(d: DemoDB, on: boolean) {
     { key: 'branch', label: 'Tills report as one branch', ok: true, points: 10, max: 10, detail: 'No sign of a second branch on this device.' },
   ]
   return { score: checks.reduce((a, c) => a + c.points, 0), checks }
+}
+
+// v1.15 supervisor sign-off (services/approvals.go): the caller's own role,
+// or another active user's PIN whose role holds perm. Returns who approved.
+function demoApprove(d: DemoDB, user: DemoUser, perms: string[], perm: string, body: any, reason: string): string {
+  if (perms.includes(perm)) return user.fullName || user.username
+  const id = Number(body?.approverId) || 0
+  if (!id || !body?.approverPin) throw new ApiError(403, reason, { error: reason, needsApproval: true, permission: perm })
+  const a = d.users.find((x) => x.id === id && x.active)
+  if (!a || a.id === user.id || a.pin !== String(body.approverPin)) {
+    throw new ApiError(403, 'wrong supervisor PIN', { error: 'wrong supervisor PIN', needsApproval: true, permission: perm })
+  }
+  if (!(d.roles.find((r) => r.id === a.roleId)?.permissions || []).includes(perm)) {
+    throw new ApiError(403, "that person's role can't approve this", { error: "that person's role can't approve this", needsApproval: true, permission: perm })
+  }
+  return a.fullName || a.username
+}
+
+// smallest positive of a role cap and a till setting (0 = no cap)
+function demoCap(role: number | undefined, setting: string | undefined): number {
+  const caps = [Number(role) || 0, Number(setting) || 0].filter((c) => c > 0)
+  return caps.length ? Math.min(...caps) : 0
+}
+
+function demoRoleCaps(body: any): { maxDiscountPct: number; maxWriteoffCents: number } {
+  const pct = Math.round(Number(body?.maxDiscountPct) || 0)
+  const wo = Math.round(Number(body?.maxWriteoffCents) || 0)
+  if (pct < 0 || pct > 100 || wo < 0) throw new ApiError(400, "discount cap is 0 to 100 percent and the write-off cap can't be negative")
+  return { maxDiscountPct: pct, maxWriteoffCents: wo }
 }
 
 function nowIso() {
@@ -1307,6 +1339,16 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const reason = String(body?.reason || '')
     if (!(qtyMilli > 0)) throw new ApiError(400, 'disposal quantity must be positive')
     if (!['expired', 'spoilt', 'lost', 'damaged', 'other'].includes(reason)) throw new ApiError(400, `invalid disposal reason "${reason}"`)
+    // v1.15 write-off cap (services/limits.go), checked before anything moves
+    const woCap = demoCap(d.roles.find((r) => r.id === user.roleId)?.maxWriteoffCents, d.settings.writeoff_cap_cents)
+    if (woCap > 0) {
+      const lotCost = ((d as DemoDBX).productBatches || []).find((b) => b.id === Math.round(Number(body?.batchId) || 0))?.costCents || 0
+      const value = Math.floor((qtyMilli * (lotCost || prod.costCents || 0)) / 1000)
+      if (value > woCap) {
+        demoApprove(d, user, perms, 'limits.override', body,
+          `This write-off is worth KES ${Math.round(value / 100).toLocaleString('en-KE')} at cost, over the KES ${Math.round(woCap / 100).toLocaleString('en-KE')} limit. A supervisor needs to approve it.`)
+      }
+    }
     if (prod.trackStock) {
       if (prod.stockQtyMilli < qtyMilli) throw new ApiError(409, `not enough stock to dispose (requested ${fmtQty(qtyMilli)}, ${fmtQty(prod.stockQtyMilli)} left)`)
       const batchId = Math.round(Number(body?.batchId) || 0)
@@ -1792,6 +1834,14 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     }
     if (discount > 0 && !perms.includes('payments.apply_discount')) {
       throw new ApiError(403, 'applying a discount requires payments.apply_discount permission')
+    }
+    // v1.15 discount cap (services/limits.go)
+    if (discount > 0) {
+      const capPct = demoCap(d.roles.find((r) => r.id === user.roleId)?.maxDiscountPct, d.settings.discount_cap_pct)
+      if (capPct > 0 && discount * 100 > capPct * t.subtotal) {
+        demoApprove(d, user, perms, 'limits.override', body,
+          `A ${Math.round((discount * 100) / t.subtotal)}% discount is over the ${capPct}% this till allows. A supervisor needs to approve it.`)
+      }
     }
     // v1.11 per-line VAT (server parity: money.ComputeLines)
     const vatLines = lines.map((l) => ({ amountCents: lineTotalCents(l.unitPriceCents, l.qtyMilli), rate: demoVat(l.product).vatRate }))
@@ -3270,13 +3320,31 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const cash = d.orders
       .filter((o) => o.status === 'PAID' && o.payments[0].method === 'cash' && o.paidAt >= shift.openedAt)
       .reduce((s, o) => s + o.totalCents, 0)
-    shift.expectedCents = shift.openingFloatCents + cash
-    shift.countedCents = Math.max(0, Number(body?.countedCents) || 0)
-    shift.varianceCents = shift.countedCents - shift.expectedCents
+    const counts = (body?.counts || null) as Record<string, number> | null
+    const counted = counts && Object.keys(counts).length ? countTotalCents(counts) : Math.max(0, Number(body?.countedCents) || 0)
+    const expected = shift.openingFloatCents + cash
+    const variance = counted - expected
+    const limit = Number(d.settings.cashup_variance_limit_cents) || 0
+    let signoff = ''
+    if (limit > 0 && Math.abs(variance) > limit) {
+      signoff = demoApprove(d, user, perms, 'shifts.signoff', body,
+        `The drawer is ${variance > 0 ? 'over' : 'short'} by KES ${(Math.abs(variance) / 100).toLocaleString()}, more than the KES ${(limit / 100).toLocaleString()} allowed. A supervisor needs to sign off.`)
+    }
+    shift.expectedCents = expected
+    shift.countedCents = counted
+    shift.varianceCents = variance
+    ;(shift as any).countDetail = counts ? cleanCounts(counts) : undefined
+    ;(shift as any).signoffBy = signoff || undefined
+    ;(shift as any).closeNote = String(body?.note || '').slice(0, 300) || undefined
     shift.closedAt = nowIso()
     audit(user.id, user.username, 'SHIFT_CLOSED', 'shift', String(shift.id), `variance ${(shift.varianceCents / 100).toFixed(2)}`)
     persist()
     return shift as T
+  }
+  if (m === 'GET' && p === '/approvers') {
+    const perm = q.get('perm') || ''
+    return d.users.filter((u) => u.active && u.pin && (d.roles.find((r) => r.id === u.roleId)?.permissions || []).includes(perm))
+      .map((u) => ({ id: u.id, username: u.username, fullName: u.fullName || u.username, roleName: d.roles.find((r) => r.id === u.roleId)?.name || '' })) as T
   }
   if (m === 'GET' && p === '/shifts/current') {
     const shift = d.shifts.find((s) => s.userId === user.id && !s.closedAt)
@@ -3493,7 +3561,10 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     for (const k of body?.permissions || []) {
       if (!FULL_PERMS.some((pc) => pc.key === k)) throw new ApiError(400, 'unknown permission: ' + k)
     }
-    const role = { id: d.seq.role++, name, description: String(body?.description || ''), permissions: [...(body?.permissions || [])], system: false }
+    const role = {
+      id: d.seq.role++, name, description: String(body?.description || ''), permissions: [...(body?.permissions || [])], system: false,
+      ...demoRoleCaps(body),
+    }
     d.roles.push(role)
     audit(user.id, user.username, 'ROLE_CREATED', 'role', String(role.id), name)
     persist()
@@ -3511,6 +3582,9 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!role.system && body?.name) role.name = String(body.name)
       if (body?.description !== undefined) role.description = String(body.description)
       role.permissions = [...(body?.permissions || role.permissions)]
+      const caps = demoRoleCaps(body)
+      if (body?.maxDiscountPct !== undefined) role.maxDiscountPct = caps.maxDiscountPct
+      if (body?.maxWriteoffCents !== undefined) role.maxWriteoffCents = caps.maxWriteoffCents
       audit(user.id, user.username, 'ROLE_UPDATED', 'role', String(role.id), `${role.permissions.length} permissions`)
       persist()
       return roleDTO(role) as T

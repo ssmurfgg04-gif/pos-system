@@ -213,6 +213,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/shifts/close", perm("shifts.manage"), h.CloseShift)
 	authd.GET("/shifts/current", perm("shifts.manage"), h.CurrentShift)
 	authd.GET("/shifts", perm("shifts.manage"), h.ListShifts)
+	// v1.15: who can approve a step over a limit (supervisor PIN box).
+	authd.GET("/approvers", h.ListApprovers)
 	// X/Z cash-session report (X = live for the caller's open shift,
 	// Z = any closed shift via ?shift=id).
 	authd.GET("/shifts/report", perm("shifts.manage"), h.ShiftReportXZ)

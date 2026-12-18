@@ -19,6 +19,7 @@ import { useT, t as tr } from '../lib/i18n'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import { Button, EmptyState, Field, Input, MoneyInput, Spinner, StatusPill, Modal } from './ui'
 import { ProductPhoto } from './ProductPhoto'
+import { useApproval } from './ApprovalPrompt'
 import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
 import { ReceiptModal } from './Receipt'
 import { shareReceiptWhatsapp } from '../lib/receipt-share'
@@ -76,6 +77,8 @@ export function CheckoutRail({
   // and checked by the server when the till is back online.
   const [offlineCode, setOfflineCode] = useState('')
   const [busy, setBusy] = useState(false)
+  // v1.15: a discount over the cap asks a supervisor for their PIN.
+  const approval = useApproval()
   const [error, setError] = useState('')
   // tab / credit picker
   const [tabQuery, setTabQuery] = useState('')
@@ -458,7 +461,11 @@ export function CheckoutRail({
         return
       }
       try {
-        const o = await api.post<Order>('/api/v1/orders/checkout', body)
+        const o = await approval.run((a) => api.post<Order>('/api/v1/orders/checkout', a ? { ...body, ...a } : body))
+        if (!o) {
+          setError('The discount needs a supervisor, so the sale was not made.')
+          return
+        }
         setActiveOrder(o)
         // Route to the in-rail payment state machine.
         if (o.status === 'PENDING') {
@@ -621,6 +628,7 @@ export function CheckoutRail({
   return (
     <div className="h-full flex flex-col">
       <span ref={displayMarker} aria-hidden className="sr-only" />
+      {approval.prompt}
       {/* Rail header */}
       <header className="px-4 pt-4 pb-3 border-b border-line flex items-center justify-between gap-3 bg-surface rounded-t-card shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">

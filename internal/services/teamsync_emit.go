@@ -320,13 +320,17 @@ func (s *Service) EmitShift(shiftID int64) {
 		Variance     int64  `json:"varianceCents"`
 		OpenedAt     string `json:"openedAt"`
 		ClosedAt     string `json:"closedAt"`
+		CountDetail  string `json:"countDetail,omitempty"` // v1.15 cash-up
+		SignoffBy    string `json:"signoffBy,omitempty"`
+		CloseNote    string `json:"closeNote,omitempty"`
 	}
 	err := s.db.QueryRow(s.db.Rebind(`
                 SELECT COALESCE(sh.client_uuid,''), COALESCE(u.username,''), COALESCE(u.full_name,''), sh.opening_float_cents,
-                        sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,'')
+                        sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,''),
+                        COALESCE(sh.count_detail,''), COALESCE(sh.signoff_by,''), COALESCE(sh.close_note,'')
                 FROM shifts sh JOIN users u ON u.id = sh.user_id WHERE sh.id = ?`), shiftID).
 		Scan(&ev.ClientUUID, &ev.UserName, &ev.FullName, &ev.OpeningFloat, &ev.Expected, &ev.Counted,
-			&ev.Variance, &ev.OpenedAt, &ev.ClosedAt)
+			&ev.Variance, &ev.OpenedAt, &ev.ClosedAt, &ev.CountDetail, &ev.SignoffBy, &ev.CloseNote)
 	if err != nil {
 		return
 	}

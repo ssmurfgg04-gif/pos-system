@@ -24,6 +24,8 @@ export interface DemoRole {
   description: string
   permissions: string[]
   system: boolean
+  maxDiscountPct?: number
+  maxWriteoffCents?: number
 }
 
 export interface DemoCategory {
@@ -315,6 +317,9 @@ const DEMO_SETTINGS: Record<string, string> = {
   update_channel: 'stable',
   update_api_base: 'https://api.github.com',
   low_stock_threshold: '5',
+  cashup_variance_limit_cents: '0',
+  discount_cap_pct: '0',
+  writeoff_cap_cents: '0',
   backup_auto: 'true',
   backup_keep: '7',
   // WhatsApp receipts (v1.5.0): automatic-only via whapi.cloud. Demo mode

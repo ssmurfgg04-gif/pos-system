@@ -332,6 +332,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	if discount > 0 && !p.Can("payments.apply_discount") {
 		return nil, fmt.Errorf("applying a discount requires payments.apply_discount permission")
 	}
+	// v1.15 discount cap: over this role's or this till's limit needs a
+	// supervisor. An offline sale already happened, so replay records it.
+	if discount > 0 && !replay {
+		if err := s.checkDiscountCap(p, discount, subtotal, Approval{ApproverID: req.ApproverID, ApproverPIN: req.ApproverPIN}); err != nil {
+			return nil, err
+		}
+	}
 	// v1.11 per-line VAT: each line sells at its product's rate (exempt,
 	// zero-rated, 8%, gift cards outside VAT); a sale where every line has
 	// the shop rate is exactly the old single-rate maths (money.ComputeLines).

@@ -101,13 +101,18 @@ type TokenResponse struct {
 }
 
 type Role struct {
-	ID          int64            `json:"id"`
-	Name        string           `json:"name"`
-	Description string           `json:"description"`
-	Permissions []string         `json:"permissions"`
-	System      bool             `json:"system"`
-	HomePage    string           `json:"homePage"`            // landing route after login ("" = permission cascade)
-	Dashboard   *DashboardConfig `json:"dashboard,omitempty"` // per-role dashboard tailoring
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions"`
+	System      bool     `json:"system"`
+	HomePage    string   `json:"homePage"` // landing route after login ("" = permission cascade)
+	// v1.15 caps (0 = no cap from this role): the biggest order discount
+	// in whole percent, and the biggest write-off value in cents, that
+	// someone with this role may give without a supervisor's PIN.
+	MaxDiscountPct   int64            `json:"maxDiscountPct"`
+	MaxWriteoffCents int64            `json:"maxWriteoffCents"`
+	Dashboard        *DashboardConfig `json:"dashboard,omitempty"` // per-role dashboard tailoring
 }
 
 // DashboardConfig lets an admin tailor what each role sees: which nav
@@ -192,6 +197,11 @@ type CheckoutRequest struct {
 	OfflineCashierID  int64  `json:"offlineCashierId,omitempty"`  // who rang it up
 	// Replay is set by Service.Sync only — never from JSON.
 	Replay bool `json:"-"`
+
+	// v1.15: a supervisor's PIN when the discount is over this role's or
+	// this till's cap.
+	ApproverID  int64  `json:"approverId,omitempty"`
+	ApproverPIN string `json:"approverPin,omitempty"`
 }
 
 // SplitLeg is one tender in a mixed payment. Loyalty redemption is NOT a
@@ -568,6 +578,11 @@ type Shift struct {
 	VarianceCents     int64  `json:"varianceCents"`
 	OpenedAt          string `json:"openedAt"`
 	ClosedAt          string `json:"closedAt"`
+	// v1.15.0 cash-up: notes and coins counted (shillings -> how many),
+	// who signed off a variance over the limit, and the cashier's note.
+	CountDetail map[string]int64 `json:"countDetail,omitempty"`
+	SignoffBy   string           `json:"signoffBy,omitempty"`
+	CloseNote   string           `json:"closeNote,omitempty"`
 }
 
 // ---- Design board ----

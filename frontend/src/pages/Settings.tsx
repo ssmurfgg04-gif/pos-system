@@ -243,6 +243,27 @@ export function Settings() {
               <Field label="Low-stock alert threshold">
                 <Input value={values.low_stock_threshold ?? '5'} onChange={(e) => set('low_stock_threshold', e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
               </Field>
+              <Field label="Cash-up limit (KES)" hint="A drawer over or short by more than this needs a supervisor's PIN. 0 means no limit.">
+                <Input
+                  value={String(Math.round((Number(values.cashup_variance_limit_cents) || 0) / 100))}
+                  onChange={(e) => set('cashup_variance_limit_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
+                  inputMode="numeric"
+                />
+              </Field>
+              <Field label="Discount cap (%)" hint="A discount bigger than this share of the sale needs a supervisor's PIN. A role can set a smaller cap. 0 means no cap.">
+                <Input
+                  value={String(Number(values.discount_cap_pct) || 0)}
+                  onChange={(e) => set('discount_cap_pct', String(Math.min(100, Number(e.target.value.replace(/\D/g, '')) || 0)))}
+                  inputMode="numeric"
+                />
+              </Field>
+              <Field label="Write-off cap (KES)" hint="Recording a loss worth more than this at cost needs a supervisor's PIN. 0 means no cap.">
+                <Input
+                  value={String(Math.round((Number(values.writeoff_cap_cents) || 0) / 100))}
+                  onChange={(e) => set('writeoff_cap_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
+                  inputMode="numeric"
+                />
+              </Field>
             </div>
             <Field label="Brand color" hint="Buttons and highlights across the app">
               <div className="flex gap-2">
