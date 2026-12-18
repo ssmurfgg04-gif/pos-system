@@ -54,6 +54,8 @@ test.
   more "-XY" suffix). If the whole data folder is replaced (for example a
   new computer), the till falls back to the previous behaviour until
   recovery has run.
+- **Security updates.** Built with Go 1.26.12 and golang.org/x/net 0.64.0,
+  which fix five newly published problems in Go's web and upload code.
 
 ## v1.13.1 — Recover sales after a restore, check M-Pesa codes
 
