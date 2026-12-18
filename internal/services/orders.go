@@ -117,6 +117,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	replay := req.Replay
 	rc := s.replayContext(req, p)
 	var replayNotes []string // facts the owner must review (flag + timeline)
+	if replay && rc.cashierID != p.ID && !p.Can("payments.override_price") {
+		// Review #4: the upload names who rang the sale up, and nothing
+		// proves it. Keep the name (a shift change while offline is
+		// real) but say who sent it and flag it, so a sale can't be
+		// quietly put under another cashier.
+		replayNotes = append(replayNotes, fmt.Sprintf("rung up offline as %s, sent from %s's login", rc.cashierName, principalDisplayName(p)))
+	}
 
 	method := req.PaymentMethod
 	mode := req.PaymentMode
@@ -256,9 +263,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		l.isGiftCard = gift == 1
 		// Price override is a permission-gated feature.
 		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents && replay && s.productChangedSince(it.ProductID, rc.capturedAt) &&
-			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents {
-			// The shelf price changed AFTER the offline sale: the
-			// customer paid the old price, so the record keeps it.
+			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents &&
+			s.shelfPriceAt(it.ProductID, rc.capturedAt, l.unitPriceCents) == it.UnitPriceCents {
+			// The shelf price changed AFTER the offline sale and the
+			// price history shows this was the price then: the customer
+			// paid the old price, so the record keeps it. Any other
+			// claimed price falls through to the permission gate below
+			// (review #4: a hand-made upload could name any price).
 			replayNotes = append(replayNotes, fmt.Sprintf("%s kept its offline price %d (shelf price now %d)", l.name, it.UnitPriceCents, l.unitPriceCents))
 			l.unitPriceCents = it.UnitPriceCents
 		} else if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
@@ -1219,15 +1230,32 @@ func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone st
 			}
 		}
 	}
-	res, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, phone, created_at)
-                VALUES (?, 'mpesa', 'stk', ?, 'PENDING', ?, ?)`),
-		orderID, roundToShilling(order.TotalCents), norm, nowStamp())
-	if err != nil {
+	// Ask only for what is still owed. On a split sale (cash or another
+	// leg already completed) the retry used to push the WHOLE bill, so the
+	// customer could be charged twice for the part they had already paid.
+	// Read the completed legs inside the tx so a leg that completes while
+	// the cashier retries is counted.
+	var collected int64
+	if err := tx.QueryRow(s.db.Rebind(`SELECT COALESCE(SUM(amount_cents), 0) FROM payments WHERE order_id = ? AND status = 'COMPLETED'`), orderID).Scan(&collected); err != nil {
 		tx.Rollback()
 		return nil, err
 	}
-	_ = res
-	if err := recordRoundingTx(s, tx, p, order.Number, order.TotalCents, roundToShilling(order.TotalCents)); err != nil {
+	remaining := order.TotalCents - collected
+	if remaining <= 0 {
+		tx.Rollback()
+		return nil, fmt.Errorf("%w: order has nothing left to collect", ErrInvalidState)
+	}
+	ask := roundToShilling(remaining)
+	if ask <= 0 {
+		ask = 100 // STK takes whole shillings; never push KES 0
+	}
+	if _, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, phone, created_at)
+                VALUES (?, 'mpesa', 'stk', ?, 'PENDING', ?, ?)`),
+		orderID, ask, norm, nowStamp()); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if err := recordRoundingTx(s, tx, p, order.Number, remaining, ask); err != nil {
 		tx.Rollback()
 		return nil, err
 	}
@@ -1466,7 +1494,23 @@ func (s *Service) loadItemsTx(tx *sql.Tx, orderID int64) ([]models.OrderItem, er
 // ManualConfirm completes an order from a cashier-typed 10-character
 // receipt code (customer paid at the till/paybill manually).
 func (s *Service) ManualConfirm(orderID int64, rawCode string, p *auth.Principal) (*models.Order, error) {
+	// A tab (account) sale paid by M-Pesa is a tab settle: the code must
+	// also clear the customer's balance, not only mark the sale paid
+	// (v1.14: typing the code on a tab left the debt, so the customer was
+	// billed twice). SettleTab validates the code through manualConfirm.
+	if s.hasPendingTabLeg(orderID) {
+		return s.SettleTab(orderID, models.MethodMpesa, rawCode, p)
+	}
 	return s.manualConfirm(orderID, rawCode, p, true)
+}
+
+// hasPendingTabLeg reports whether the order still waits on a tab
+// (account) payment.
+func (s *Service) hasPendingTabLeg(orderID int64) bool {
+	var n int
+	_ = s.db.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM payments WHERE order_id = ? AND method = ? AND status = ?`),
+		orderID, models.MethodAccount, models.PaymentPending).Scan(&n)
+	return n > 0
 }
 
 // manualConfirm: verify=false lets offline replay fix the payment time
@@ -1552,6 +1596,17 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	}
 	if status == models.OrderVoided {
 		return nil, fmt.Errorf("%w: order already voided", ErrInvalidState)
+	}
+	// A void puts back the WHOLE sale (stock, payments, store credit,
+	// points). Once any item has been returned, that part was already
+	// refunded and restocked, so voiding would pay it out a second time.
+	// Return the remaining items instead.
+	var returns int64
+	if err := tx.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM returns WHERE order_id = ?`), orderID).Scan(&returns); err != nil {
+		return nil, err
+	}
+	if returns > 0 {
+		return nil, fmt.Errorf("%w: this sale already has a return; return the remaining items instead of voiding", ErrInvalidState)
 	}
 	res, err := tx.Exec(`UPDATE orders SET status = 'VOIDED', voided_at = ?, void_reason = ? WHERE id = ? AND status != 'VOIDED'`,
 		nowStamp(), reason, orderID)

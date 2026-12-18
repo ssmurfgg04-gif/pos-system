@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"time"
@@ -520,21 +521,31 @@ func eatDayOfMonth(stamp string) string {
 }
 
 func asInt(v any) int {
-	switch x := v.(type) {
-	case int64:
-		return int(x)
-	case int:
-		return x
-	}
-	return 0
+	return int(asInt64(v))
 }
 
+// asInt64 reads a whole number out of a loosely typed value. JSON decoded
+// into map[string]any gives float64 (or json.Number with UseNumber): those
+// used to read as 0, which silently dropped every line of a synced return.
 func asInt64(v any) int64 {
 	switch x := v.(type) {
 	case int64:
 		return x
 	case int:
 		return int64(x)
+	case int32:
+		return int64(x)
+	case float64:
+		return int64(math.Round(x))
+	case float32:
+		return int64(math.Round(float64(x)))
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return n
+		}
+		if f, err := x.Float64(); err == nil {
+			return int64(math.Round(f))
+		}
 	}
 	return 0
 }

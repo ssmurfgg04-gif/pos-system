@@ -184,11 +184,18 @@ export function AppShell({ current, children }: { current: string; children: Rea
             onChange={async (e) => {
               const sid = e.target.value
               if (!sid || sid === user?.shopId) return
+              const name = shops.find((s) => s.id === sid)?.name || 'that shop'
+              const password = window.prompt(`Enter your password for ${name}`)
+              if (!password) {
+                e.target.value = user?.shopId || ''
+                return
+              }
               try {
-                const res = await api.post<{ token: string }>('/api/v1/auth/switch', { shopId: sid })
+                const res = await api.post<{ token: string }>('/api/v1/auth/switch', { shopId: sid, password })
                 setToken(res.token)
                 location.reload()
               } catch (err: any) {
+                e.target.value = user?.shopId || ''
                 toast.error('Switch failed', err?.message)
               }
             }}

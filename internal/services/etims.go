@@ -179,6 +179,41 @@ func (s *Service) cacheEtimsDevice(dev map[string]any) {
 	}
 }
 
+// etimsSharedKeys are the eTIMS settings every till of a team shares
+// (v1.14): the connection is per store, so turning it on or off, the
+// start stamp, the seller PIN and the default tax type apply to all tills.
+var etimsSharedKeys = []string{"etims_enabled", "etims_enabled_at", "kra_pin", "etims_default_tax"}
+
+// ShareEtimsSettings sends the shared eTIMS settings to the other tills,
+// authored by role/username (receivers apply them only from Owner/Admin).
+func (s *Service) ShareEtimsSettings(role, username string) {
+	s.EmitConfigAs(etimsSharedKeys, role, username)
+}
+
+// shareEtimsOnce: a till that connected eTIMS before v1.14 never told the
+// other tills. Send the settings once after the update, authored by the
+// user who pressed Connect (from the audit log), so the other tills start
+// reporting their own sales. If that user is not an Owner/Admin the other
+// tills refuse it and show the usual Settings > Team notice, which is the
+// warning that their sales are not being reported.
+func (s *Service) shareEtimsOnce() {
+	if !s.EtimsEnabled() {
+		return
+	}
+	var done string
+	_ = s.db.QueryRow(`SELECT value FROM sync_state WHERE key = 'etims_shared_v41'`).Scan(&done)
+	if done == "1" {
+		return
+	}
+	var username, role string
+	_ = s.db.QueryRow(`SELECT COALESCE(a.username,''), COALESCE(r.name,'')
+		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN roles r ON r.id = u.role_id
+		WHERE a.action = 'ETIMS_CONNECTED' ORDER BY a.id DESC LIMIT 1`).Scan(&username, &role)
+	s.ShareEtimsSettings(role, username)
+	_, _ = s.db.Exec(`INSERT INTO sync_state (key, value) VALUES ('etims_shared_v41', '1')
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+}
+
 // EtimsDisable stops queueing new sales (already signed receipts keep their stamp).
 func (s *Service) EtimsDisable() {
 	_ = s.settings.Set("etims_enabled", "false")

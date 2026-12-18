@@ -3,8 +3,49 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
-## v1.13.2 — Receipt numbers never repeat after a restore
+## v1.14.0 — Money fixes from the December review, safer saving and updates
 
+Fixes from the December 2026 code review. Each one has its own regression
+test.
+
+- **Returns refund what the customer paid.** A return used to pay back the
+  shelf price, ignoring discounts and loyalty points, so a discounted sale
+  was over-refunded. It now refunds the share of the amount actually paid
+  for the returned items; returning part of a line refunds its fair part,
+  and the last part refunds what is left to the cent.
+- **A returned sale can no longer be voided.** Voiding after a return put
+  the stock and the store credit back twice. The till now refuses and asks
+  for the remaining items to be returned instead.
+- **Sending the M-Pesa prompt again asks only for what is still owed.** On a
+  split payment (part cash, part M-Pesa) a retry used to ask for the whole
+  bill.
+- **The cash-up counts tab cash and cash refunds.** Cash taken to pay a tab
+  (Settle, or "record payment" on a customer) now adds to the expected
+  drawer, and cash refunded for returns comes off it. The shift report shows
+  both lines.
+- **Typing an M-Pesa code on a tab sale clears the customer's balance.** It
+  used to mark the sale paid and leave the debt, so the customer was billed
+  again. It now works exactly like Settle → M-Pesa.
+- **Shops with several tills and eTIMS:** returns made on another till now
+  reach the till that made the sale and get their KRA credit note (a number
+  format bug dropped their lines, and returns were never sent to other
+  tills). Connecting eTIMS once now switches it on for every till of the
+  store; only an owner or admin can change it.
+- **Offline uploads can't set their own price or cashier.** A sale sent from
+  the offline queue keeps an older price only when the till's new price
+  history shows the shelf really had that price at the time. A sale sent
+  under another cashier's name is kept but flagged for review.
+- **Switching shop asks for your password** (servers hosting many shops):
+  the username alone is no longer enough, so a stranger who signs up with the
+  same name can't open another shop.
+- **Power cuts no longer lose recent sales.** Every sale is written to disk
+  before the till confirms it (SQLite synchronous=FULL).
+- **A failed update puts the previous version back by itself** (Windows).
+  If the new version can't upgrade the database on its first start, it
+  restores the data and program saved just before the update, starts the
+  previous version, and won't install that version again by itself. It does
+  nothing when a sale was recorded since the update or the backup is more
+  than two days old.
 - **Receipt numbers carry on after restoring a backup.** The till now keeps
   the highest receipt number it has issued in a small file beside its
   database. Restoring an older database no longer rolls the numbering back,
@@ -13,6 +54,8 @@ this file records what each release means for the shop.
   more "-XY" suffix). If the whole data folder is replaced (for example a
   new computer), the till falls back to the previous behaviour until
   recovery has run.
+- **Security updates.** Built with Go 1.26.12 and golang.org/x/net 0.64.0,
+  which fix five newly published problems in Go's web and upload code.
 
 ## v1.13.1 — Recover sales after a restore, check M-Pesa codes
 

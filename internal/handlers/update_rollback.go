@@ -218,34 +218,7 @@ func (h *H) UndoUpdate(c *gin.Context) {
 		Reason: "undo update → " + filepath.Base(archive),
 		Files:  map[string]string{},
 	}
-	entries, _ := os.ReadDir(archive)
-	// Preferred: the snapshot index (path-exact restore). Fallback: legacy
-	// basename behaviour for archives created before the index existed.
-	if rawIdx, err := os.ReadFile(filepath.Join(archive, "snapshots.json")); err == nil {
-		var idx []snapIndexEntry
-		if json.Unmarshal(rawIdx, &idx) == nil && len(idx) > 0 {
-			for _, e := range idx {
-				src := filepath.Join(archive, e.Snap)
-				if _, err := os.Stat(src); err != nil {
-					continue
-				}
-				manifest.Files[filepath.Join(dataDir, filepath.FromSlash(e.Rel))] = src
-			}
-		}
-	}
-	if len(manifest.Files) == 0 {
-		for _, e := range entries {
-			name := e.Name()
-			switch {
-			case strings.HasSuffix(name, ".snap"):
-				// X.db.snap → restore onto X.db (basename may itself contain dots).
-				dst := filepath.Join(dataDir, strings.TrimSuffix(name, ".snap"))
-				manifest.Files[dst] = filepath.Join(archive, name)
-			case name == "shops.json" || name == "secret.key":
-				manifest.Files[filepath.Join(dataDir, name)] = filepath.Join(archive, name)
-			}
-		}
-	}
+	manifest.Files = archiveRestoreFiles(dataDir, archive)
 	if len(manifest.Files) == 0 {
 		h.fail(c, 500, "archive is empty, nothing to restore")
 		return
@@ -297,6 +270,40 @@ func (h *H) UndoUpdate(c *gin.Context) {
 			h.OnQuit()
 		}()
 	}
+}
+
+// archiveRestoreFiles maps each live file (destination) to its copy in a
+// pre-update archive (source). Preferred: the snapshot index (path-exact
+// restore). Fallback: legacy basename behaviour for archives created
+// before the index existed.
+func archiveRestoreFiles(dataDir, archive string) map[string]string {
+	files := map[string]string{}
+	entries, _ := os.ReadDir(archive)
+	if rawIdx, err := os.ReadFile(filepath.Join(archive, "snapshots.json")); err == nil {
+		var idx []snapIndexEntry
+		if json.Unmarshal(rawIdx, &idx) == nil && len(idx) > 0 {
+			for _, e := range idx {
+				src := filepath.Join(archive, e.Snap)
+				if _, err := os.Stat(src); err != nil {
+					continue
+				}
+				files[filepath.Join(dataDir, filepath.FromSlash(e.Rel))] = src
+			}
+		}
+	}
+	if len(files) == 0 {
+		for _, e := range entries {
+			name := e.Name()
+			switch {
+			case strings.HasSuffix(name, ".snap"):
+				// X.db.snap → restore onto X.db (basename may itself contain dots).
+				files[filepath.Join(dataDir, strings.TrimSuffix(name, ".snap"))] = filepath.Join(archive, name)
+			case name == "shops.json" || name == "secret.key":
+				files[filepath.Join(dataDir, name)] = filepath.Join(archive, name)
+			}
+		}
+	}
+	return files
 }
 
 // RestorePending applies a staged restore manifest BEFORE any database is

@@ -32,11 +32,16 @@ func Open(driver, sqlitePath, pgDSN string) (*DB, error) {
 		}
 		return &DB{db, "postgres", ""}, nil
 	default: // sqlite
-		dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_txlock=immediate", sqlitePath)
+		dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)&_txlock=immediate", sqlitePath)
 		db, err := sql.Open("sqlite", dsn)
 		if err != nil {
 			return nil, fmt.Errorf("open sqlite: %w", err)
 		}
+		// synchronous(FULL): every committed sale is on disk before the
+		// commit returns. NORMAL (until v1.14) could drop the last few
+		// minutes of sales on a hard power cut (review #16); on a till
+		// the extra fsync per sale costs a few milliseconds.
+		//
 		// WAL + a small pool: reads run in parallel, writes serialize on
 		// SQLite's write lock with busy_timeout backoff. _txlock=immediate
 		// starts every transaction in WRITE mode so read-then-write txs

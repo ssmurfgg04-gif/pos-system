@@ -2083,7 +2083,104 @@ CREATE INDEX IF NOT EXISTS idx_mpesa_check_status ON mpesa_code_checks(status);
 				"Owner": {"payments.reconcile"},
 			})
 		},
+	}, {
+		// v41 (v1.14.0) — cash that moves through the drawer outside a
+		// sale's own cash payment: cash taken against a customer tab
+		// (walk-in payment or a tab settled in cash) and cash handed back
+		// for a return. The shift close and the X/Z report add these to
+		// the expected drawer. Local to the till that handled the cash
+		// (never synced): the cash sits in THIS drawer. A new empty table,
+		// so existing data is untouched.
+		Version: 41,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS drawer_moves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT '',
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        ref TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_drawer_moves_user_time ON drawer_moves(user_id, created_at);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS drawer_moves (
+        id SERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT '',
+        amount_cents BIGINT NOT NULL DEFAULT 0,
+        ref TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_drawer_moves_user_time ON drawer_moves(user_id, created_at);
+`,
 	},
+	{
+		// v1.14: shelf-price history. An offline sale may keep an older
+		// price only when this table shows the product really had that
+		// price when the sale was rung up (review #4: the old rule took
+		// any price once the product had been edited at all). Filled by a
+		// database trigger so every path that changes a price is caught
+		// (edit form, CSV import, team sync, tools).
+		Version: 42,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS product_price_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        old_price_cents INTEGER NOT NULL DEFAULT 0,
+        new_price_cents INTEGER NOT NULL DEFAULT 0,
+        changed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_price_history_product_time ON product_price_history(product_id, changed_at);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS product_price_history (
+        id SERIAL PRIMARY KEY,
+        product_id BIGINT NOT NULL,
+        old_price_cents BIGINT NOT NULL DEFAULT 0,
+        new_price_cents BIGINT NOT NULL DEFAULT 0,
+        changed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_price_history_product_time ON product_price_history(product_id, changed_at);
+`,
+		Go: priceHistoryTriggerV42,
+	},
+}
+
+// priceHistoryTriggerV42 installs the trigger that records every shelf
+// price change. It runs here, not in the SQL body, because a trigger body
+// holds semicolons that splitSQLStatements would cut apart. Stamps use
+// the same layout as nowStamp ("2006-01-02T15:04:05.000Z", UTC) so they
+// compare as plain text.
+func priceHistoryTriggerV42(d *DB, tx *sql.Tx) error {
+	if d.IsSQLite() {
+		_, err := tx.Exec(`CREATE TRIGGER IF NOT EXISTS trg_product_price_history
+AFTER UPDATE OF price_cents ON products
+WHEN OLD.price_cents <> NEW.price_cents
+BEGIN
+        INSERT INTO product_price_history (product_id, old_price_cents, new_price_cents, changed_at)
+        VALUES (OLD.id, OLD.price_cents, NEW.price_cents, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+END`)
+		return err
+	}
+	if _, err := tx.Exec(`CREATE OR REPLACE FUNCTION record_product_price_change() RETURNS trigger AS $$
+BEGIN
+        IF OLD.price_cents IS DISTINCT FROM NEW.price_cents THEN
+                INSERT INTO product_price_history (product_id, old_price_cents, new_price_cents, changed_at)
+                VALUES (OLD.id, OLD.price_cents, NEW.price_cents,
+                        to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
+        END IF;
+        RETURN NEW;
+END
+$$ LANGUAGE plpgsql`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DROP TRIGGER IF EXISTS trg_product_price_history ON products`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`CREATE TRIGGER trg_product_price_history AFTER UPDATE ON products
+FOR EACH ROW EXECUTE FUNCTION record_product_price_change()`)
+	return err
 }
 
 // backfillRolePermsV19 unions the v19 sales-oversight permission into the

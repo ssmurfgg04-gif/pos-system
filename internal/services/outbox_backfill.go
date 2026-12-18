@@ -39,11 +39,12 @@ const backfillBatch = 200
 // code exactly where it claims coverage. Guard loudly until someone ports
 // the queries (Postgres: now() - interval, payload->>').
 func (s *Service) BackfillMissingEvents() int {
+	s.shareEtimsOnce() // v1.14: dialect-neutral, runs on every backend
 	if !s.db.IsSQLite() {
 		log.Printf("[backfill] skipped: probes are SQLite-dialect, server-mode Postgres not supported yet")
 		return 0
 	}
-	total := s.backfillOrders() + s.backfillVoids() + s.backfillLedger() + s.backfillSaleStock()
+	total := s.backfillOrders() + s.backfillVoids() + s.backfillLedger() + s.backfillSaleStock() + s.backfillReturns()
 	return total
 }
 
@@ -223,4 +224,51 @@ func (s *Service) backfillSaleStock() int {
 		log.Printf("[sync] backfill: re-emitted stock deltas for %d sale(s)", n)
 	}
 	return n
+}
+
+// backfillReturns re-emits returns made HERE that have no outbox event.
+// Before v1.14 no return was ever sent to the other tills (the emit read
+// a document without its sync keys and quietly did nothing), so the first
+// run after the update sends every return made on this till once; after
+// that the usual 7-day window applies. Mirrored returns (created_by 0)
+// belong to the till that made them and are never re-emitted from here.
+func (s *Service) backfillReturns() int {
+	q := `SELECT rt.id FROM returns rt
+                WHERE COALESCE(rt.client_uuid,'') != '' AND rt.created_by != 0
+                  AND NOT EXISTS (
+                        SELECT 1 FROM sync_outbox ob
+                        WHERE ob.entity = 'return'
+                          AND json_extract(ob.payload, '$.clientUuid') = rt.client_uuid)`
+	var done string
+	_ = s.db.QueryRow(`SELECT value FROM sync_state WHERE key = 'returns_backfill_v41'`).Scan(&done)
+	args := []any{}
+	if done == "1" {
+		q += ` AND rt.created_at > datetime('now', '-' || ? || ' days')`
+		args = append(args, backfillWindowDays)
+	}
+	rows, err := s.db.Query(s.db.Rebind(q+` ORDER BY rt.id`), args...)
+	if err != nil {
+		return 0
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		if doc, err := s.GetReturn(id); err == nil {
+			s.EmitReturn(doc)
+		}
+	}
+	if done != "1" {
+		_, _ = s.db.Exec(`INSERT INTO sync_state (key, value) VALUES ('returns_backfill_v41', '1')
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+	}
+	if len(ids) > 0 {
+		log.Printf("[sync] backfill: emitted %d return event(s)", len(ids))
+	}
+	return len(ids)
 }

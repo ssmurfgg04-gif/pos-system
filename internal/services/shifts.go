@@ -69,7 +69,8 @@ func (s *Service) CurrentShift(userID int64) (*models.Shift, error) {
 }
 
 // CloseShift counts the drawer. Expected = opening float + cash payments
-// completed during the shift; variance = counted − expected.
+// completed during the shift + cash taken against tabs - cash refunds;
+// variance = counted − expected.
 func (s *Service) CloseShift(p *auth.Principal, countedCents int64) (*models.Shift, error) {
 	shift, err := s.CurrentShift(p.ID)
 	if err != nil || shift == nil {
@@ -91,7 +92,9 @@ func (s *Service) CloseShift(p *auth.Principal, countedCents int64) (*models.Shi
 	if err != nil {
 		expected = 0
 	}
-	expected += shift.OpeningFloatCents
+	// Cash taken against tabs and cash handed back for returns (v41).
+	tabIn, refundsOut := s.drawerMoves(p.ID, openedRaw, "")
+	expected += shift.OpeningFloatCents + tabIn - refundsOut
 	variance := countedCents - expected
 
 	tx, err := s.db.Begin()
@@ -183,8 +186,12 @@ type ShiftReport struct {
 	PaystackCents int64        `json:"paystackCents"`
 	CreditCents   int64        `json:"creditCents"`
 	OtherCents    int64        `json:"otherCents"`
-	// ExpectedCash is what should be IN the drawer: opening float +
-	// cash payments (X: so far; Z: as counted at close).
+	// v41: cash taken against customer tabs (walk-in payments and tabs
+	// settled in cash) and cash handed back for returns in this shift.
+	TabCashCents     int64 `json:"tabCashCents"`
+	CashRefundsCents int64 `json:"cashRefundsCents"`
+	// ExpectedCash is what should be IN the drawer: opening float + cash
+	// sales + tab cash - cash refunds (X: so far; Z: as counted at close).
 	ExpectedCashCents int64 `json:"expectedCashCents"`
 	CountedCents      int64 `json:"countedCents"`
 	VarianceCents     int64 `json:"varianceCents"`
@@ -268,7 +275,8 @@ func (s *Service) GetShiftReport(shiftID int64) (*ShiftReport, error) {
 		}
 	}
 	rep.GrossCents = rep.CashCents + rep.MpesaCents + rep.PaystackCents + rep.CreditCents + rep.OtherCents
-	rep.ExpectedCashCents = shift.OpeningFloatCents + rep.CashCents
+	rep.TabCashCents, rep.CashRefundsCents = s.drawerMoves(shift.UserID, openedRaw, endRaw)
+	rep.ExpectedCashCents = shift.OpeningFloatCents + rep.CashCents + rep.TabCashCents - rep.CashRefundsCents
 
 	_ = s.db.QueryRow(s.db.Rebind(`
                 SELECT COUNT(*) FROM orders
@@ -299,4 +307,53 @@ func (s *Service) CurrentShiftReport(userID int64) (*ShiftReport, error) {
 		return nil, ErrNotFound
 	}
 	return s.GetShiftReport(shift.ID)
+}
+
+// Drawer move kinds (v41, table drawer_moves). Amounts are signed: cash in
+// is positive, cash out is negative.
+const (
+	DrawerTabPayment = "TAB_PAYMENT" // walk-in cash against a customer tab
+	DrawerTabSettle  = "TAB_SETTLE"  // a tab order settled in cash
+	DrawerCashRefund = "CASH_REFUND" // cash handed back for a return
+)
+
+// recordDrawerMoveTx notes cash that went into (+) or out of (-) the
+// drawer outside a sale's own cash payment, for the user handling it.
+func recordDrawerMoveTx(s *Service, tx *sql.Tx, userID int64, kind string, amountCents int64, ref string) error {
+	if amountCents == 0 {
+		return nil
+	}
+	_, err := tx.Exec(s.db.Rebind(`INSERT INTO drawer_moves (user_id, kind, amount_cents, ref, created_at) VALUES (?, ?, ?, ?, ?)`),
+		userID, kind, amountCents, truncStr(ref, 120), nowStamp())
+	return err
+}
+
+// drawerMoves sums one user's drawer moves in [from, to) (to "" = open
+// ended): cash taken against tabs, and cash refunded (as a positive number).
+func (s *Service) drawerMoves(userID int64, from, to string) (tabIn, refundsOut int64) {
+	q := `SELECT kind, COALESCE(SUM(amount_cents),0) FROM drawer_moves WHERE user_id = ? AND created_at >= ?`
+	args := []any{userID, from}
+	if to != "" {
+		q += ` AND created_at < ?`
+		args = append(args, to)
+	}
+	rows, err := s.db.Query(s.db.Rebind(q+` GROUP BY kind`), args...)
+	if err != nil {
+		return 0, 0
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var sum int64
+		if rows.Scan(&kind, &sum) != nil {
+			break
+		}
+		switch kind {
+		case DrawerCashRefund:
+			refundsOut += -sum
+		default:
+			tabIn += sum
+		}
+	}
+	return tabIn, refundsOut
 }

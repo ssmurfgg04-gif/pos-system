@@ -60,8 +60,14 @@ minutes, the runbook is out of date.
 - Forgot password: the login screen's reset path (one-time code via a
   device already signed in, or `ledgerpos reset-owner` from the CLI on the
   till — requires physical access, by design).
-- App will not boot: install the previous version from Releases (the OTA
-  rollback path in `internal/services/update_rollback.go` also stages the
+- App will not boot after an update: from v1.14 on Windows the new build
+  rolls itself back when its database upgrade fails on first start
+  (`internal/handlers/update_autorollback.go`): it restores the pre-update
+  data and program, starts the previous version, keeps the failed files in
+  `backups/failed-update-*`, and won't auto-install that version again
+  (`update-skip.json`). It refuses when a sale was recorded since the update
+  or the archive is over two days old. Otherwise install the previous
+  version from Releases (Settings → System → Undo update also stages the
   last good version), then report the bug.
 
 ## Security posture (what an attacker gets)

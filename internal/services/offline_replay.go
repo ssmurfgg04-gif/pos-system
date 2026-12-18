@@ -109,6 +109,23 @@ func (s *Service) productChangedSince(productID int64, t time.Time) bool {
 	return !u.IsZero() && u.After(t)
 }
 
+// shelfPriceAt is the product's shelf price at time t: the old price of
+// the first recorded change after t, or current when nothing changed
+// since (v42 price history).
+func (s *Service) shelfPriceAt(productID int64, t time.Time, current int64) int64 {
+	if t.IsZero() {
+		return current
+	}
+	var old int64
+	err := s.db.QueryRow(s.db.Rebind(`SELECT old_price_cents FROM product_price_history
+                WHERE product_id = ? AND changed_at > ? ORDER BY changed_at, id LIMIT 1`),
+		productID, t.UTC().Format(nowStampLayout)).Scan(&old)
+	if err != nil {
+		return current
+	}
+	return old
+}
+
 func parseLooseStamp(v string) time.Time {
 	for _, layout := range []string{nowStampLayout, time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
 		if t, err := time.Parse(layout, strings.TrimSpace(v)); err == nil {

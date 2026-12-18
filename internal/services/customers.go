@@ -446,6 +446,10 @@ func (s *Service) RecordCustomerPayment(customerID, amountCents int64, note stri
 		-amountCents, 0, note, p.ID); err != nil {
 		return nil, err
 	}
+	// The cash went into this drawer: the shift close must expect it (v41).
+	if err := recordDrawerMoveTx(s, tx, p.ID, DrawerTabPayment, amountCents, fmt.Sprintf("customer %d", customerID)); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -517,7 +521,7 @@ func (s *Service) SettleTab(orderID int64, method, receiptCode string, p *auth.P
 			return nil, fmt.Errorf("receipt code required for M-Pesa settle")
 		}
 		// Reuse the manual-confirm path (receipt validation + dedupe).
-		if _, err := s.ManualConfirm(orderID, receiptCode, p); err != nil {
+		if _, err := s.manualConfirm(orderID, receiptCode, p, true); err != nil {
 			return nil, err
 		}
 		result, err = s.GetOrder(orderID)
@@ -547,6 +551,13 @@ func (s *Service) SettleTab(orderID int64, method, receiptCode string, p *auth.P
 		if err := recordLedgerTx(tx, s.db.Rebind, customerID, orderID, models.LedgerPayment,
 			-result.TotalCents, 0, "tab settled "+result.Number, p.ID); err != nil {
 			return result, err
+		}
+		// A cash settle puts the money in this drawer (v41). Same
+		// once-only guard as the ledger row above.
+		if method == models.MethodCash {
+			if err := recordDrawerMoveTx(s, tx, p.ID, DrawerTabSettle, pay.AmountCents, result.Number); err != nil {
+				return result, err
+			}
 		}
 		if err := tx.Commit(); err != nil {
 			return result, err

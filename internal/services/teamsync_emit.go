@@ -40,14 +40,7 @@ func (s *Service) EmitOrder(orderID int64) {
 		InvoiceNumber: order.InvoiceNumber,
 		CreatedAt:     order.CreatedAt, PaidAt: order.PaidAt,
 		VoidedAt: order.VoidedAt, VoidReason: order.VoidReason,
-		Items: []struct {
-			SKU       string `json:"sku"`
-			Name      string `json:"name"`
-			QtyMilli  int64  `json:"qtyMilli"`
-			UnitPrice int64  `json:"unitPriceCents"`
-			LineTotal int64  `json:"lineTotalCents"`
-			CostCents int64  `json:"costCents"` // v1.7.0: unit cost snapshot at sale time
-		}{},
+		Items: []orderEventItem{},
 		Payments: []struct {
 			Method      string `json:"method"`
 			Amount      int64  `json:"amountCents"`
@@ -59,14 +52,11 @@ func (s *Service) EmitOrder(orderID int64) {
 		}{},
 	}
 	for _, it := range order.Items {
-		oe.Items = append(oe.Items, struct {
-			SKU       string `json:"sku"`
-			Name      string `json:"name"`
-			QtyMilli  int64  `json:"qtyMilli"`
-			UnitPrice int64  `json:"unitPriceCents"`
-			LineTotal int64  `json:"lineTotalCents"`
-			CostCents int64  `json:"costCents"`
-		}{it.SKU, it.Name, it.QtyMilli, it.UnitPriceCents, it.LineTotalCents, it.CostCents})
+		oe.Items = append(oe.Items, orderEventItem{
+			SKU: it.SKU, Name: it.Name, QtyMilli: it.QtyMilli, UnitPrice: it.UnitPriceCents,
+			LineTotal: it.LineTotalCents, CostCents: it.CostCents,
+			TaxType: it.TaxType, TaxRate: it.TaxRate, TaxCents: it.TaxCents, PaidCents: it.PaidCents,
+		})
 	}
 	for _, pm := range order.Payments {
 		oe.Payments = append(oe.Payments, struct {
@@ -356,13 +346,32 @@ func (s *Service) EmitReturn(doc *models.ReturnDoc) {
 	if doc == nil || doc.ClientUUID == "" {
 		return
 	}
+	// lineIndex is the line's position in the sale (order_items by id):
+	// order item ids are per till, positions are the same everywhere
+	// because applyOrder inserts the lines in the sale's order.
+	pos := map[int64]int{}
+	if rows, err := s.db.Query(s.db.Rebind(`SELECT id FROM order_items WHERE order_id = ? ORDER BY id`), doc.OrderID); err == nil {
+		i := 0
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				pos[id] = i
+			}
+			i++
+		}
+		rows.Close()
+	}
 	items := []map[string]any{}
 	for _, it := range doc.Items {
-		items = append(items, map[string]any{
+		m := map[string]any{
 			"orderItemId": it.OrderItemID, "sku": it.SKU, "name": it.Name,
 			"qtyMilli": it.QtyMilli, "unitPriceCents": it.UnitPriceCents,
 			"lineTotalCents": it.LineTotalCents,
-		})
+		}
+		if i, ok := pos[it.OrderItemID]; ok {
+			m["lineIndex"] = i
+		}
+		items = append(items, m)
 	}
 	s.Emit("return", "upsert", map[string]any{
 		"clientUuid": doc.ClientUUID, "number": doc.Number,
