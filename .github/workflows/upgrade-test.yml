@@ -2,7 +2,7 @@ name: Upgrade test to v1.15 (throwaway, not for merge)
 
 on:
   push:
-    branches: [ci/upgrade-test-v115]
+    branches: [ci/upgrade-test-v115b]
 
 jobs:
   upgrade:
