@@ -245,3 +245,34 @@ export function kenyaStamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${k.getUTCFullYear()}${p(k.getUTCMonth() + 1)}${p(k.getUTCDate())}${p(k.getUTCHours())}${p(k.getUTCMinutes())}${p(k.getUTCSeconds())}`
 }
+
+// ---- KRA answer codes --------------------------------------------------------
+// One place decides what a KRA resultCd means, so the edge function and the
+// tests agree. Success has been seen as "000", "00" and "0000" depending on
+// the VSCU/OSCU build; "001" is "no search result", a success for lookups.
+// "994" means KRA already holds an invoice with this number: the sale is not
+// refused, it was signed on an earlier send whose answer we never saw.
+export const KRA_OK_CODES = new Set(["000", "001", "00", "0000"]);
+export const KRA_DUPLICATE_CODE = "994";
+
+export interface KraOutcome {
+  ok: boolean;        // accepted (or a duplicate that came back with its signature)
+  duplicate: boolean; // KRA already has this invoice
+  retry: boolean;     // worth sending again later
+}
+
+export function classifyKra(httpStatus: number, resultCd: unknown, data?: any): KraOutcome {
+  const code = String(resultCd ?? "").trim();
+  if (KRA_OK_CODES.has(code)) return { ok: true, duplicate: false, retry: false };
+  if (code === KRA_DUPLICATE_CODE) {
+    // Some builds return the original signature with the duplicate answer:
+    // then the invoice is simply signed. Without it the number is parked for
+    // reconciling (never released, never retried as a new sale).
+    const signed = !!(data && typeof data === "object" && String(data.rcptSign ?? "").trim());
+    return { ok: signed, duplicate: true, retry: false };
+  }
+  // 89x client/transport, 999 unknown, 5xx, no code at all: worth retrying.
+  // Other 9xx are validation refusals: not.
+  const retry = httpStatus >= 500 || /^89\d$/.test(code) || code === "999" || code === "";
+  return { ok: false, duplicate: false, retry };
+}

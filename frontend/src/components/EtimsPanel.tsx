@@ -3,7 +3,7 @@
 // back to, and watch the send queue. Sales are signed in the background;
 // checkout never waits on KRA.
 import { useEffect, useState } from 'react'
-import { api, EtimsClass, EtimsStatus } from '../lib/api'
+import { api, EtimsClass, EtimsStatus, KraReadiness } from '../lib/api'
 import { Button, Field, Input, Select, Spinner, StatusPill } from './ui'
 import { toast } from '../stores/toasts'
 import { ReceiptText, RotateCcw, Search } from 'lucide-react'
@@ -67,6 +67,8 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
           </p>
         </div>
       </div>
+
+      {st?.readiness && <Readiness r={st.readiness} />}
 
       {st?.branchWarning && (
         <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-3 text-[13px] text-ink space-y-2">
@@ -252,5 +254,27 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
         </ul>
       )}
     </div>
+  )
+}
+
+// v1.15: one score out of 100 and a line per check, so the owner sees what
+// stands between the shop and clean KRA records.
+export function Readiness({ r }: { r: KraReadiness }) {
+  const tone = r.score >= 90 ? 'text-paid-text' : r.score >= 60 ? 'text-ink' : 'text-danger-text'
+  return (
+    <section className="rounded-card border-2 border-line p-4 space-y-2" aria-label="KRA readiness">
+      <div className="flex items-baseline gap-2">
+        <span className={`text-2xl font-bold tabular-nums ${tone}`}>{r.score}</span>
+        <span className="text-[13px] text-ink-muted">/ 100 ready for KRA</span>
+      </div>
+      <ul className="space-y-1 text-[13px]">
+        {r.checks.map((c) => (
+          <li key={c.key} className="flex gap-2">
+            <span aria-hidden className={c.ok ? 'text-paid-text' : 'text-danger-text'}>{c.ok ? '✓' : '•'}</span>
+            <span><b className="text-ink">{c.label}</b> <span className="text-ink-muted">({c.points}/{c.max})</span> <span className="text-ink-muted">{c.detail}</span></span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

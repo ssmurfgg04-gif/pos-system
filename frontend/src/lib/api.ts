@@ -549,7 +549,12 @@ export interface EtimsStatus {
   cloudError?: string
   /** v1.14.1: another till of this team calls itself another shop. */
   branchWarning?: string
+  /** v1.15: the owner's "ready for KRA" score out of 100. */
+  readiness?: KraReadiness
 }
+
+export interface ReadinessCheck { key: string; label: string; ok: boolean; points: number; max: number; detail: string }
+export interface KraReadiness { score: number; checks: ReadinessCheck[] }
 
 export interface EtimsClass { code: string; name: string; level: number; taxType: string }
 

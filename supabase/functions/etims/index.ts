@@ -15,7 +15,7 @@
 //   stock    { clientRef, sarTyCd, occurredAt, line: {...}, remainQtyMilli }
 //
 // Responses: { ok: true, ... } | { ok: false, error, retry? }
-import { buildSale, itemCode, kenyaStamp, qtyUnitFor, receiptQrUrl, TaxType } from "./payload.ts";
+import { buildSale, classifyKra, itemCode, kenyaStamp, qtyUnitFor, receiptQrUrl, TaxType } from "./payload.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -94,15 +94,13 @@ async function kra(env: Env, path: string, body: unknown, d?: Pick<Device, "tin"
   try {
     const r = await fetch(`${KRA[env]}${path}`, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
     const j = await r.json().catch(() => null);
-    if (!j) return { ok: false, retry: true, code: String(r.status), msg: `KRA answered ${r.status}`, data: null, raw: null };
+    if (!j) return { ok: false, retry: true, duplicate: false, code: String(r.status), msg: `KRA answered ${r.status}`, data: null, raw: null };
     const code = String(j.resultCd ?? "");
-    // 000 success; 001 "no search result" is a success for lookups.
-    const ok = code === "000" || code === "001";
-    // 89x client/transport, 999 unknown, 5xx: worth retrying. 9xx validation: not.
-    const retry = !ok && (r.status >= 500 || /^89\d$/.test(code) || code === "999" || code === "");
-    return { ok, retry, code, msg: String(j.resultMsg ?? ""), data: j.data ?? null, raw: j };
+    // See classifyKra: 000/00/0000/001 ok, 994 duplicate, 89x/999/5xx retry.
+    const { ok, retry, duplicate } = classifyKra(r.status, code, j.data);
+    return { ok, retry, duplicate, code, msg: String(j.resultMsg ?? ""), data: j.data ?? null, raw: j };
   } catch (e) {
-    return { ok: false, retry: true, code: "net", msg: `KRA unreachable: ${String(e).slice(0, 120)}`, data: null, raw: null };
+    return { ok: false, retry: true, duplicate: false, code: "net", msg: `KRA unreachable: ${String(e).slice(0, 120)}`, data: null, raw: null };
   }
 }
 
@@ -418,6 +416,14 @@ async function sale(team: string, b: any) {
     if (r.retry) {
       await patchInvoice(team, clientRef, kind, { response: r.raw });
       return { status: 503, body: { ok: false, error: `KRA: ${r.msg || r.code}`, code: r.code, retry: true } };
+    }
+    if (r.duplicate) {
+      // KRA says it already has this number but sent no signature back:
+      // the number is spent at KRA, so it is never handed to another sale.
+      await patchInvoice(team, clientRef, kind, {
+        status: "rejected", response: { ...(r.raw ?? {}), reconcile: "KRA already has this invoice number (994): fetch its signature from KRA, number not reused" },
+      });
+      return { status: 409, body: { ok: false, error: `invoice ${res.invc_no} is already at KRA and needs reconciling`, code: r.code, retry: false } };
     }
     await patchInvoice(team, clientRef, kind, { status: "rejected", response: r.raw });
     await rpc("etims_release_invoice", { p_team: team, p_client_ref: clientRef, p_kind: kind });

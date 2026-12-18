@@ -737,6 +737,24 @@ function audit(userId: number, username: string, action: string, entity: string,
   if (d.audit.length > 300) d.audit.length = 300
 }
 
+// v1.15 KRA readiness, same weights as services/kra_readiness.go.
+function demoKraReadiness(d: DemoDB, on: boolean) {
+  const pin = String(d.settings.kra_pin || '').toUpperCase()
+  const pinOk = /^[A-Z]\d{9}[A-Z]$/.test(pin)
+  const active = d.products.filter((p) => (p as { isActive?: boolean }).isActive !== false)
+  const noClass = active.filter((p) => !String((p as { etimsClsCd?: string }).etimsClsCd || '').trim()).length
+  const hasDefault = !!String(d.settings.etims_cls || '').trim()
+  const itemPts = active.length === 0 || noClass === 0 || hasDefault ? 20 : Math.floor((20 * (active.length - noClass)) / active.length)
+  const checks = [
+    { key: 'connected', label: 'eTIMS connected', ok: on, points: on ? 30 : 0, max: 30, detail: on ? 'Sales are being signed by KRA.' : "Connect this shop's OSCU device in Settings → eTIMS." },
+    { key: 'pin', label: 'Business KRA PIN', ok: pinOk, points: pinOk ? 15 : 0, max: 15, detail: pinOk ? `PIN ${pin} is in the right format.` : 'No valid KRA PIN is saved.' },
+    { key: 'items', label: 'Products have KRA item classes', ok: itemPts === 20, points: itemPts, max: 20, detail: itemPts === 20 ? 'Every product sends with a KRA item class.' : `${noClass} product(s) have no KRA item class and there is no shop default.` },
+    { key: 'queue', label: 'Send queue clear', ok: true, points: 25, max: 25, detail: 'Nothing is stuck.' },
+    { key: 'branch', label: 'Tills report as one branch', ok: true, points: 10, max: 10, detail: 'No sign of a second branch on this device.' },
+  ]
+  return { score: checks.reduce((a, c) => a + c.points, 0), checks }
+}
+
 function nowIso() {
   return new Date().toISOString().slice(0, 19)
 }
@@ -2958,6 +2976,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
           mrcNo: 'WIS01000001', defaultClsCd: d.settings.etims_cls || '', nextInvoiceNo: 1,
         } : { connected: false },
         signed: 0, pending: 0, failed: 0, lastError: '',
+        readiness: demoKraReadiness(d, on),
       }
     }
     if (m === 'GET' && p === '/etims/classes') {
