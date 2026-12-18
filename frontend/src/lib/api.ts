@@ -1274,3 +1274,39 @@ export interface PaymentConfig {
   loyaltyPointCents?: number
   loyaltyMaxPercent?: number
 }
+
+// ---- v1.15 receivables: debt ageing, statements, M-Pesa tab prompt ----
+export interface AgeingBuckets { current: number; d31to60: number; d61to90: number; over90: number }
+export interface CustomerAgeing {
+  customerId: number
+  name: string
+  phone: string
+  balanceCents: number
+  creditLimitCents: number
+  buckets: AgeingBuckets
+  oldestDays: number
+  lastPaymentAt?: string
+}
+export interface AgeingReport { asOf: string; totals: AgeingBuckets; customers: CustomerAgeing[] }
+export interface StatementLine {
+  at: string
+  kind: string
+  description: string
+  orderId?: number
+  chargeCents: number
+  paidCents: number
+  balanceCents: number
+}
+export interface OpenTab { orderId: number; number: string; amountCents: number; createdAt: string }
+export interface CustomerStatement {
+  customer: Customer
+  from: string
+  to: string
+  openingCents: number
+  chargesCents: number
+  paymentsCents: number
+  closingCents: number
+  lines: StatementLine[]
+  ageing: AgeingBuckets
+  openTabs: OpenTab[]
+}

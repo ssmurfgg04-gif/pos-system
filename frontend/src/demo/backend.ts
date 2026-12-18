@@ -774,6 +774,57 @@ function demoApprove(d: DemoDB, user: DemoUser, perms: string[], perm: string, b
   return a.fullName || a.username
 }
 
+// v1.15 FIFO debt ageing (services/receivables.go ageMoves)
+function demoAgeCustomer(d: DemoDB, c: DemoDB['customers'][number]) {
+  const now = Date.now()
+  const days = (at: string) => Math.max(0, Math.floor((now - Date.parse(at.endsWith('Z') ? at : at + 'Z')) / 86400000))
+  const queue: { at: string; left: number }[] = []
+  let spare = 0
+  let lastPay = ''
+  for (const e of d.ledger.filter((x) => x.customerId === c.id && x.amountCents !== 0).sort((a, b) => a.id - b.id)) {
+    if (e.amountCents > 0) {
+      let left = e.amountCents
+      const use = Math.min(spare, left)
+      spare -= use
+      left -= use
+      if (left > 0) queue.push({ at: e.createdAt, left })
+      continue
+    }
+    if (e.kind === 'payment') lastPay = e.createdAt
+    let pay = -e.amountCents
+    while (pay > 0 && queue.length) {
+      const use = Math.min(pay, queue[0].left)
+      queue[0].left -= use
+      pay -= use
+      if (queue[0].left === 0) queue.shift()
+    }
+    spare += pay
+  }
+  const buckets = { current: 0, d31to60: 0, d61to90: 0, over90: 0 }
+  const balance = Math.max(c.balanceCents, 0)
+  let open = queue.reduce((a, q) => a + q.left, 0)
+  if (balance > open) queue.unshift({ at: new Date(now - 91 * 86400000).toISOString().slice(0, 19), left: balance - open })
+  while (open > balance && queue.length) {
+    const use = Math.min(open - balance, queue[0].left)
+    queue[0].left -= use
+    open -= use
+    if (queue[0].left === 0) queue.shift()
+  }
+  if (balance > 0) {
+    for (const q of queue) {
+      const n = days(q.at)
+      if (n <= 30) buckets.current += q.left
+      else if (n <= 60) buckets.d31to60 += q.left
+      else if (n <= 90) buckets.d61to90 += q.left
+      else buckets.over90 += q.left
+    }
+  }
+  return {
+    customerId: c.id, name: c.name, phone: c.phone, balanceCents: balance, creditLimitCents: c.creditLimitCents,
+    buckets, oldestDays: balance > 0 && queue.length ? days(queue[0].at) : 0, lastPaymentAt: lastPay || undefined,
+  }
+}
+
 // smallest positive of a role cap and a till setting (0 = no cap)
 function demoCap(role: number | undefined, setting: string | undefined): number {
   const caps = [Number(role) || 0, Number(setting) || 0].filter((c) => c > 0)
@@ -2150,6 +2201,26 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     persist()
     return orderDTO(o) as T
   }
+  // v1.15: M-Pesa prompt for a tab from the customer screen. The demo has
+  // no phone to prompt, so the customer "pays" at once.
+  const settleStkMatch = p.match(/^\/orders\/(\d+)\/settle-stk$/)
+  if (m === 'POST' && settleStkMatch) {
+    requirePerm(perms, 'pos.sell')
+    const o = d.orders.find((x) => x.id === Number(settleStkMatch[1]))
+    if (!o) throw new ApiError(404, 'order not found')
+    if (o.status !== 'PENDING') throw new ApiError(409, `this tab is already ${o.status}`)
+    const tabPay = o.payments.find((pay) => pay.method === 'account' && pay.status === 'PENDING')
+    if (!tabPay || !o.customerId) throw new ApiError(409, 'order has no pending tab payment')
+    const norm = String(body?.phone || '').replace(/[\s-]/g, '').replace(/^\+/, '').replace(/^0/, '254')
+    if (!/^254[17]\d{8}$/.test(norm)) throw new ApiError(400, 'customer phone: a valid Safaricom number is required')
+    tabPay.mode = 'stk'
+    tabPay.phone = norm
+    completeOrder(o.id, { method: 'mpesa', mode: 'stk', receipt: 'DEMO' + Math.random().toString(36).slice(2, 8).toUpperCase() })
+    postLedger(o.customerId, o.id, 'payment', -tabPay.amountCents, 0, `tab settled ${o.number}`, user.id)
+    audit(user.id, user.username, 'TAB_SETTLED', 'order', o.number, 'mpesa prompt')
+    persist()
+    return orderDTO(o) as T
+  }
   const settleMatch = p.match(/^\/orders\/(\d+)\/settle$/)
   if (m === 'POST' && settleMatch) {
     requirePerm(perms, 'pos.sell')
@@ -2512,6 +2583,47 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     audit(user.id, user.username, 'CUSTOMER_CREATED', 'customer', String(c.id), name)
     persist()
     return customerDTO(c) as T
+  }
+  // v1.15 receivables (services/receivables.go)
+  if (m === 'GET' && p === '/receivables/ageing') {
+    requirePerm(perms, 'customers.view')
+    const rows = d.customers.filter((c) => c.balanceCents > 0).map((c) => demoAgeCustomer(d, c))
+    rows.sort((a, b) => b.buckets.over90 - a.buckets.over90 || b.oldestDays - a.oldestDays || b.balanceCents - a.balanceCents)
+    const totals = { current: 0, d31to60: 0, d61to90: 0, over90: 0 }
+    for (const r of rows) for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += r.buckets[k]
+    return { asOf: nowIso(), totals, customers: rows } as T
+  }
+  const stmtMatch = p.match(/^\/customers\/(\d+)\/statement$/)
+  if (m === 'GET' && stmtMatch) {
+    requirePerm(perms, 'customers.view')
+    const c = d.customers.find((x) => x.id === Number(stmtMatch[1]))
+    if (!c) throw new ApiError(404, 'customer not found')
+    const to = q.get('to') || new Date().toISOString().slice(0, 10)
+    const from = q.get('from') || new Date(Date.parse(to) - 30 * 86400000).toISOString().slice(0, 10)
+    if (from > to) throw new ApiError(400, 'the start date is after the end date')
+    const rows = d.ledger.filter((e) => e.customerId === c.id && e.amountCents !== 0).sort((a, b) => a.id - b.id)
+    let opening = 0
+    for (const e of rows) if (e.createdAt.slice(0, 10) < from) opening += e.amountCents
+    let bal = opening, charges = 0, payments = 0
+    const lines = rows.filter((e) => e.createdAt.slice(0, 10) >= from && e.createdAt.slice(0, 10) <= to).map((e) => {
+      bal += e.amountCents
+      if (e.amountCents > 0) charges += e.amountCents
+      else payments -= e.amountCents
+      const num = e.orderId ? d.orders.find((o) => o.id === e.orderId)?.number : ''
+      const label = e.kind === 'charge' ? 'Sale on account' : e.kind === 'payment' ? 'Payment' : e.kind === 'opening' ? 'Opening balance' : 'Adjustment'
+      return {
+        at: e.createdAt, kind: e.kind, description: num ? `${label} ${num}` : label, orderId: e.orderId || undefined,
+        chargeCents: Math.max(e.amountCents, 0), paidCents: Math.max(-e.amountCents, 0), balanceCents: bal,
+      }
+    })
+    const openTabs = d.orders
+      .filter((o) => o.customerId === c.id && o.status === 'PENDING')
+      .flatMap((o) => o.payments.filter((pay) => pay.method === 'account' && pay.status === 'PENDING')
+        .map((pay) => ({ orderId: o.id, number: o.number, amountCents: pay.amountCents, createdAt: o.createdAt })))
+    return {
+      customer: customerDTO(c), from, to, openingCents: opening, chargesCents: charges, paymentsCents: payments,
+      closingCents: bal, lines, ageing: demoAgeCustomer(d, c).buckets, openTabs,
+    } as T
   }
   const custMatch = p.match(/^\/customers\/(\d+)(\/(ledger|payments|adjustments))?$/)
   if (custMatch) {

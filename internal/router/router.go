@@ -172,6 +172,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/orders/checkout", perm("pos.sell"), h.Checkout)
 	authd.POST("/orders/:id/void", perm("pos.void"), h.VoidOrder)
 	authd.POST("/orders/:id/settle", perm("pos.sell"), h.SettleTab)
+	authd.POST("/orders/:id/settle-stk", perm("pos.sell"), h.SettleTabSTK) // v1.15
 	authd.POST("/orders/:id/stkpush", perm("pos.sell"), h.RetrySTK)
 	authd.POST("/orders/:id/manual", perm("payments.manual"), h.ManualConfirm)
 	authd.POST("/orders/:id/recheck", perm("pos.sell"), h.OrderRecheck)
@@ -279,6 +280,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	custv.GET("/customers", h.ListCustomers)
 	custv.GET("/customers/:id/ledger", h.CustomerLedger)
 	custv.GET("/customers/:id/orders", h.CustomerOrders)
+	custv.GET("/customers/:id/statement", h.CustomerStatement) // v1.15
+	custv.GET("/receivables/ageing", h.DebtAgeing)             // v1.15
 	custm := authd.Group("", perm("customers.manage"))
 	custm.POST("/customers", h.CreateCustomer)
 	custm.PUT("/customers/:id", h.UpdateCustomer)

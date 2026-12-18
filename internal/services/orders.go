@@ -1458,8 +1458,23 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 			return nil, err
 		}
 	}
+	// v1.15: an M-Pesa prompt sent from the customer screen to settle a tab
+	// completes here. The tab's own leg is closed and the payment goes on
+	// the customer's account in this same transaction, so the debt can
+	// never be paid by M-Pesa and still show as owed.
+	tabSettled := false
+	if won == 1 && payMethod == models.MethodMpesa {
+		var err error
+		if tabSettled, err = s.settleTabLegTx(tx, orderID); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+	if tabSettled {
+		s.emitLedgerForOrder(orderID)
+		s.Audit(0, "system", "TAB_SETTLED", "order", fmt.Sprint(orderID), "mpesa prompt")
 	}
 
 	order, err := s.GetOrder(orderID)

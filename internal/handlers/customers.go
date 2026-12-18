@@ -218,3 +218,49 @@ func (h *H) CustomerOrders(c *gin.Context) {
 	}
 	h.ok(c, orders)
 }
+
+// DebtAgeing (customers.view, v1.15) — who owes, split by 0–30, 31–60,
+// 61–90 and over 90 days, oldest debt first.
+func (h *H) DebtAgeing(c *gin.Context) {
+	rep, err := h.svc(c).DebtAgeing()
+	if err != nil {
+		h.mapErr(c, err)
+		return
+	}
+	h.ok(c, rep)
+}
+
+// CustomerStatement (customers.view, v1.15) — ?from=YYYY-MM-DD&to=YYYY-MM-DD.
+func (h *H) CustomerStatement(c *gin.Context) {
+	id, ok := h.pathID(c, "id")
+	if !ok {
+		return
+	}
+	st, err := h.svc(c).CustomerStatementFor(id, c.Query("from"), c.Query("to"))
+	if err != nil {
+		h.mapErr(c, err)
+		return
+	}
+	h.ok(c, st)
+}
+
+// SettleTabSTK (pos.sell, v1.15) — send an M-Pesa prompt for one tab sale.
+func (h *H) SettleTabSTK(c *gin.Context) {
+	id, ok := h.pathID(c, "id")
+	if !ok {
+		return
+	}
+	var body struct {
+		Phone string `json:"phone" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		h.fail(c, 400, "phone is required")
+		return
+	}
+	order, err := h.svc(c).SettleTabSTK(c.Request.Context(), id, body.Phone, h.principal(c))
+	if err != nil {
+		h.mapErr(c, err)
+		return
+	}
+	h.ok(c, order)
+}

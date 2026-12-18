@@ -14,6 +14,7 @@ import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusP
 import { toast } from '../stores/toasts'
 import { BookUser, Ticket, ReceiptText } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
+import { DebtAgeingCard, StatementView } from '../components/Receivables'
 
 // Older backends may not send the prepaid balance yet — optional locally so
 // the shared Customer type stays untouched.
@@ -47,6 +48,8 @@ export function Customers() {
   const [redeemFor, setRedeemFor] = useState<CustomerRow | null>(null)
   const [historyFor, setHistoryFor] = useState<CustomerRow | null>(null)
   const [history, setHistory] = useState<OrderSummary[] | null>(null)
+  const [statementFor, setStatementFor] = useState<{ id: number; name: string } | null>(null)
+  const [ageingKey, setAgeingKey] = useState(0)
 
   const load = async (q = search) => {
     try {
@@ -130,6 +133,7 @@ export function Customers() {
                   <span className="inline-flex items-center gap-1">
                     <Button size="sm" variant="ghost" onClick={() => openHistory(c)}>History</Button>
                     <Button size="sm" variant="ghost" onClick={() => openLedger(c)}>Ledger</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setStatementFor({ id: c.id, name: c.name })}>Statement</Button>
                     {canCredit && <Button size="sm" variant="ghost" onClick={() => setCreditFor(c)}>Top up credit</Button>}
                     {canCredit && <Button size="sm" variant="ghost" onClick={() => setRedeemFor(c)}>Redeem gift card</Button>}
                     {manage && <Button size="sm" variant="ghost" onClick={() => setOpeningFor(c)}>Opening balance</Button>}
@@ -145,6 +149,12 @@ export function Customers() {
 
       <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New customer' : 'Edit customer'}>
         {editing && <CustomerForm initial={editing === 'new' ? null : editing} onDone={() => { setEditing(null); load() }} />}
+      </Modal>
+
+      <DebtAgeingCard key={ageingKey} onStatement={(id, name) => setStatementFor({ id, name })} />
+
+      <Modal open={statementFor !== null} onClose={() => setStatementFor(null)} title={statementFor ? `Statement, ${statementFor.name}` : 'Statement'} size="lg">
+        {statementFor && <StatementView customerId={statementFor.id} onChanged={() => { load(); setAgeingKey((k) => k + 1) }} />}
       </Modal>
 
       <Modal open={historyFor !== null} onClose={() => { setHistoryFor(null); setHistory(null) }} title={historyFor ? `Purchases, ${historyFor.name}` : 'Purchase history'} size="lg">
