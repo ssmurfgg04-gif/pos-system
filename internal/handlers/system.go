@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -240,6 +241,14 @@ func (h *H) AutoApplyTick(ctx context.Context) {
 	// manually). A release pulled after it was staged is not installed.
 	if !h.Updater.Available() || !h.Updater.HasVerifiedAsset() {
 		return
+	}
+	// A version whose upgrade already failed here and was rolled back
+	// (v1.14 auto-rollback) is never installed again by itself; the
+	// owner can still install it by hand, and a newer release clears it.
+	if p := h.DB.Path(); p != "" {
+		if skip := skippedUpdate(filepath.Dir(p)); skip != "" && sameVersion(skip, fmt.Sprint(h.Updater.Status()["latest"])) {
+			return
+		}
 	}
 	if !h.Updater.StagedIsCurrent() {
 		dlCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)

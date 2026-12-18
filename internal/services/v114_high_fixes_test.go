@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"posapp/internal/auth"
 	"posapp/internal/models"
@@ -267,5 +268,73 @@ func TestV114EtimsReachesEveryTill(t *testing.T) {
 	}
 	if !b.EtimsEnabled() {
 		t.Fatal("a cashier's config event switched eTIMS off")
+	}
+}
+
+// Review #6: typing an M-Pesa receipt code on a tab sale (instead of
+// tapping Settle) marked the sale paid but left the customer's balance,
+// so they were billed again.
+func TestV114ReceiptCodeOnTabClearsBalance(t *testing.T) {
+	f := newMoneyTill(t)
+	order, err := f.checkout(models.MethodAccount, f.cust.ID, "v114-tab-code")
+	if err != nil {
+		t.Fatalf("tab checkout: %v", err)
+	}
+	if f.balance(f.cust.ID) != 60000 {
+		t.Fatalf("balance after charge = %d, want 60000", f.balance(f.cust.ID))
+	}
+	o, err := f.s.ManualConfirm(order.ID, "QAB1C2D3E4", f.principal())
+	if err != nil {
+		t.Fatalf("manual confirm: %v", err)
+	}
+	if o.Status != models.OrderPaid {
+		t.Fatalf("status = %s, want PAID", o.Status)
+	}
+	if got := f.balance(f.cust.ID); got != 0 {
+		t.Fatalf("balance after the code = %d, want 0 (the tab is paid)", got)
+	}
+}
+
+// Review #4: an offline upload could claim any price once the product had
+// been edited at all. Only a price the shelf really had then is kept.
+func TestV114OfflineUploadCannotNameAnyPrice(t *testing.T) {
+	s, p, prod := replayFixture(t) // shelf 500
+	captured := time.Now().Add(-2 * time.Hour).UTC()
+	// The product is edited after the sale, but its price never changes.
+	s.db.Exec(`UPDATE products SET name = 'Renamed', updated_at = ? WHERE id = ?`, time.Now().UTC().Format(nowStampLayout), prod)
+	res := s.Sync(context.Background(), p, []models.CheckoutRequest{{
+		Items:             []models.CheckoutItem{{ProductID: prod, QtyMilli: 1000, UnitPriceCents: 1}},
+		PaymentMethod:     models.MethodCash,
+		ClientUUID:        "v114-any-price",
+		OfflineCapturedAt: captured.Format(time.RFC3339Nano),
+	}})
+	if res[0].Error == "" {
+		o, _ := s.GetOrder(res[0].OrderID)
+		t.Fatalf("an invented offline price was accepted: total %d", o.TotalCents)
+	}
+	// A real price change: the old shelf price is still honoured.
+	s.db.Exec(`UPDATE products SET price_cents = 700, updated_at = ? WHERE id = ?`, time.Now().UTC().Format(nowStampLayout), prod)
+	res = s.Sync(context.Background(), p, []models.CheckoutRequest{{
+		Items:             []models.CheckoutItem{{ProductID: prod, QtyMilli: 1000, UnitPriceCents: 500}},
+		PaymentMethod:     models.MethodCash,
+		ClientUUID:        "v114-old-price",
+		OfflineCapturedAt: captured.Format(time.RFC3339Nano),
+	}})
+	if res[0].Error != "" {
+		t.Fatalf("the real old price was refused: %+v", res[0])
+	}
+	// Another cashier's name on the upload is kept but flagged.
+	s.db.Exec(`INSERT INTO users (username, full_name, role_id) VALUES ('cash9','Otieno', ?)`, p.RoleID)
+	var other int64
+	s.db.QueryRow(`SELECT id FROM users WHERE username='cash9'`).Scan(&other)
+	res = s.Sync(context.Background(), p, []models.CheckoutRequest{{
+		Items:             []models.CheckoutItem{{ProductID: prod, QtyMilli: 1000}},
+		PaymentMethod:     models.MethodCash,
+		ClientUUID:        "v114-other-name",
+		OfflineCapturedAt: captured.Format(time.RFC3339Nano),
+		OfflineCashierID:  other,
+	}})
+	if res[0].Error != "" || !flagged(s, res[0].OrderID) {
+		t.Fatalf("a sale sent under another cashier's name must be flagged: %+v", res[0])
 	}
 }

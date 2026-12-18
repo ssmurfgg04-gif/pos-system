@@ -521,7 +521,7 @@ func (s *Service) SettleTab(orderID int64, method, receiptCode string, p *auth.P
 			return nil, fmt.Errorf("receipt code required for M-Pesa settle")
 		}
 		// Reuse the manual-confirm path (receipt validation + dedupe).
-		if _, err := s.ManualConfirm(orderID, receiptCode, p); err != nil {
+		if _, err := s.manualConfirm(orderID, receiptCode, p, true); err != nil {
 			return nil, err
 		}
 		result, err = s.GetOrder(orderID)

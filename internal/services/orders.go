@@ -117,6 +117,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	replay := req.Replay
 	rc := s.replayContext(req, p)
 	var replayNotes []string // facts the owner must review (flag + timeline)
+	if replay && rc.cashierID != p.ID && !p.Can("payments.override_price") {
+		// Review #4: the upload names who rang the sale up, and nothing
+		// proves it. Keep the name (a shift change while offline is
+		// real) but say who sent it and flag it, so a sale can't be
+		// quietly put under another cashier.
+		replayNotes = append(replayNotes, fmt.Sprintf("rung up offline as %s, sent from %s's login", rc.cashierName, principalDisplayName(p)))
+	}
 
 	method := req.PaymentMethod
 	mode := req.PaymentMode
@@ -256,9 +263,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		l.isGiftCard = gift == 1
 		// Price override is a permission-gated feature.
 		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents && replay && s.productChangedSince(it.ProductID, rc.capturedAt) &&
-			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents {
-			// The shelf price changed AFTER the offline sale: the
-			// customer paid the old price, so the record keeps it.
+			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents &&
+			s.shelfPriceAt(it.ProductID, rc.capturedAt, l.unitPriceCents) == it.UnitPriceCents {
+			// The shelf price changed AFTER the offline sale and the
+			// price history shows this was the price then: the customer
+			// paid the old price, so the record keeps it. Any other
+			// claimed price falls through to the permission gate below
+			// (review #4: a hand-made upload could name any price).
 			replayNotes = append(replayNotes, fmt.Sprintf("%s kept its offline price %d (shelf price now %d)", l.name, it.UnitPriceCents, l.unitPriceCents))
 			l.unitPriceCents = it.UnitPriceCents
 		} else if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
@@ -1483,7 +1494,23 @@ func (s *Service) loadItemsTx(tx *sql.Tx, orderID int64) ([]models.OrderItem, er
 // ManualConfirm completes an order from a cashier-typed 10-character
 // receipt code (customer paid at the till/paybill manually).
 func (s *Service) ManualConfirm(orderID int64, rawCode string, p *auth.Principal) (*models.Order, error) {
+	// A tab (account) sale paid by M-Pesa is a tab settle: the code must
+	// also clear the customer's balance, not only mark the sale paid
+	// (v1.14: typing the code on a tab left the debt, so the customer was
+	// billed twice). SettleTab validates the code through manualConfirm.
+	if s.hasPendingTabLeg(orderID) {
+		return s.SettleTab(orderID, models.MethodMpesa, rawCode, p)
+	}
 	return s.manualConfirm(orderID, rawCode, p, true)
+}
+
+// hasPendingTabLeg reports whether the order still waits on a tab
+// (account) payment.
+func (s *Service) hasPendingTabLeg(orderID int64) bool {
+	var n int
+	_ = s.db.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM payments WHERE order_id = ? AND method = ? AND status = ?`),
+		orderID, models.MethodAccount, models.PaymentPending).Scan(&n)
+	return n > 0
 }
 
 // manualConfirm: verify=false lets offline replay fix the payment time

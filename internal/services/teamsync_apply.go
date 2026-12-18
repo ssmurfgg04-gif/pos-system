@@ -657,10 +657,10 @@ type orderEvent struct {
 	PaidAt          string `json:"paidAt"`
 	// v34: set on an order re-emitted after its void (backfill), so a
 	// receiver that never got the void event still voids it.
-	VoidedAt   string `json:"voidedAt,omitempty"`
-	VoidReason string `json:"voidReason,omitempty"`
+	VoidedAt   string           `json:"voidedAt,omitempty"`
+	VoidReason string           `json:"voidReason,omitempty"`
 	Items      []orderEventItem `json:"items"`
-	Payments []struct {
+	Payments   []struct {
 		Method      string `json:"method"`
 		Amount      int64  `json:"amountCents"`
 		Status      string `json:"status"`

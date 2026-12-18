@@ -30,6 +30,11 @@ Products can override both in Inventory → edit product → *KRA eTIMS*.
 If the device already sent invoices from another system, enter the last
 invoice number it used, so numbering continues without a clash.
 
+From v1.14 connecting once switches eTIMS on for **every till** in the store
+(through team sync); only an owner or admin can switch it on or off. A till
+that connected before v1.14 shares its setting on its first sync after the
+update.
+
 ## How it works
 
 - Checkout never waits on KRA. Paid sales queue on the till and are sent

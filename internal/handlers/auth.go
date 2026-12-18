@@ -552,14 +552,27 @@ func (h *H) MyShops(c *gin.Context) {
 	h.ok(c, out)
 }
 
-// SwitchShop issues a new token for the same user in a different shop they belong to.
+// SwitchShop issues a new token for the same user in a different shop
+// they belong to. The password of the account in the TARGET shop is
+// required: a username is only a label, and two shops can each have an
+// "admin" belonging to different people (review #1: a stranger who signed
+// up as "admin" could switch into another shop's admin with no password).
 func (h *H) SwitchShop(c *gin.Context) {
 	p := h.principal(c)
 	var body struct {
-		ShopID string `json:"shopId" binding:"required"`
+		ShopID   string `json:"shopId" binding:"required"`
+		Password string `json:"password"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		h.fail(c, 400, "shopId required")
+		return
+	}
+	if body.Password == "" {
+		h.fail(c, 401, "enter your password for that shop")
+		return
+	}
+	if !h.LoginRL.Allow("login:" + strings.ToLower(p.Username)) {
+		h.fail(c, 429, "too many attempts, wait a minute")
 		return
 	}
 	allowed := false
@@ -580,8 +593,14 @@ func (h *H) SwitchShop(c *gin.Context) {
 	}
 	db := svc.DB()
 	var id int64
-	if err := db.QueryRow(db.Rebind(`SELECT id FROM users WHERE LOWER(username)=LOWER(?) AND is_active=1`), p.Username).Scan(&id); err != nil {
+	var pwHash string
+	if err := db.QueryRow(db.Rebind(`SELECT id, COALESCE(password_hash,'') FROM users WHERE LOWER(username)=LOWER(?) AND is_active=1`), p.Username).Scan(&id, &pwHash); err != nil {
 		h.fail(c, 404, "user not found in target shop")
+		return
+	}
+	if !auth.VerifyPassword(pwHash, body.Password) {
+		svc.Audit(id, p.Username, "SHOP_SWITCH_DENIED", "shop", body.ShopID, "wrong password from shop "+p.ShopID)
+		h.fail(c, 401, "wrong password for that shop")
 		return
 	}
 	np, err := auth.LoadPrincipal(db, id)

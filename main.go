@@ -202,10 +202,10 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 		log.Fatalf("database: %v", err)
 	}
 	if err := db.Migrate(); err != nil {
-		log.Fatalf("migrate: %v", err)
+		failedBoot(db, restoreDataDir, fmt.Errorf("migrate: %w", err))
 	}
 	if err := db.Seed(cfg.SeedDemoData); err != nil {
-		log.Fatalf("seed: %v", err)
+		failedBoot(db, restoreDataDir, fmt.Errorf("seed: %w", err))
 	}
 	// Secrets at rest (mpesa_passkey on legacy tills, sync_service_key,
 	// ...): the vault key lives NEXT TO the database, outside it — a
@@ -598,4 +598,36 @@ func runRestoreBackup(args []string) int {
 	os.Remove(tmpName)
 	fmt.Printf("restored %s -> %s\n", *key, *out)
 	return 0
+}
+
+// failedBoot handles a database upgrade that failed at boot. On Windows,
+// right after an update, it puts the previous version back by itself
+// (data and program, review #17) and starts it; otherwise, or when that
+// is not safe, it stops with the error as before.
+func failedBoot(db *database.DB, dataDir string, cause error) {
+	if runtimeGOOS != "windows" || version == "dev" || !db.IsSQLite() {
+		log.Fatalf("%v", cause)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		log.Fatalf("%v (no automatic rollback: %v)", cause, err)
+	}
+	if real, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		exe = real
+	}
+	salesSince := func(t time.Time) int {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM orders WHERE datetime(created_at) >= datetime(?)`,
+			t.UTC().Format("2006-01-02 15:04:05")).Scan(&n); err != nil {
+			return -1 // unknown: never restore over what can't be counted
+		}
+		return n
+	}
+	why, ok := handlers.AutoRollbackFailedUpgrade(dataDir, version, exe, cause, salesSince, func() { _ = db.Close() })
+	if !ok {
+		log.Fatalf("%v (no automatic rollback: %s)", cause, why)
+	}
+	log.Printf("%v: rolled back to the previous version, restarting it", cause)
+	handlers.RelaunchExternal(exe)
+	os.Exit(1)
 }
