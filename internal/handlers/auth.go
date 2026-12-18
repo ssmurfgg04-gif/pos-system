@@ -567,10 +567,6 @@ func (h *H) SwitchShop(c *gin.Context) {
 		h.fail(c, 400, "shopId required")
 		return
 	}
-	if body.Password == "" {
-		h.fail(c, 401, "enter your password for that shop")
-		return
-	}
 	if !h.LoginRL.Allow("login:" + strings.ToLower(p.Username)) {
 		h.fail(c, 429, "too many attempts, wait a minute")
 		return
@@ -584,6 +580,10 @@ func (h *H) SwitchShop(c *gin.Context) {
 	}
 	if !allowed {
 		h.fail(c, 403, "not a member of that shop")
+		return
+	}
+	if body.Password == "" {
+		h.fail(c, 401, "enter your password for that shop")
 		return
 	}
 	svc, err := h.Shops.Service(body.ShopID)
