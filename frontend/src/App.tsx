@@ -20,6 +20,7 @@ import { Inventory } from './pages/Inventory'
 import { Suppliers } from './pages/Suppliers'
 import { Orders } from './pages/Orders'
 import { Quotes } from './pages/Quotes'
+import { Laybys } from './pages/Laybys'
 import { DesignBoard } from './pages/DesignBoard'
 import { Shifts } from './pages/Shifts'
 import { Reports } from './pages/Reports'
@@ -105,6 +106,8 @@ function GatedApp({ path, user }: { path: string; user: User }) {
         return user.permissions.includes('pos.sell') ? <Pos /> : <NoPerm perm="pos.sell" />
       case path.startsWith('/orders'):
         return user.permissions.includes('orders.view') ? <Orders /> : <NoPerm perm="orders.view" />
+      case path.startsWith('/laybys'):
+        return user.permissions.includes('pos.sell') ? <Laybys /> : <NoPerm perm="pos.sell" />
       case path.startsWith('/quotes'):
         return user.permissions.includes('quotes.view') ? <Quotes /> : <NoPerm perm="quotes.view" />
       case path.startsWith('/customers'):

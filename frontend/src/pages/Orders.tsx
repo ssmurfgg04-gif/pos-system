@@ -39,6 +39,8 @@ export function PaymentLabel({ method }: { method?: string }) {
     <span className="inline-flex items-center gap-1.5"><CreditCard size={14} strokeWidth={2.25} aria-hidden />Card / M-Money</span>
   ) : method === 'credit' ? (
     <span className="inline-flex items-center gap-1.5"><Wallet size={14} strokeWidth={2.25} aria-hidden />Store credit</span>
+  ) : method === 'layby' ? (
+    <span className="inline-flex items-center gap-1.5"><Wallet size={14} strokeWidth={2.25} aria-hidden />Lay-by</span>
   ) : (
     <span>,</span>
   )

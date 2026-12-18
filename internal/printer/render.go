@@ -280,6 +280,8 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 				label += " (pending)"
 			}
 			payLines = append(payLines, label)
+		case "layby":
+			payLines = append(payLines, "PAID: lay-by instalments")
 		case "credit":
 			label := "Store credit"
 			if !done {

@@ -361,6 +361,7 @@ function paymentLabel(p: { method: string; status: string }): string {
     case 'cash': return 'Paid (cash)'
     case 'account': return 'Tab'
     case 'credit': return 'Store credit'
+    case 'layby': return 'Paid (lay-by)'
     case 'paystack': return p.status === 'COMPLETED' ? 'Paid (card/mobile)' : 'Card/mobile'
     case 'mpesa': return p.status === 'COMPLETED' ? 'Paid (M-Pesa)' : 'M-Pesa'
     default: return `Paid (${p.method})`

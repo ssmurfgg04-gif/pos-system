@@ -22,6 +22,7 @@ import { Button, EmptyState, Field, Input, MoneyInput, Spinner, StatusPill, Moda
 import { ProductPhoto } from './ProductPhoto'
 import { useApproval } from './ApprovalPrompt'
 import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
+import { LaybyModal } from './LaybyModal'
 import { ReceiptModal } from './Receipt'
 import { shareReceiptWhatsapp } from '../lib/receipt-share'
 import { toast } from '../stores/toasts'
@@ -109,6 +110,9 @@ export function CheckoutRail({
   const [payError, setPayError] = useState('')
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [parkOpen, setParkOpen] = useState(false)
+  // v1.15: lay-by — deposit now, goods set aside, rest paid later.
+  const [laybyOpen, setLaybyOpen] = useState(false)
+  const canLayby = user?.permissions.includes('pos.sell') ?? false
   // Two-step rail: 'cart' gives the item list the whole height (every line
   // visible, one Charge button); 'pay' gives the payment form the space and
   // folds the items into a one-line summary. The payment inputs live in this
@@ -116,7 +120,7 @@ export function CheckoutRail({
   const [step, setStep] = useState<'cart' | 'pay'>('cart')
   // F2 guard: the mobile sheet must not unmount a rail with a payment in
   // flight (poll timers die, cart stays, second charge becomes possible).
-  const paymentBusy = mode !== 'idle' || receiptOpen || parkOpen
+  const paymentBusy = mode !== 'idle' || receiptOpen || parkOpen || laybyOpen
   useEffect(() => {
     onBusyChange?.(paymentBusy)
   }, [paymentBusy, onBusyChange])
@@ -884,10 +888,19 @@ export function CheckoutRail({
             <Button variant="primary" size="lg" className="w-full h-[50px] text-base" onClick={() => setStep('pay')} aria-keyshortcuts="F12" title="Shortcut: F12">
               Charge {formatMoney(totals.total)} →
             </Button>
-            {canHold && (
-              <Button variant="secondary" className="w-full" onClick={() => setParkOpen(true)}>
-                Park for later
-              </Button>
+            {(canHold || (canLayby && online)) && (
+              <div className="flex gap-2">
+                {canHold && (
+                  <Button variant="secondary" className="flex-1" onClick={() => setParkOpen(true)}>
+                    Park for later
+                  </Button>
+                )}
+                {canLayby && online && (
+                  <Button variant="secondary" className="flex-1" onClick={() => setLaybyOpen(true)} title="Deposit now, the rest later; the goods are set aside">
+                    Lay-by
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         ) : mode === 'idle' ? (
@@ -912,6 +925,16 @@ export function CheckoutRail({
         ) : null}
       </footer>
 
+      <LaybyModal
+        open={laybyOpen}
+        discountCents={discountCents}
+        onClose={() => setLaybyOpen(false)}
+        onCreated={(l) => {
+          setLaybyOpen(false)
+          cart.clear()
+          toast.success(`Lay-by ${l.number} opened`, `${l.customerName} owes ${formatMoney(l.balanceCents)}. Find it under Lay-by.`)
+        }}
+      />
       <ParkModal
         open={parkOpen}
         onClose={() => setParkOpen(false)}

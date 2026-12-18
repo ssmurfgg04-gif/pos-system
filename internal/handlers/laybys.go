@@ -95,3 +95,8 @@ func (h *H) CancelLayby(c *gin.Context) {
 	}
 	h.ok(c, l)
 }
+
+// LaybyConfig tells the till the smallest deposit (percent of the total).
+func (h *H) LaybyConfig(c *gin.Context) {
+	h.ok(c, gin.H{"minDepositPct": h.settings(c).GetInt("layby_min_deposit_pct", 20)})
+}

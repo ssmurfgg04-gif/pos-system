@@ -465,7 +465,7 @@ export interface OrderItem {
 export interface Payment {
   id: number
   orderId: number
-  method: 'cash' | 'mpesa' | 'account' | 'credit' | 'paystack'
+  method: 'cash' | 'mpesa' | 'account' | 'credit' | 'paystack' | 'layby'
   mode: string
   amountCents: number
   status: string
@@ -1403,4 +1403,47 @@ export interface ProductUnit {
   /** 0 = bought this way only, not sold */
   priceCents: number
   active: boolean
+}
+
+// ---- v1.15 lay-by ----
+export type LaybyStatus = 'OPEN' | 'COMPLETED' | 'CANCELLED'
+export interface LaybyItem {
+  id: number
+  productId: number
+  name: string
+  qtyMilli: number
+  unitPriceCents: number
+  lineTotalCents: number
+  heldMilli: number
+}
+export interface LaybyPayment {
+  id: number
+  amountCents: number
+  method: 'cash' | 'mpesa'
+  reference: string
+  userName: string
+  createdAt: string
+}
+export interface Layby {
+  id: number
+  number: string
+  customerId: number
+  customerName: string
+  status: LaybyStatus
+  totalCents: number
+  paidCents: number
+  balanceCents: number
+  dueDate: string
+  note: string
+  orderId: number
+  orderNumber: string
+  createdByName: string
+  createdAt: string
+  closedAt: string
+  cancelReason: string
+  keptCents: number
+  overdue: boolean
+  items: LaybyItem[]
+  payments: LaybyPayment[]
+  completeError?: string
 }

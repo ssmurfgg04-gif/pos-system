@@ -96,6 +96,46 @@ type DemoDBX = DemoDB & {
   expenseTypes?: DemoExpenseType[]
   expenses?: DemoExpense[]
   returns?: DemoReturn[]
+  laybys?: DemoLayby[]
+}
+
+/** v1.15 lay-by (server: services/laybys.go). Goods are held off the
+ *  shelf from the deposit until the last payment sells them. */
+interface DemoLaybyItem {
+  id: number
+  productId: number
+  name: string
+  qtyMilli: number
+  unitPriceCents: number
+  lineTotalCents: number
+  heldMilli: number
+}
+interface DemoLaybyPayment {
+  id: number
+  amountCents: number
+  method: 'cash' | 'mpesa'
+  reference: string
+  userName: string
+  createdAt: string
+}
+interface DemoLayby {
+  id: number
+  number: string
+  customerId: number
+  customerName: string
+  status: 'OPEN' | 'COMPLETED' | 'CANCELLED'
+  totalCents: number
+  paidCents: number
+  dueDate: string
+  note: string
+  orderId: number
+  createdByName: string
+  createdAt: string
+  closedAt: string
+  cancelReason: string
+  keptCents: number
+  items: DemoLaybyItem[]
+  payments: DemoLaybyPayment[]
 }
 
 // ---- Expenses & returns (v1.6.3 server parity) ----
@@ -333,6 +373,15 @@ function migrateDemo(d: DemoDB) {
   }
   if (!Array.isArray(x.heldSales)) {
     x.heldSales = []
+    dirty = true
+  }
+  if (!Array.isArray(x.laybys)) {
+    x.laybys = []
+    dirty = true
+  }
+  if ((d.seq as any).layby === undefined) {
+    ;(d.seq as any).layby = 1
+    ;(d.seq as any).laybyRow = 1
     dirty = true
   }
   if ((d.seq as any).held === undefined) {
@@ -715,6 +764,7 @@ const ALLOWED_KEYS = new Set([
   // v1.15 limits (server: DefaultSettings)
   'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
   'scale_labels_enabled', 'scale_label_formats', 'scale_label_price_decimals', 'scale_port', 'scale_baud', 'scale_request',
+  'layby_min_deposit_pct',
 ])
 
 function isSecretKey(k: string) {
@@ -820,8 +870,71 @@ function demoScaleSettingError(k: string, v: string): string | null {
     case 'scale_port': return v === '' || (DEMO_SCALE_PORT.test(v) && !v.includes('..')) ? null : 'the scale port must be like COM3 or /dev/ttyUSB0'
     case 'scale_baud': return ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].includes(v) ? null : 'the scale speed must be one of 1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200'
     case 'scale_request': return v.length > 16 ? 'the scale request is at most 16 characters' : null
+    case 'layby_min_deposit_pct': return /^\d{1,2}$/.test(v) ? null : 'the lay-by deposit must be a percent from 0 to 99'
   }
   return null
+}
+
+/** Set only while a lay-by's last payment turns it into a sale, so the
+ *  'layby' method and its locked prices can't be used from the till. */
+let demoLaybySale = ''
+
+function demoLaybyPct(d: DemoDB): number {
+  const n = Number(d.settings.layby_min_deposit_pct ?? '20')
+  return Number.isInteger(n) && n >= 0 && n <= 99 ? n : 20
+}
+
+/** Cash, or M-Pesa with a 10-character receipt code (manual permission). */
+function demoLaybyTender(d: DemoDB, perms: string[], body: any): { method: 'cash' | 'mpesa'; reference: string } {
+  const method = String(body?.method || 'cash')
+  if (method === 'cash') return { method: 'cash', reference: '' }
+  if (method !== 'mpesa') throw new ApiError(400, 'a lay-by payment is cash or M-Pesa')
+  if (!perms.includes('payments.manual')) throw new ApiError(403, 'entering an M-Pesa code needs the payments.manual permission')
+  const code = String(body?.reference || '').trim().toUpperCase()
+  if (!/^[A-Z0-9]{10}$/.test(code)) throw new ApiError(400, 'receipt code must be 10 letters/digits')
+  const used = d.orders.some((o) => o.payments.some((pp) => pp.mpesaReceipt === code)) ||
+    ((d as DemoDBX).laybys || []).some((l) => l.payments.some((pp) => pp.reference === code))
+  if (used) throw new ApiError(409, 'this receipt code was already used')
+  return { method: 'mpesa', reference: code }
+}
+
+function laybyDTO(d: DemoDB, l: DemoLayby) {
+  const today = new Date().toISOString().slice(0, 10)
+  const o = l.orderId ? d.orders.find((x) => x.id === l.orderId) : undefined
+  return {
+    ...l,
+    balanceCents: l.totalCents - l.paidCents,
+    overdue: l.status === 'OPEN' && !!l.dueDate && l.dueDate < today,
+    orderNumber: o ? o.number : '',
+  }
+}
+
+/** The last payment turns the lay-by into a sale at the locked prices,
+ *  paid by 'layby' so the instalment money isn't counted twice. */
+async function demoCompleteLayby(d: DemoDB, l: DemoLayby): Promise<string> {
+  for (const it of l.items) if (it.heldMilli > 0) adjustStock(it.productId, it.heldMilli)
+  const uuid = 'layby-demo-' + l.number
+  demoLaybySale = uuid
+  try {
+    const o = await demoRequest<{ id: number }>('POST', '/api/v1/orders/checkout', {
+      items: l.items.map((it) => ({ productId: it.productId, qtyMilli: it.qtyMilli, unitPriceCents: it.unitPriceCents })),
+      customerId: l.customerId, paymentMethod: 'layby', clientUuid: uuid, note: 'Lay-by ' + l.number,
+    })
+    for (const it of l.items) it.heldMilli = 0
+    l.status = 'COMPLETED'
+    l.orderId = o.id
+    l.closedAt = nowIso()
+    persist()
+    return ''
+  } catch (e) {
+    // Hold the goods again and leave the lay-by open; the money is kept and
+    // the sale can be finished from the Lay-by screen (server parity).
+    for (const it of l.items) if (it.heldMilli > 0) adjustStock(it.productId, -it.heldMilli)
+    persist()
+    return e instanceof Error ? e.message : String(e)
+  } finally {
+    demoLaybySale = ''
+  }
 }
 
 const DEMO_ID_REUSED = "this sale's offline id was already used for a different sale; ring it up again"
@@ -1989,6 +2102,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     requirePerm(perms, 'pos.sell')
     const items = Array.isArray(body?.items) ? body.items : []
     if (items.length === 0) throw new ApiError(400, 'cart is empty')
+    const laybySale = !!demoLaybySale && body?.clientUuid === demoLaybySale
     // resolve lines (override price only with permission)
     // v1.15 packs: a pack line prices as packs × pack price (calcQty /
     // calcPrice) and is stored in base units, as the server does.
@@ -2019,7 +2133,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (prod.trackStock && qtyMilli > prod.stockQtyMilli && !body?._replay) throw new ApiError(400, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
       let unit = prod.priceCents
       if (it.unitPriceCents !== undefined && Number(it.unitPriceCents) !== prod.priceCents) {
-        if (!perms.includes('payments.override_price')) throw new ApiError(403, 'price override needs permission')
+        if (!perms.includes('payments.override_price') && !laybySale) throw new ApiError(403, 'price override needs permission')
         unit = Math.max(0, Number(it.unitPriceCents))
       }
       lines.push({ product: prod, qtyMilli, unitPriceCents: unit, calcQty: qtyMilli, calcPrice: unit })
@@ -2038,8 +2152,13 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const taxIncluded = (d.settings.tax_included ?? 'true') === 'true'
     const t = cartTotals(lines.map((l) => ({ qtyMilli: l.calcQty, unitPriceCents: l.calcPrice, vatRate: demoVat(l.product).vatRate })), taxPercent, taxIncluded)
     const rawMethod = body?.paymentMethod
+    if (rawMethod === 'layby' && !laybySale) throw new ApiError(400, 'a lay-by sale is finished from the Lay-by screen')
+    if (laybySale && (body?.discountCents || body?.redeemPoints || (Array.isArray(body?.splitPayments) && body.splitPayments.length))) {
+      throw new ApiError(400, 'a lay-by sale takes no discount, points or split payment')
+    }
     const method =
-      rawMethod === 'mpesa' ? 'mpesa'
+      laybySale ? 'layby'
+      : rawMethod === 'mpesa' ? 'mpesa'
       : rawMethod === 'account' ? 'account'
       : rawMethod === 'credit' ? 'credit'
       : rawMethod === 'paystack' ? 'paystack'
@@ -2234,6 +2353,21 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       id: d.seq.pay++, orderId: o.id, method: method as 'cash' | 'mpesa' | 'account', mode: mode as string, amountCents: payable,
       status: 'PENDING' as const, phone: '', mpesaReceipt: '', checkoutRequestId: '',
       resultDesc: '', discrepancy: false, createdAt: nowIso(), completedAt: '',
+    }
+    if (method === 'layby') {
+      const lc = d.customers.find((c) => c.id === Number(body?.customerId))
+      if (lc) {
+        o.customerId = lc.id
+        o.customerName = lc.name
+      }
+      pay.mode = ''
+      ;(pay as any).method = 'layby'
+      o.payments.push(pay)
+      d.orders.push(o)
+      completeOrder(o.id, { method: 'cash', mode: '' })
+      audit(user.id, user.username, 'CHECKOUT_LAYBY', 'order', o.number, `lay-by ${String(body?.note || '')}`)
+      persist()
+      return orderDTO(o) as T
     }
     if (method === 'account') {
       const c = tabCustomer!
@@ -2451,6 +2585,124 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
 
   // ---- parked (held) sales ----
+  // ---------- v1.15 lay-by (server: handlers/laybys.go) ----------
+  if (m === 'GET' && p === '/layby-config') {
+    requirePerm(perms, 'pos.sell')
+    return { minDepositPct: demoLaybyPct(d) } as T
+  }
+  if (m === 'GET' && p === '/laybys') {
+    requirePerm(perms, 'pos.sell')
+    const x = d as DemoDBX
+    const st = String(q.get('status') || '')
+    const cid = Number(q.get('customerId') || 0)
+    return (x.laybys || [])
+      .filter((l) => (!st || l.status === st) && (!cid || l.customerId === cid))
+      .sort((a, b) => b.id - a.id)
+      .map((l) => laybyDTO(d, l)) as T
+  }
+  if (m === 'POST' && p === '/laybys') {
+    requirePerm(perms, 'pos.sell')
+    const x = d as DemoDBX
+    const cust = d.customers.find((c) => c.id === Number(body?.customerId))
+    if (!cust) throw new ApiError(400, 'a lay-by needs a customer, so you know whose goods are on hold')
+    if (!cust.active) throw new ApiError(409, 'customer is inactive')
+    const raw: any[] = Array.isArray(body?.items) ? body.items : []
+    if (raw.length === 0) throw new ApiError(400, 'a lay-by needs at least one item')
+    const merged = new Map<number, number>()
+    for (const it of raw) {
+      const pid = Math.round(Number(it?.productId) || 0)
+      const qm = Math.round(Number(it?.qtyMilli) || 0)
+      if (pid <= 0 || qm <= 0) throw new ApiError(400, 'each lay-by item needs a product and a quantity')
+      merged.set(pid, (merged.get(pid) || 0) + qm)
+    }
+    const items: DemoLaybyItem[] = []
+    for (const [pid, qm] of merged) {
+      const prod = d.products.find((pp) => pp.id === pid)
+      if (!prod || !prod.active) throw new ApiError(400, 'product not found or inactive')
+      if (prod.isGiftCard) throw new ApiError(400, `${prod.name} is a gift card and can't go on lay-by`)
+      if (prod.trackBatches) throw new ApiError(400, `${prod.name} is tracked by batch and can't go on lay-by yet`)
+      if (qm > MAX_QTY_MILLI) throw new ApiError(422, 'quantity exceeds maximum')
+      if (!prod.allowFraction && qm % 1000 !== 0) throw new ApiError(422, `${prod.name} sells whole units only, ask for a whole quantity`)
+      if (prod.trackStock && qm > prod.stockQtyMilli) throw new ApiError(409, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
+      items.push({
+        id: (d.seq as any).laybyRow++, productId: prod.id, name: prod.name, qtyMilli: qm,
+        unitPriceCents: prod.priceCents, lineTotalCents: lineTotalCents(prod.priceCents, qm),
+        heldMilli: prod.trackStock ? qm : 0,
+      })
+    }
+    const taxIncluded = (d.settings.tax_included ?? 'true') === 'true'
+    const total = computeLines(
+      items.map((it) => {
+        const prod = d.products.find((pp) => pp.id === it.productId)!
+        return { amountCents: it.lineTotalCents, rate: demoVat(prod).vatRate }
+      }), 0, 0, taxIncluded).totalCents
+    const deposit = Math.round(Number(body?.depositCents) || 0)
+    const minDep = Math.ceil((total * demoLaybyPct(d)) / 100)
+    if (deposit <= 0 || deposit < minDep) throw new ApiError(400, `the deposit must be at least ${minDep} (the shop asks for ${demoLaybyPct(d)}%)`)
+    if (deposit >= total) throw new ApiError(400, 'that covers the whole price, so ring it up as a normal sale')
+    const due = String(body?.dueDate || '')
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new ApiError(400, 'the due date must look like 2027-01-31')
+    const tender = demoLaybyTender(d, perms, body)
+    for (const it of items) if (it.heldMilli > 0) adjustStock(it.productId, -it.heldMilli)
+    const seqNo = (d.seq as any).layby++
+    const l: DemoLayby = {
+      id: seqNo, number: 'LB' + String(seqNo).padStart(5, '0'), customerId: cust.id, customerName: cust.name,
+      status: 'OPEN', totalCents: total, paidCents: deposit, dueDate: due, note: String(body?.note || '').slice(0, 300),
+      orderId: 0, createdByName: user.fullName || user.username, createdAt: nowIso(), closedAt: '', cancelReason: '', keptCents: 0,
+      items, payments: [{ id: (d.seq as any).laybyRow++, amountCents: deposit, ...tender, userName: user.fullName || user.username, createdAt: nowIso() }],
+    }
+    x.laybys = [...(x.laybys || []), l]
+    audit(user.id, user.username, 'LAYBY_CREATED', 'layby', l.number, `total ${total} deposit ${deposit}`)
+    persist()
+    return laybyDTO(d, l) as T
+  }
+  const laybyMatch = p.match(/^\/laybys\/(\d+)(\/(payments|complete|cancel))?$/)
+  if (laybyMatch) {
+    const x = d as DemoDBX
+    const l = (x.laybys || []).find((y) => y.id === Number(laybyMatch[1]))
+    const act = laybyMatch[3] || ''
+    if (m === 'GET' && !act) {
+      requirePerm(perms, 'pos.sell')
+      if (!l) throw new ApiError(404, 'lay-by not found')
+      return laybyDTO(d, l) as T
+    }
+    if (m === 'POST' && act) {
+      requirePerm(perms, act === 'cancel' ? 'pos.void' : 'pos.sell')
+      if (!l) throw new ApiError(404, 'lay-by not found')
+      if (l.status !== 'OPEN') throw new ApiError(409, `this lay-by is already ${l.status === 'COMPLETED' ? 'collected' : 'cancelled'}`)
+      if (act === 'payments') {
+        const amt = Math.round(Number(body?.amountCents) || 0)
+        if (amt <= 0) throw new ApiError(400, 'enter the amount the customer is paying')
+        if (amt > l.totalCents - l.paidCents) throw new ApiError(400, `that is more than the ${l.totalCents - l.paidCents} still owed`)
+        const tender = demoLaybyTender(d, perms, body)
+        l.paidCents += amt
+        l.payments.push({ id: (d.seq as any).laybyRow++, amountCents: amt, ...tender, userName: user.fullName || user.username, createdAt: nowIso() })
+        audit(user.id, user.username, 'LAYBY_PAYMENT', 'layby', l.number, `paid ${amt}`)
+        persist()
+        const completeError = l.paidCents >= l.totalCents ? await demoCompleteLayby(d, l) : ''
+        return { ...laybyDTO(d, l), ...(completeError ? { completeError } : {}) } as T
+      }
+      if (act === 'complete') {
+        if (l.paidCents < l.totalCents) throw new ApiError(409, `this lay-by still owes ${l.totalCents - l.paidCents}`)
+        const completeError = await demoCompleteLayby(d, l)
+        return { ...laybyDTO(d, l), ...(completeError ? { completeError } : {}) } as T
+      }
+      // cancel
+      const reason = String(body?.reason || '').trim()
+      if (!reason) throw new ApiError(400, 'give a reason for cancelling the lay-by')
+      const refund = Math.round(Number(body?.refundCents) || 0)
+      if (refund < 0 || refund > l.paidCents) throw new ApiError(400, `the refund must be from 0 to the ${l.paidCents} paid`)
+      for (const it of l.items) if (it.heldMilli > 0) { adjustStock(it.productId, it.heldMilli); it.heldMilli = 0 }
+      if (refund > 0) l.payments.push({ id: (d.seq as any).laybyRow++, amountCents: -refund, method: 'cash', reference: 'refund', userName: user.fullName || user.username, createdAt: nowIso() })
+      l.status = 'CANCELLED'
+      l.cancelReason = reason.slice(0, 200)
+      l.keptCents = l.paidCents - refund
+      l.closedAt = nowIso()
+      audit(user.id, user.username, 'LAYBY_CANCELLED', 'layby', l.number, `refund ${refund} kept ${l.keptCents}`)
+      persist()
+      return laybyDTO(d, l) as T
+    }
+  }
   if (m === 'GET' && p === '/held-sales') {
     requirePerm(perms, 'pos.hold')
     const x = d as DemoDBX

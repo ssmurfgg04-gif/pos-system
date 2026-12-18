@@ -271,6 +271,8 @@ func (h *H) ReceiptHTML(c *gin.Context) {
 				s += " (pending)"
 			}
 			payLines = append(payLines, s)
+		case "layby":
+			payLines = append(payLines, "PAID: lay-by instalments")
 		case "credit":
 			s := "Store credit"
 			if !done {
