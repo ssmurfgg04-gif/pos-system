@@ -127,7 +127,7 @@ func (s *Service) TeamRegisterBusiness(businessName string) (teamCode, storeName
 
 // PaymentProfile is where this store's M-Pesa money goes (never the passkey).
 type PaymentProfile struct {
-	STKMode       string `json:"stkMode"` // shared | own | manual
+	STKMode       string `json:"stkMode"` // shared | own | tuma | manual
 	STKAvailable  bool   `json:"stkAvailable"`
 	TillNumber    string `json:"tillNumber"`
 	PaybillNumber string `json:"paybillNumber"`
@@ -136,7 +136,9 @@ type PaymentProfile struct {
 	OwnRequested  bool   `json:"ownRequested"`
 	OwnVerified   bool   `json:"ownVerified"`
 	HasPasskey    bool   `json:"hasPasskey"`
-	Linked        bool   `json:"linked"` // false: not connected to the cloud yet
+	TumaEmail     string `json:"tumaEmail"`  // v1.15 Tuma route (the key never comes back)
+	HasTumaKey    bool   `json:"hasTumaKey"` // a Tuma API key is saved in the cloud
+	Linked        bool   `json:"linked"`     // false: not connected to the cloud yet
 }
 
 type paymentProfileWire struct {
@@ -151,6 +153,8 @@ type paymentProfileWire struct {
 	OwnRequested  bool   `json:"own_requested"`
 	OwnVerified   bool   `json:"own_verified"`
 	HasPasskey    bool   `json:"has_passkey"`
+	TumaEmail     string `json:"tuma_email"`
+	HasTumaKey    bool   `json:"has_tuma_key"`
 }
 
 func (w paymentProfileWire) profile() PaymentProfile {
@@ -158,6 +162,7 @@ func (w paymentProfileWire) profile() PaymentProfile {
 		STKMode: w.STKMode, STKAvailable: w.STKAvailable, TillNumber: w.TillNumber,
 		PaybillNumber: w.PaybillNumber, DisplayName: w.DisplayName, OrgShortcode: w.OrgShortcode,
 		OwnRequested: w.OwnRequested, OwnVerified: w.OwnVerified, HasPasskey: w.HasPasskey,
+		TumaEmail: w.TumaEmail, HasTumaKey: w.HasTumaKey,
 		Linked: true,
 	}
 }
@@ -213,6 +218,19 @@ type PaymentProfileUpdate struct {
 	DisplayName   string  `json:"displayName"`
 	OrgShortcode  string  `json:"orgShortcode"`
 	OrgPasskey    *string `json:"orgPasskey"` // nil = keep the stored one
+	TumaEmail     string  `json:"tumaEmail"`
+	TumaAPIKey    *string `json:"tumaApiKey"` // nil = keep the stored one
+}
+
+// tumaEmailOK is a light shape check; the cloud checks it again and Tuma's
+// sign-in is the real test.
+func tumaEmailOK(v string) bool {
+	at := strings.LastIndex(v, "@")
+	if at < 1 || at > 64 || len(v) > 254 || strings.ContainsAny(v, " \t\r\n") || strings.Count(v, "@") != 1 {
+		return false
+	}
+	dot := strings.LastIndex(v[at:], ".")
+	return dot > 1 && len(v[at:])-dot > 2
 }
 
 func digitsOnly(v string, max int) (string, bool) {
@@ -241,11 +259,18 @@ func (s *Service) PaymentProfileSet(u PaymentProfileUpdate) (PaymentProfile, err
 	if mode == "" {
 		mode = "manual"
 	}
-	if mode != "manual" && mode != "own" && mode != "shared" {
+	if mode != "manual" && mode != "own" && mode != "shared" && mode != "tuma" {
 		return PaymentProfile{}, fmt.Errorf("unknown payment mode")
 	}
 	if mode == "own" && short == "" {
 		return PaymentProfile{}, fmt.Errorf("enter the short code M-Pesa prompts should pay")
+	}
+	tumaEmail := strings.ToLower(strings.TrimSpace(u.TumaEmail))
+	if mode == "tuma" && !tumaEmailOK(tumaEmail) {
+		return PaymentProfile{}, fmt.Errorf("enter the email of your Tuma account")
+	}
+	if u.TumaAPIKey != nil && len(strings.TrimSpace(*u.TumaAPIKey)) > 200 {
+		return PaymentProfile{}, fmt.Errorf("that Tuma API key is too long")
 	}
 	name := strings.TrimSpace(u.DisplayName)
 	if r := []rune(name); len(r) > 40 {
@@ -270,6 +295,14 @@ func (s *Service) PaymentProfileSet(u PaymentProfileUpdate) (PaymentProfile, err
 	}
 	if u.OrgPasskey != nil {
 		args["p_org_passkey"] = strings.TrimSpace(*u.OrgPasskey)
+	}
+	// Tuma fields only when this shop uses Tuma, so a cloud that has not
+	// run the v1.15 SQL yet still answers every other save.
+	if mode == "tuma" {
+		args["p_tuma_email"] = tumaEmail
+		if u.TumaAPIKey != nil && strings.TrimSpace(*u.TumaAPIKey) != "" {
+			args["p_tuma_api_key"] = strings.TrimSpace(*u.TumaAPIKey)
+		}
 	}
 	full := map[string]any{"p_device_id": c.device, "p_secret_hash": c.secretHash,
 		"p_owner_capability": nil}

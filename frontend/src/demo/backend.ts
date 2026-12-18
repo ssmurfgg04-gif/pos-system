@@ -911,7 +911,7 @@ function laybyDTO(d: DemoDB, l: DemoLayby) {
 
 /** The last payment turns the lay-by into a sale at the locked prices,
  *  paid by 'layby' so the instalment money isn't counted twice. */
-async function demoCompleteLayby(d: DemoDB, l: DemoLayby): Promise<string> {
+async function demoCompleteLayby(l: DemoLayby): Promise<string> {
   for (const it of l.items) if (it.heldMilli > 0) adjustStock(it.productId, it.heldMilli)
   const uuid = 'layby-demo-' + l.number
   demoLaybySale = uuid
@@ -2679,12 +2679,12 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         l.payments.push({ id: (d.seq as any).laybyRow++, amountCents: amt, ...tender, userName: user.fullName || user.username, createdAt: nowIso() })
         audit(user.id, user.username, 'LAYBY_PAYMENT', 'layby', l.number, `paid ${amt}`)
         persist()
-        const completeError = l.paidCents >= l.totalCents ? await demoCompleteLayby(d, l) : ''
+        const completeError = l.paidCents >= l.totalCents ? await demoCompleteLayby(l) : ''
         return { ...laybyDTO(d, l), ...(completeError ? { completeError } : {}) } as T
       }
       if (act === 'complete') {
         if (l.paidCents < l.totalCents) throw new ApiError(409, `this lay-by still owes ${l.totalCents - l.paidCents}`)
-        const completeError = await demoCompleteLayby(d, l)
+        const completeError = await demoCompleteLayby(l)
         return { ...laybyDTO(d, l), ...(completeError ? { completeError } : {}) } as T
       }
       // cancel
@@ -3706,19 +3706,24 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
   if (m === 'PUT' && p === '/payments/profile') {
     requirePerm(perms, 'settings.manage')
-    const req = body as { stkMode?: string; tillNumber?: string; paybillNumber?: string; displayName?: string; orgShortcode?: string }
+    const req = body as { stkMode?: string; tillNumber?: string; paybillNumber?: string; displayName?: string; orgShortcode?: string; tumaEmail?: string; tumaApiKey?: string }
     const digits = (v?: string) => (v || '').replace(/\s/g, '')
     for (const v of [req.tillNumber, req.paybillNumber, req.orgShortcode]) {
       if (!/^\d{0,10}$/.test(digits(v))) throw new ApiError(422, 'till, paybill and short code are digits only (up to 10)')
     }
     if (req.stkMode === 'own' && !digits(req.orgShortcode)) throw new ApiError(422, 'enter the short code M-Pesa prompts should pay')
+    const tumaEmail = (req.tumaEmail || '').trim().toLowerCase()
+    if (req.stkMode === 'tuma' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(tumaEmail)) throw new ApiError(422, 'enter the email of your Tuma account')
+    if ((req.tumaApiKey || '').trim().length > 200) throw new ApiError(422, 'that Tuma API key is too long')
     d.settings.till_number = digits(req.tillNumber)
     d.settings.paybill_number = digits(req.paybillNumber)
     audit(user.id, user.username, 'PAYMENT_PROFILE_SAVED', 'settings', '', req.stkMode || 'manual')
     persist()
     const own = req.stkMode === 'own'
+    const tuma = req.stkMode === 'tuma'
     return {
-      stkMode: own ? 'own' : 'manual', stkAvailable: false,
+      stkMode: own ? 'own' : tuma ? 'tuma' : 'manual', stkAvailable: false,
+      tumaEmail: tuma ? tumaEmail : '', hasTumaKey: tuma && !!(req.tumaApiKey || '').trim(),
       tillNumber: d.settings.till_number, paybillNumber: d.settings.paybill_number,
       displayName: (req.displayName || '').slice(0, 40), orgShortcode: own ? digits(req.orgShortcode) : '',
       ownRequested: own, ownVerified: false, hasPasskey: false, linked: true,

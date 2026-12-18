@@ -1,0 +1,17 @@
+[
+  {
+    "name": "paid",
+    "tuma": {"result_code": 0, "status": "completed", "merchant_request_id": "m-1", "checkout_request_id": "ws_CO_TUMA_OK", "mpesa_receipt_number": "tgh7xy89z2", "amount": "1160.00", "result_desc": "Paid", "phone": "0712345678", "timestamp": "2026-12-18 10:00:00"},
+    "daraja": {"Body": {"stkCallback": {"MerchantRequestID": "m-1", "CheckoutRequestID": "ws_CO_TUMA_OK", "ResultCode": 0, "ResultDesc": "Paid", "CallbackMetadata": {"Item": [{"Name": "Amount", "Value": 1160}, {"Name": "MpesaReceiptNumber", "Value": "TGH7XY89Z2"}, {"Name": "PhoneNumber", "Value": 254712345678}]}}}}
+  },
+  {
+    "name": "cancelled",
+    "tuma": {"result_code": 1032, "status": "failed", "checkout_request_id": "ws_CO_TUMA_NO", "failure_reason": "Request cancelled by user"},
+    "daraja": {"Body": {"stkCallback": {"MerchantRequestID": "", "CheckoutRequestID": "ws_CO_TUMA_NO", "ResultCode": 1032, "ResultDesc": "Request cancelled by user"}}}
+  },
+  {
+    "name": "zero code but not completed",
+    "tuma": {"result_code": 0, "status": "pending", "checkout_request_id": "ws_CO_TUMA_ODD", "amount": 1160, "mpesa_receipt_number": "QQQQQQQQQQ"},
+    "daraja": {"Body": {"stkCallback": {"MerchantRequestID": "", "CheckoutRequestID": "ws_CO_TUMA_ODD", "ResultCode": 1, "ResultDesc": "Payment failed"}}}
+  }
+]
