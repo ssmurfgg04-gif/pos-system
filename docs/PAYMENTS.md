@@ -131,3 +131,63 @@ changes on tills. The callback URL token rotates the same way — rotate
   (`TestBuniRoutePriorityDemotesPaystack`).
 - VAT math is pinned to golden fixtures in both languages
   (`internal/money/tax_test.go`, `frontend/src/lib/money.test.ts`).
+
+## Tuma route (v1.15.0)
+
+A shop with its own Tuma account can send M-Pesa prompts through Tuma
+instead of the fleet's Buni short code. Settings → Payments → *My own
+Tuma account* stores the account email and API key in the cloud only
+(never on a till). Tuma's result comes back to the `tuma-callback`
+function, which turns it into the same Daraja-style envelope the till
+already claims, so the stored-amount guard still decides what was paid.
+
+Platform setup, once:
+
+1. Run `db/deploy-v1150-tuma.sql` in the Supabase SQL editor.
+2. Set secrets `TUMA_CALLBACK_TOKEN` (a long random string) and
+   `TUMA_CALLBACK_URL` =
+   `https://<ref>.supabase.co/functions/v1/tuma-callback?token=<TUMA_CALLBACK_TOKEN>`.
+   `TUMA_API_BASE` is optional (defaults to Tuma's live API).
+3. Deploy: `supabase functions deploy buni-stkpush` and
+   `supabase functions deploy tuma-callback --no-verify-jwt`.
+4. For each shop, send one small live prompt and see it confirm before
+   marking the profile verified.
+
+Only M-Pesa prompts go through Tuma; Airtel and bank collections are not
+built.
+
+## Safaricom check of typed M-Pesa codes (v1.15.0)
+
+When a cashier types an M-Pesa code by hand, the till can ask Safaricom
+afterwards whether that code really paid this shop. It never blocks or
+completes a sale; it only adds a line to the M-Pesa reconcile view:
+
+- Safaricom has the code and the amount matches: the code is *matched*.
+- Safaricom has it for less, or it was reversed: *amount mismatch*.
+- Safaricom has no record of it for this shop: *not found*, shown as
+  "Safaricom has no record of this code for your shop".
+
+It needs the shop's **own** Safaricom Daraja app with the Transaction
+Status API, an API initiator and its security credential. Shops on the
+fleet's Buni short code can't use it. Off by default.
+
+Platform setup, once:
+
+1. Run `db/deploy-v1150-daraja-status.sql`.
+2. Set secrets `DARAJA_RESULT_TOKEN` (long random string) and
+   `DARAJA_RESULT_URL` =
+   `https://<ref>.supabase.co/functions/v1/daraja-result?token=<DARAJA_RESULT_TOKEN>`.
+3. Deploy `supabase functions deploy mpesa-code-check` and
+   `supabase functions deploy daraja-result --no-verify-jwt`.
+
+Per shop: Settings → Payments → *Check typed codes with Safaricom*. The
+owner enters the short code, its type (till number or paybill), the
+initiator name, the consumer key and secret and the security credential,
+picks sandbox or live, and switches it on. Keys stay in the cloud; a till
+only ever sees whether the check is on.
+
+Limits: 500 checks per shop per day; a code is asked at most once every
+10 minutes. Before relying on *not found*, run one sandbox check with a
+made-up code and confirm Safaricom's wording is recognised, and confirm
+that the identifier type is right for the shop: 4 for a paybill or
+organisation short code (the default), 2 for a Buy Goods till number.

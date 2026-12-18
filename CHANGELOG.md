@@ -3,6 +3,62 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.15.0 — Ideas from 20 other POS systems
+
+Features picked from a study of 20 point-of-sale systems used in
+Kenya and abroad. Each has its own tests, and the web demo shows each one.
+The update keeps every sale, payment, return and stock count: it was tested
+by upgrading tills made on v1.14.1 and v1.13.1, on Windows and Linux.
+
+- **eTIMS that recovers by itself.** KRA's "00" and "0000" answers count as
+  success, and a sale KRA says it already has (code 994) is marked sent
+  instead of failing forever. Settings → eTIMS shows a KRA readiness score
+  with what is still missing.
+- **Cash-up by note count.** The cashier counts each note and coin; a
+  difference above the limit needs a supervisor to sign off. Owners can cap
+  how big a discount or write-off each role may give.
+- **Money owed, by age.** Customers shows who owes for 0–30, 31–60, 61–90
+  and over 90 days, prints a statement per customer, and can send an M-Pesa
+  prompt for the tab balance.
+- **KRA supplier invoices and imports.** Suppliers has two new tabs that
+  read what KRA lists for the shop's PIN, match each line to a product and
+  accept or reject it with KRA. Settings → eTIMS shows KRA notices. Needs
+  the cloud update in db/deploy-v1150-etims-purchases.sql.
+- **Packs and pieces.** A product can be sold or bought by the crate or the
+  piece; stock is kept in pieces.
+- **Offline tab sales.** Tab sales and parked sales work with no internet,
+  and a sale sent twice from the offline queue is recognised by its
+  fingerprint and kept once.
+- **Scale labels and scales.** The till reads barcodes from weighing-scale
+  labels with the weight or price inside (formats are set in Settings), and
+  a scale plugged into the till fills in the weight with a Weigh button.
+- **Lay-by.** Take a deposit, collect payments over time and hand over the
+  goods with the last payment. The goods are held off the shelf meanwhile.
+  Cancelling refunds what was paid.
+- **M-Pesa prompts through Tuma.** A shop with its own Tuma account can send
+  M-Pesa prompts through it (Settings → Payments). Needs
+  db/deploy-v1150-tuma.sql and the tuma-callback function.
+- **Camera barcode scanning.** On phones whose browser can read barcodes
+  (most Android phones), the till has a camera button. It is hidden where
+  the browser can't (iPhone, most desktops, and pages opened over plain
+  http).
+- **Add-ons and an owner assistant.** Settings → Add-ons sends signed
+  webhooks to another system when a sale is completed, voided or refunded or
+  stock runs low. Owners can also make a read-only assistant key so an AI
+  assistant can answer questions like "what sold today" or "what is low"
+  (an MCP endpoint at /api/mcp). The key cannot change anything.
+- **Safaricom check of typed M-Pesa codes.** For shops on their own
+  Safaricom Daraja app, a code typed at the till is checked with Safaricom
+  after the sale: a code Safaricom has no record of, or a short payment, is
+  flagged for the owner. It never blocks a sale. Off by default; needs
+  db/deploy-v1150-daraja-status.sql, the mpesa-code-check and daraja-result
+  functions, and the shop's own Daraja keys. See docs/PAYMENTS.md.
+
+Known limits: lay-by uses shelf prices only, and eTIMS stock reports don't
+yet subtract goods held on lay-by. Tuma is M-Pesa only (no Airtel or bank).
+The Safaricom check's wording for an unknown code must be confirmed in the
+Daraja sandbox before a shop relies on it.
+
 ## v1.14.1 — Shops with several branches
 
 For businesses with more than one branch, and staff with different access.

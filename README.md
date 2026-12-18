@@ -82,6 +82,9 @@ power cut never corrupts a till.
 - **Remote owner playbook**, `docs/REMOTE-OWNER.md`: Tailscale tunnel +
   a read-only Owner role, so the owner watches sales, shifts, voids, and
   stock from anywhere without touching the till.
+- **Add-ons**, `docs/ADDONS.md`: signed webhooks for sales, refunds and
+  low stock, and a read-only assistant key so an AI assistant can answer
+  the owner's questions about sales and stock.
 - **Self-updating**, the app checks GitHub Releases on boot and shows
   admins a banner when a newer build exists; one click downloads it and
   launches the installer (Windows), then quits so the install can land.
