@@ -2299,6 +2299,50 @@ CREATE TABLE IF NOT EXISTS etims_cursors (
         last_req_dt TEXT NOT NULL DEFAULT ''
 );
 `,
+	}, {
+		// v47 (v1.15): packs and pieces. A product can be sold or bought
+		// in packs (a crate of 24, a bale of 10). Stock stays in the
+		// product's base unit; the sale line remembers the pack so the
+		// receipt reads "2 Crate", not "48".
+		Version: 47,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS product_units (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        factor_milli INTEGER NOT NULL,
+        barcode TEXT NOT NULL DEFAULT '',
+        price_cents INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_product_units_product ON product_units(product_id);
+CREATE INDEX IF NOT EXISTS idx_product_units_barcode ON product_units(barcode);
+ALTER TABLE order_items ADD COLUMN unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN unit_factor_milli INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN unit_qty_milli INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE purchase_order_items ADD COLUMN unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_order_items ADD COLUMN unit_factor_milli INTEGER NOT NULL DEFAULT 0;
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS product_units (
+        id SERIAL PRIMARY KEY,
+        product_id BIGINT NOT NULL,
+        name TEXT NOT NULL,
+        factor_milli BIGINT NOT NULL,
+        barcode VARCHAR(64) NOT NULL DEFAULT '',
+        price_cents BIGINT NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_product_units_product ON product_units(product_id);
+CREATE INDEX IF NOT EXISTS idx_product_units_barcode ON product_units(barcode);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_factor_milli BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_qty_milli BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS unit_factor_milli BIGINT NOT NULL DEFAULT 0;
+`,
 	},
 }
 

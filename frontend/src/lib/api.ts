@@ -455,6 +455,11 @@ export interface OrderItem {
   taxRate?: number
   taxCents?: number
   paidCents?: number
+  /** v1.15 packs: the pack the line was sold as. qtyMilli stays in base
+   *  units; unitQtyMilli counts packs (2000 = 2 crates). */
+  unitName?: string
+  unitFactorMilli?: number
+  unitQtyMilli?: number
 }
 
 export interface Payment {
@@ -591,7 +596,8 @@ export interface SplitLeg {
 }
 
 export interface CheckoutRequest {
-  items: { productId: number; qtyMilli: number; unitPriceCents?: number }[]
+  /** v1.15: unitId sells the line as that pack (qtyMilli then counts packs). */
+  items: { productId: number; qtyMilli: number; unitPriceCents?: number; unitId?: number }[]
   paymentMethod: 'cash' | 'mpesa' | 'account' | 'credit'
   paymentMode?: 'auto' | 'stk' | 'manual'
   customerPhone?: string
@@ -965,6 +971,9 @@ export interface POItem {
   /** v1.8.0: goods-in lot metadata for batch-tracked products. */
   expiryDate?: string
   batchNo?: string
+  /** v1.15: the pack it was bought as (qty and cost are per base unit). */
+  unitName?: string
+  unitFactorMilli?: number
 }
 
 export interface PurchaseOrder {
@@ -1066,7 +1075,7 @@ export interface LedgerEntry {
 export interface HeldSale {
   id: number
   refName: string
-  items: { productId: number; qtyMilli: number; unitPriceCents?: number }[]
+  items: { productId: number; qtyMilli: number; unitPriceCents?: number; unitId?: number }[]
   customerId: number
   customerName: string
   note: string
@@ -1379,4 +1388,17 @@ export interface EtimsNotice {
 export interface EtimsRefreshResult {
   new: number
   total: number
+}
+
+/** v1.15 packs and pieces: one pack size of a product. */
+export interface ProductUnit {
+  id: number
+  productId: number
+  name: string
+  /** base milli-units in one pack: a crate of 24 = 24000 */
+  factorMilli: number
+  barcode: string
+  /** 0 = bought this way only, not sold */
+  priceCents: number
+  active: boolean
 }

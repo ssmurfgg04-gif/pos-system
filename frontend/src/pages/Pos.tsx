@@ -13,7 +13,8 @@
 // component — one checkout experience everywhere.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, Category, Product } from '../lib/api'
+import { api, Category, Product, ProductUnit } from '../lib/api'
+import { findByBarcode, packBaseMilli } from '../lib/packs'
 import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
@@ -43,6 +44,8 @@ export function Pos() {
   const cart = useCart()
   const branding = useBranding((s) => s.branding)
   const [products, setProducts] = useState<Product[] | null>(null)
+  // v1.15 pack sizes on sale (a crate, a bale): their barcodes and prices.
+  const [units, setUnits] = useState<ProductUnit[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const search = usePosSearch((s) => s.query)
   const setSearch = usePosSearch((s) => s.setQuery)
@@ -77,6 +80,10 @@ export function Pos() {
       ])
       setProducts(p)
       setCategories(c)
+      // An older server has no packs; the till still sells pieces.
+      api.get<ProductUnit[]>('/api/v1/product-units')
+        .then((u) => setUnits(Array.isArray(u) ? u : []))
+        .catch(() => setUnits([]))
     } catch (e: any) {
       // Offline is an expected, non-alarming state (banner handles it).
       if (navigator.onLine) toast.error('Could not load products', e?.message)
@@ -139,9 +146,10 @@ export function Pos() {
         const code = buf
         buf = ''
         if (burst && products) {
-          const hit = products.find((p) => p.active && p.barcode && p.barcode === code)
+          const hit = findByBarcode(products, units, code)
           if (hit) {
-            addToCart(hit)
+            if (hit.unit) addPack(hit.product, hit.unit)
+            else addToCart(hit.product)
             if (navigator.vibrate) navigator.vibrate(15)
           } else {
             toast.error('Unknown barcode', code)
@@ -161,7 +169,7 @@ export function Pos() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products])
+  }, [products, units])
 
   const filtered = useMemo(() => {
     if (!products) return []
@@ -184,21 +192,22 @@ export function Pos() {
   useEffect(() => {
     const q = search.trim()
     if (!q || !products) return
-    const hit = products.find((p) => p.barcode && p.barcode === q)
+    const hit = findByBarcode(products, units, q)
     if (hit) {
-      addWithTier(hit)
+      if (hit.unit) addPack(hit.product, hit.unit)
+      else addWithTier(hit.product)
       setSearch('')
-      toast.success(hit.name, 'Added to cart')
+      toast.success(hit.unit ? `${hit.product.name}, ${hit.unit.name}` : hit.product.name, 'Added to cart')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, products])
+  }, [search, products, units])
 
   const totals = cart.totals()
 
   /** Live quantity of a product in the shared cart in MILLI (0 when absent) —
    *  drives the quantity-aware product card controls. */
   const cartQty = (productId: number) =>
-    cart.lines.find((l) => l.productId === productId)?.qtyMilli ?? 0
+    cart.lines.find((l) => l.productId === productId && !l.unitId)?.qtyMilli ?? 0
 
   // v1.6.3 wholesale tier: every cart add goes through here so a wholesale
   // customer on the sale starts new lines at the product's wholesale price
@@ -209,8 +218,20 @@ export function Pos() {
     cart.add(p, qtyMilli)
     const target = tierPriceCents(p, useCart.getState().priceTier)
     if (target === p.priceCents) return
-    const line = useCart.getState().lines.find((l) => l.productId === p.id)
+    const line = useCart.getState().lines.find((l) => l.productId === p.id && !l.unitId)
     if (line && line.unitPriceCents === p.priceCents) cart.setUnitPrice(p.id, target)
+  }
+
+  /** v1.15: one more pack (a crate, a bale) at the pack price. */
+  const addPack = (p: Product, u: ProductUnit) => {
+    const inCart = useCart.getState().lines
+      .filter((l) => l.productId === p.id)
+      .reduce((n, l) => n + (l.unitFactorMilli ? packBaseMilli(l.qtyMilli, l.unitFactorMilli) : l.qtyMilli), 0)
+    if (p.trackStock && inCart + u.factorMilli > p.stockQtyMilli) {
+      toast.error('Not enough stock', `${p.name}: ${fmtQty(p.stockQtyMilli)} ${unitLabel(p.unit)} on the shelf`)
+      return
+    }
+    cart.add(p, 1000, u)
   }
 
   const addToCart = (p: Product) => {
@@ -241,7 +262,7 @@ export function Pos() {
     // merging (two merged baskets under one customer is a money bug, not a
     // convenience). The replaced basket is auto-held so nothing is lost.
     if (useCart.getState().lines.length > 0) {
-      const replaced = useCart.getState().lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli }))
+      const replaced = useCart.getState().lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitId: l.unitId }))
       const name = useCart.getState().customerName || 'Replaced basket'
       try {
         await api.post('/api/v1/held-sales', {
@@ -268,7 +289,12 @@ export function Pos() {
       // Held items carry no prices — they come back at catalog retail
       // (the tier was reset with the clear above; re-picking the customer
       // re-applies it via the rail's picker).
-      cart.add(p, it.qtyMilli)
+      const u = it.unitId ? units.find((x) => x.id === it.unitId && x.active && x.priceCents > 0) : undefined
+      if (it.unitId && !u) {
+        missing++ // the pack was removed since the sale was held
+        continue
+      }
+      cart.add(p, it.qtyMilli, u)
     }
     if (sale.customerName) cart.setCustomerName(sale.customerName)
     if (sale.note) cart.setNote(sale.note)
@@ -281,6 +307,7 @@ export function Pos() {
     <ErrorBoundary label="checkout-rail" compact>
       <CheckoutRail
         products={products}
+        units={units}
         payConfig={payConfig}
         onOrderPaid={(o) => {
           if (!o) { cart.clear(); setSheetOpen(false); return } // offline-queued sale — start fresh

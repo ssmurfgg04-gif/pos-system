@@ -12,6 +12,7 @@ import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
 import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
 import { StockCountPanel } from '../components/StockCount'
+import { PackSizes } from '../components/PackSizes'
 import { printBarcodeLabels } from '../lib/labels'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { UNITS, fmtQty, isFractionUnit, parseQtyInput, unitLabel } from '../lib/qty'
@@ -1052,6 +1053,7 @@ function ProductModal({
             earliest-expiring lot first, and the Reports page lists anything expired or expiring soon.
           </p>
         )}
+        {product && !form.isGiftCard && <PackSizes product={product} />}
         {error && <p role="alert" className="sm:col-span-2 text-danger-text text-sm font-semibold">{error}</p>}
       </div>
     </Modal>

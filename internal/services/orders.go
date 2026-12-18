@@ -70,6 +70,32 @@ type checkoutLine struct {
 	taxRate        float64 // v1.11: VAT percent frozen on the line
 	taxCents       int64   // v1.11: the line's share of the order VAT
 	paidCents      int64   // v1.11: what the customer pays for the line, VAT incl., after discount + points
+	// v1.15 packs: set when the line was sold as a pack. qtyMilli is then
+	// the base quantity (packs × factor) and the line total is exactly
+	// packs × pack price.
+	unitID          int64
+	unitName        string
+	unitFactorMilli int64
+	unitQtyMilli    int64 // packs, in milli (2000 = 2 crates)
+	packPriceCents  int64
+}
+
+// lineKey merges repeated cart lines: the same product sold as pieces and
+// as crates stays two lines.
+type lineKey struct{ productID, unitID int64 }
+
+// setPackQty sets a pack line's pack count and its base quantity.
+func (l *checkoutLine) setPackQty(packsMilli int64) error {
+	if packsMilli%models.MilliPerUnit != 0 {
+		return fmt.Errorf("%s is sold in whole packs", l.unitName)
+	}
+	packs := packsMilli / models.MilliPerUnit
+	if packs > models.MaxOrderQtyMilli/l.unitFactorMilli {
+		return fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
+	}
+	l.unitQtyMilli = packsMilli
+	l.qtyMilli = packs * l.unitFactorMilli
+	return nil
 }
 
 // roundToShilling rounds cents to the nearest whole shilling (M-Pesa STK
@@ -221,21 +247,29 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	if len(req.Items) > models.MaxOrderLines {
 		return nil, fmt.Errorf("too many lines (max %d)", models.MaxOrderLines)
 	}
-	acc := map[int64]checkoutLine{}
-	var orderIdx []int64
+	acc := map[lineKey]checkoutLine{}
+	var orderIdx []lineKey
 	for _, it := range req.Items {
+		key := lineKey{it.ProductID, it.UnitID}
 		if it.QtyMilli <= 0 {
 			return nil, errors.New("quantity must be positive")
 		}
 		if it.QtyMilli > models.MaxOrderQtyMilli {
 			return nil, fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
 		}
-		if prev, ok := acc[it.ProductID]; ok {
+		if prev, ok := acc[key]; ok {
+			if prev.unitID > 0 {
+				if err := prev.setPackQty(prev.unitQtyMilli + it.QtyMilli); err != nil {
+					return nil, err
+				}
+				acc[key] = prev
+				continue
+			}
 			prev.qtyMilli += it.QtyMilli
 			if prev.qtyMilli > models.MaxOrderQtyMilli {
 				return nil, fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
 			}
-			acc[it.ProductID] = prev
+			acc[key] = prev
 			continue
 		}
 		var l checkoutLine
@@ -261,6 +295,34 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		l.trackBatches = batches == 1
 		l.allowFraction = fraction == 1
 		l.isGiftCard = gift == 1
+		if it.UnitID > 0 {
+			// v1.15 pack line: the pack's price, whole packs, no override.
+			// An offline sale already happened, so replay takes a pack
+			// that was switched off since.
+			u, err := s.productUnit(it.UnitID)
+			if err != nil {
+				return nil, err
+			}
+			if u.ProductID != it.ProductID {
+				return nil, fmt.Errorf("pack %d is not a pack of %s: %w", it.UnitID, l.name, ErrInvalidInput)
+			}
+			if u.PriceCents <= 0 || (!u.Active && !replay) {
+				return nil, fmt.Errorf("%s is not sold as a %s: %w", l.name, u.Name, ErrInvalidInput)
+			}
+			if it.UnitPriceCents != 0 && it.UnitPriceCents != u.PriceCents {
+				return nil, fmt.Errorf("a pack's price cannot be changed at the till: %w", ErrInvalidInput)
+			}
+			if l.isGiftCard {
+				return nil, fmt.Errorf("gift cards are not sold in packs: %w", ErrInvalidInput)
+			}
+			l.unitID, l.unitName, l.unitFactorMilli, l.packPriceCents = u.ID, u.Name, u.FactorMilli, u.PriceCents
+			if err := l.setPackQty(it.QtyMilli); err != nil {
+				return nil, err
+			}
+			acc[key] = l
+			orderIdx = append(orderIdx, key)
+			continue
+		}
 		// Price override is a permission-gated feature.
 		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents && replay && s.productChangedSince(it.ProductID, rc.capturedAt) &&
 			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents &&
@@ -291,12 +353,18 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, fmt.Errorf("%s is sold in whole units", l.name)
 		}
 		l.qtyMilli = it.QtyMilli
-		acc[it.ProductID] = l
-		orderIdx = append(orderIdx, it.ProductID)
+		acc[key] = l
+		orderIdx = append(orderIdx, key)
 	}
 	lines := make([]checkoutLine, 0, len(orderIdx))
-	for _, pid := range orderIdx {
-		lines = append(lines, acc[pid])
+	for _, k := range orderIdx {
+		l := acc[k]
+		if l.unitID > 0 {
+			// The per-base-unit price is for reports and KRA; the line
+			// total below is the exact pack total.
+			l.unitPriceCents = (l.packPriceCents*models.MilliPerUnit + l.unitFactorMilli/2) / l.unitFactorMilli
+		}
+		lines = append(lines, l)
 	}
 
 	// Totals with configurable, VAT-inclusive-by-default math (integer
@@ -314,6 +382,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, errors.New("line total overflow")
 		}
 		l.lineTotalCents = milliLineTotal(l.unitPriceCents, l.qtyMilli)
+		if l.unitID > 0 {
+			packs := l.unitQtyMilli / models.MilliPerUnit
+			if l.packPriceCents > 0 && packs > math.MaxInt64/l.packPriceCents {
+				return nil, errors.New("line total overflow")
+			}
+			l.lineTotalCents = packs * l.packPriceCents
+		}
 		subtotal += l.lineTotalCents
 		if subtotal < 0 {
 			return nil, errors.New("order total overflow")
@@ -541,9 +616,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		itemIDs := make([]int64, len(lines))
 		for li, l := range lines {
 			res, err := tx.Exec(s.db.Rebind(`
-                                INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-				id, l.productID, l.name, l.sku, l.qtyMilli, l.qtyMilli/1000, l.unitPriceCents, l.lineTotalCents, l.costCents, l.taxType, l.taxRate, l.taxCents, l.paidCents)
+                                INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents,
+                                        unit_name, unit_factor_milli, unit_qty_milli)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+				id, l.productID, l.name, l.sku, l.qtyMilli, l.qtyMilli/1000, l.unitPriceCents, l.lineTotalCents, l.costCents, l.taxType, l.taxRate, l.taxCents, l.paidCents,
+				l.unitName, l.unitFactorMilli, l.unitQtyMilli)
 			if err != nil {
 				tx.Rollback()
 				return nil, err

@@ -170,6 +170,9 @@ type CheckoutItem struct {
 	// whole-unit line is qtyMilli=2000; 250 g of a kilo-sold product is 250.
 	QtyMilli       int64 `json:"qtyMilli" binding:"required,min=1"`
 	UnitPriceCents int64 `json:"unitPriceCents"` // optional override (permission-gated)
+	// v1.15: sell as a pack. QtyMilli then counts packs (2000 = 2 crates)
+	// and the price is the pack's; no override on a pack line.
+	UnitID int64 `json:"unitId,omitempty"`
 }
 
 type CheckoutRequest struct {
@@ -227,6 +230,11 @@ type OrderItem struct {
 	TaxRate   float64 `json:"taxRate"`   // VAT percent
 	TaxCents  int64   `json:"taxCents"`  // the line's share of the order VAT
 	PaidCents int64   `json:"paidCents"` // paid for the line, VAT incl., after discount + points
+	// v1.15 packs: the pack the line was sold as. QtyMilli stays in base
+	// units (stock, returns, KRA); UnitQtyMilli is the pack count.
+	UnitName        string `json:"unitName,omitempty"`
+	UnitFactorMilli int64  `json:"unitFactorMilli,omitempty"`
+	UnitQtyMilli    int64  `json:"unitQtyMilli,omitempty"`
 }
 
 // QtyDisplay renders a milli-unit quantity for receipts/documents: whole
@@ -449,6 +457,9 @@ type POItem struct {
 	// products (a received line BECOMES a lot).
 	ExpiryDate string `json:"expiryDate"`
 	BatchNo    string `json:"batchNo"`
+	// v1.15: the pack it was bought as (QtyMilli/CostCents are per base unit).
+	UnitName        string `json:"unitName,omitempty"`
+	UnitFactorMilli int64  `json:"unitFactorMilli,omitempty"`
 }
 
 type PurchaseOrder struct {

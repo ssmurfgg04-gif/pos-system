@@ -364,6 +364,8 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		// v1.11 (pointers: an older till's event without them keeps ours)
 		EtimsTaxType *string `json:"etimsTaxType"`
 		EtimsClsCd   *string `json:"etimsClsCd"`
+		// v1.15 (nil from an older till: keep ours)
+		Units *[]syncedUnit `json:"units"`
 	}
 	if err := json.Unmarshal(payload, &pr); err != nil {
 		return err
@@ -412,6 +414,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 			return err
 		}
 		s.applyEtimsFields(localID, pr.EtimsTaxType, pr.EtimsClsCd)
+		if pr.Units != nil {
+			s.applySyncedUnits(localID, *pr.Units)
+		}
 		if pr.StockSet {
 			_, err = s.db.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = ?, stock_qty = ? / 1000 WHERE id = ?`), pr.StockQtyMilli, pr.StockQtyMilli, localID)
 		}
@@ -432,6 +437,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		var id int64
 		if s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), sku).Scan(&id) == nil {
 			s.applyEtimsFields(id, pr.EtimsTaxType, pr.EtimsClsCd)
+			if pr.Units != nil {
+				s.applySyncedUnits(id, *pr.Units)
+			}
 		}
 	}
 	return err
@@ -668,6 +676,10 @@ type orderEventItem struct {
 	TaxRate   float64 `json:"taxRate,omitempty"`
 	TaxCents  int64   `json:"taxCents,omitempty"`
 	PaidCents int64   `json:"paidCents,omitempty"`
+	// v1.15: the pack the line was sold as (empty for a plain line).
+	UnitName        string `json:"unitName,omitempty"`
+	UnitFactorMilli int64  `json:"unitFactorMilli,omitempty"`
+	UnitQtyMilli    int64  `json:"unitQtyMilli,omitempty"`
 }
 
 type orderEvent struct {
@@ -809,9 +821,11 @@ func (s *Service) applyOrder(payload json.RawMessage) error {
 			s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), it.SKU).Scan(&pid)
 		}
 		if _, err := tx.Exec(s.db.Rebind(`
-                        INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			orderID, pid, it.Name, it.SKU, it.QtyMilli, it.QtyMilli/1000, it.UnitPrice, it.LineTotal, it.CostCents, it.TaxType, it.TaxRate, it.TaxCents, it.PaidCents); err != nil {
+                        INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents,
+                                unit_name, unit_factor_milli, unit_qty_milli)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			orderID, pid, it.Name, it.SKU, it.QtyMilli, it.QtyMilli/1000, it.UnitPrice, it.LineTotal, it.CostCents, it.TaxType, it.TaxRate, it.TaxCents, it.PaidCents,
+			it.UnitName, it.UnitFactorMilli, it.UnitQtyMilli); err != nil {
 			return err
 		}
 	}

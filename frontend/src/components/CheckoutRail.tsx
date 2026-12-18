@@ -10,7 +10,8 @@
 // M-Pesa identifier.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, CheckoutRequest, Customer, Order, PaymentConfig, Product, SplitLeg } from '../lib/api'
+import { api, CheckoutRequest, Customer, Order, PaymentConfig, Product, ProductUnit, SplitLeg } from '../lib/api'
+import { packBaseMilli, packLabel, saleUnitsFor } from '../lib/packs'
 import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
@@ -35,6 +36,7 @@ type StkStage = 'sending' | 'sent' | 'waiting' | 'slow' | 'paid' | 'failed'
 
 export function CheckoutRail({
   products,
+  units = [],
   payConfig,
   onOrderPaid,
   onOrderVoided,
@@ -45,6 +47,8 @@ export function CheckoutRail({
   openPayNonce,
 }: {
   products: Product[] | null
+  /** v1.15 pack sizes on sale (a line can switch between them). */
+  units?: ProductUnit[]
   payConfig: PaymentConfig | null
   onOrderPaid: (o: Order) => void
   onOrderVoided: (o: Order) => void
@@ -411,7 +415,7 @@ export function CheckoutRail({
       ? [...(wiredLegs ?? []).filter((l) => !isAsyncLeg(l)), asyncLeg]
       : wiredLegs
     const body: CheckoutRequest = {
-      items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli })),
+      items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitId: l.unitId })),
       paymentMethod: wiredMethod,
       paymentMode: paymentMethod === 'mpesa' ? paymentMode : undefined,
       customerName: customerName.trim() || undefined,
@@ -430,7 +434,7 @@ export function CheckoutRail({
     // whenever it arrives (H3).
     const forQueue = (extra?: Partial<CheckoutRequest>): CheckoutRequest => ({
       ...body,
-      items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents })),
+      items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents, unitId: l.unitId })),
       offlineCapturedAt: new Date().toISOString(),
       offlineCashierId: user?.id,
       ...extra,
@@ -677,7 +681,7 @@ export function CheckoutRail({
               {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'} · {formatMoney(totals.total)}
             </span>
             <span className="block text-[13px] md:text-[11px] text-ink-subtle truncate">
-              {cart.lines.map((l) => `${fmtQty(l.qtyMilli)}× ${l.name}`).join(', ')}
+              {cart.lines.map((l) => `${fmtQty(l.qtyMilli)}× ${l.name}${l.unitName ? ` (${l.unitName})` : ''}`).join(', ')}
             </span>
           </span>
           <span className="text-[12px] font-semibold text-brand shrink-0">Edit</span>
@@ -688,24 +692,42 @@ export function CheckoutRail({
           <EmptyState icon={<ShoppingCart size={24} strokeWidth={2.25} />} title={tr('cart.empty')} body={tr('cart.emptyHint')} />
         ) : (
           cart.lines.map((l) => {
+            const packs = saleUnitsFor(units, l.productId)
+            const lineProduct = productById.get(l.productId)
             return (
-              <div key={l.productId} className="flex gap-2 px-1.5 py-1 rounded-input border border-line bg-surface">
+              <div key={`${l.productId}:${l.unitId ?? 0}`} className="flex gap-2 px-1.5 py-1 rounded-input border border-line bg-surface">
                 <Thumb p={productById.get(l.productId)} name={l.name} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-1.5">
                     <p className="text-[12.5px] font-semibold text-ink leading-snug line-clamp-1">{l.name}</p>
                     <button
-                      onClick={() => cart.remove(l.productId)}
+                      onClick={() => cart.remove(l.productId, l.unitId)}
                       aria-label={`Remove ${l.name} from cart`}
                       className="text-ink-subtle hover:text-danger-text w-11 h-11 md:w-7 md:h-7 -mr-1 flex items-center justify-center rounded-input hover:bg-danger-bg shrink-0"
                     >
                       <X size={14} strokeWidth={2.5} aria-hidden />
                     </button>
                   </div>
+                  {packs.length > 0 && lineProduct && (
+                    <select
+                      aria-label={`Sell ${l.name} as`}
+                      value={l.unitId ?? 0}
+                      onChange={(e) => {
+                        const id = Number(e.target.value)
+                        cart.setUnit(l.productId, l.unitId, lineProduct, packs.find((u) => u.id === id))
+                      }}
+                      className="mt-0.5 h-11 md:h-6 text-[12px] rounded-input border border-line bg-surface text-ink px-1"
+                    >
+                      <option value={0}>Pieces</option>
+                      {packs.map((u) => (
+                        <option key={u.id} value={u.id}>{packLabel(u)}</option>
+                      ))}
+                    </select>
+                  )}
                   <div className="flex items-center justify-between gap-2 mt-0.5">
                     <div className="flex items-center border border-line-strong rounded-input overflow-hidden h-11 md:h-7">
                       <button
-                        onClick={() => cart.setQty(l.productId, l.qtyMilli - 1000)}
+                        onClick={() => cart.setQty(l.productId, l.qtyMilli - 1000, l.unitId)}
                         aria-label={l.qtyMilli === 1000 ? `Remove ${l.name}` : 'Decrease quantity'}
                         className="w-11 md:w-7 h-full bg-surface-muted font-bold text-ink hover:bg-line flex items-center justify-center"
                       >
@@ -717,10 +739,12 @@ export function CheckoutRail({
                       </button>
                       <span className="w-8 text-center font-bold tabular text-ink text-[12.5px]">{fmtQty(l.qtyMilli)}</span>
                       {(() => {
-                        const atCap = l.trackStock && l.qtyMilli >= l.stockQtyMilli
+                        const atCap = l.trackStock && (l.unitFactorMilli
+                          ? packBaseMilli(l.qtyMilli + 1000, l.unitFactorMilli) > l.stockQtyMilli
+                          : l.qtyMilli >= l.stockQtyMilli)
                         return (
                           <button
-                            onClick={() => cart.setQty(l.productId, Math.min(100_000_000, l.qtyMilli + 1000))}
+                            onClick={() => cart.setQty(l.productId, Math.min(100_000_000, l.qtyMilli + 1000), l.unitId)}
                             disabled={atCap}
                             aria-label={atCap ? 'No more stock' : 'Increase quantity'}
                             title={atCap ? `Only ${fmtQty(l.stockQtyMilli)} in stock` : undefined}
@@ -733,7 +757,10 @@ export function CheckoutRail({
                     </div>
                     <div className="flex items-baseline gap-2 text-right">
                       <button
-                        onClick={() => { if (canOverride) { setEditing(l.productId); setOverrideVal(l.unitPriceCents) } else toast.error('Price override needs permission') }}
+                        onClick={() => {
+                          if (l.unitId) { toast.info('Pack price is fixed', 'Change it in Inventory, or sell the line as pieces'); return }
+                          if (canOverride) { setEditing(l.productId); setOverrideVal(l.unitPriceCents) } else toast.error('Price override needs permission')
+                        }}
                         className={`min-h-11 md:min-h-0 text-[13px] md:text-[11px] font-semibold ${canOverride ? 'text-ink-subtle hover:text-ink underline' : 'text-ink-subtle'}`}
                       >
                         @ {formatMoneyCompact(l.unitPriceCents)}
@@ -1841,7 +1868,7 @@ function ParkModal({
     const body = {
       refName,
       cart: {
-        items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents })),
+        items: cart.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents, unitId: l.unitId })),
         paymentMethod: 'cash' as const,
         customerName: cart.customerName.trim() || undefined,
         note: cart.note.trim() || undefined,

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { Product } from '../lib/api'
+import { Product, ProductUnit } from '../lib/api'
 import { cartTotals } from '../lib/money'
 import { MAX_QTY_MILLI } from '../lib/qty'
 import { tierPriceCents } from '../lib/pricing'
@@ -17,6 +17,16 @@ export interface CartLine {
   stockQtyMilli: number
   /** v1.11: the product's VAT percent (undefined = the shop rate) */
   vatRate?: number
+  /** v1.15 packs: set when the line is sold as a pack. qtyMilli then
+   *  counts packs and unitPriceCents is the pack price. */
+  unitId?: number
+  unitName?: string
+  unitFactorMilli?: number
+}
+
+/** Same product, same pack (0 = pieces). */
+function sameLine(l: CartLine, productId: number, unitId?: number): boolean {
+  return l.productId === productId && (l.unitId ?? 0) === (unitId ?? 0)
 }
 
 interface CartState {
@@ -25,10 +35,12 @@ interface CartState {
   note: string
   /** v1.6.3 price tier of the customer on this sale ('retail' = walk-in). */
   priceTier: 'retail' | 'wholesale'
-  add: (p: Product, qtyMilli?: number) => void
-  /** qtyMilli <= 0 removes the line. */
-  setQty: (productId: number, qtyMilli: number) => void
-  remove: (productId: number) => void
+  add: (p: Product, qtyMilli?: number, unit?: ProductUnit) => void
+  /** qtyMilli <= 0 removes the line. unitId picks the pack line. */
+  setQty: (productId: number, qtyMilli: number, unitId?: number) => void
+  remove: (productId: number, unitId?: number) => void
+  /** v1.15: sell a line as a different pack (or as pieces), same count. */
+  setUnit: (productId: number, fromUnitId: number | undefined, p: Product, unit?: ProductUnit) => void
   /** Cashier price override (payments.override_price) — writes the unit
    *  price back to the line so totals and the charge amount follow. */
   setUnitPrice: (productId: number, unitPriceCents: number) => void
@@ -87,16 +99,37 @@ export const useCart = create<CartState>((set, get) => ({
   customerName: persisted.customerName,
   note: persisted.note,
   priceTier: persisted.priceTier,
-  add: (p, qtyMilli = 1000) =>
+  add: (p, qtyMilli = 1000, unit) =>
     set((s) => {
-      const existing = s.lines.find((l) => l.productId === p.id)
+      const existing = s.lines.find((l) => sameLine(l, p.id, unit?.id))
       if (existing) {
         return {
           lines: s.lines.map((l) =>
-            l.productId === p.id
+            sameLine(l, p.id, unit?.id)
               ? { ...l, qtyMilli: Math.min(MAX_QTY_MILLI, l.qtyMilli + qtyMilli) }
               : l,
           ),
+        }
+      }
+      if (unit) {
+        // A pack line: whole packs at the pack price.
+        return {
+          lines: [
+            ...s.lines,
+            {
+              productId: p.id,
+              name: p.name,
+              sku: p.sku,
+              unitPriceCents: unit.priceCents,
+              qtyMilli: Math.max(1000, Math.round(qtyMilli / 1000) * 1000),
+              trackStock: p.trackStock,
+              stockQtyMilli: p.stockQtyMilli,
+              vatRate: p.vatRate,
+              unitId: unit.id,
+              unitName: unit.name,
+              unitFactorMilli: unit.factorMilli,
+            },
+          ],
         }
       }
       return {
@@ -115,15 +148,26 @@ export const useCart = create<CartState>((set, get) => ({
         ],
       }
     }),
-  setQty: (productId, qtyMilli) =>
+  setQty: (productId, qtyMilli, unitId) =>
     set((s) => ({
-      lines: qtyMilli <= 0 ? s.lines.filter((l) => l.productId !== productId) : s.lines.map((l) => (l.productId === productId ? { ...l, qtyMilli } : l)),
+      lines:
+        qtyMilli <= 0
+          ? s.lines.filter((l) => !sameLine(l, productId, unitId))
+          : s.lines.map((l) => (sameLine(l, productId, unitId) ? { ...l, qtyMilli: l.unitId ? Math.max(1000, Math.round(qtyMilli / 1000) * 1000) : qtyMilli } : l)),
     })),
-  remove: (productId) => set((s) => ({ lines: s.lines.filter((l) => l.productId !== productId) })),
+  remove: (productId, unitId) => set((s) => ({ lines: s.lines.filter((l) => !sameLine(l, productId, unitId)) })),
+  setUnit: (productId, fromUnitId, p, unit) => {
+    const line = get().lines.find((l) => sameLine(l, productId, fromUnitId))
+    if (!line || (line.unitId ?? 0) === (unit?.id ?? 0)) return
+    const count = Math.max(1000, Math.round(line.qtyMilli / 1000) * 1000)
+    get().remove(productId, fromUnitId)
+    get().add(p, count, unit)
+  },
+  // A pack's price is fixed; only a pieces line takes an override.
   setUnitPrice: (productId, unitPriceCents) =>
     set((s) => ({
       lines: s.lines.map((l) =>
-        l.productId === productId ? { ...l, unitPriceCents: Math.max(0, Math.round(unitPriceCents)) } : l,
+        sameLine(l, productId, undefined) ? { ...l, unitPriceCents: Math.max(0, Math.round(unitPriceCents)) } : l,
       ),
     })),
   // v1.6.3: picking/clearing a customer flips the sale's tier. Only lines
@@ -137,7 +181,7 @@ export const useCart = create<CartState>((set, get) => ({
       const lines = byId
         ? s.lines.map((l) => {
             const p = byId.get(l.productId)
-            if (!p) return l
+            if (!p || l.unitId) return l
             const target = tierPriceCents(p, tier)
             const untouched =
               tier === 'wholesale'

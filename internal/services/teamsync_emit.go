@@ -56,6 +56,7 @@ func (s *Service) EmitOrder(orderID int64) {
 			SKU: it.SKU, Name: it.Name, QtyMilli: it.QtyMilli, UnitPrice: it.UnitPriceCents,
 			LineTotal: it.LineTotalCents, CostCents: it.CostCents,
 			TaxType: it.TaxType, TaxRate: it.TaxRate, TaxCents: it.TaxCents, PaidCents: it.PaidCents,
+			UnitName: it.UnitName, UnitFactorMilli: it.UnitFactorMilli, UnitQtyMilli: it.UnitQtyMilli,
 		})
 	}
 	for _, pm := range order.Payments {
@@ -129,6 +130,9 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 		// v1.11: KRA tax type + item class travel with the product, so
 		// every till prices VAT and reports to KRA the same way.
 		"etimsTaxType": pr.TaxType, "etimsClsCd": pr.ClsCd,
+		// v1.15: pack sizes travel with the product, so every till can
+		// sell a crate the owner set up on one.
+		"units": s.unitsForSync(productID),
 	})
 }
 

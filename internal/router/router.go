@@ -140,6 +140,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 
 	// Products & categories (POS reads; manage gated).
 	authd.GET("/products", h.ListProducts)
+	authd.GET("/product-units", h.ListAllProductUnits) // v1.15: the till's pack barcodes and prices
 	authd.GET("/products/low-stock", perm("products.view"), h.ListLowStock)
 	authd.GET("/categories", h.ListCategories)
 
@@ -148,6 +149,10 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	prod.POST("/products", h.CreateProduct)
 	prod.PUT("/products/:id", h.UpdateProduct)
 	prod.DELETE("/products/:id", h.DeactivateProduct)
+	prod.GET("/products/:id/units", h.ListProductUnits)
+	prod.POST("/products/:id/units", h.CreateProductUnit)
+	prod.PUT("/product-units/:id", h.UpdateProductUnit)
+	prod.DELETE("/product-units/:id", h.DeleteProductUnit)
 	prod.POST("/products/:id/adjust-stock", h.AdjustStock)
 	prod.POST("/products/:id/dispose", h.DisposeStock)
 	// v1.8.0: batch/expiry tracking (lots, goods-in, recall).

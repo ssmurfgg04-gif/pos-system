@@ -12,7 +12,7 @@ function isDefaultPassword(pw: string) {
 // localStorage; "Reset demo data" in Settings rebuilds the seed.
 
 import { ApiError, token } from '../lib/api'
-import type { EtimsNotice, ImportItem, SupplierInvoice } from '../lib/api'
+import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../lib/api'
 import { cartTotals, computeLines } from '../lib/money'
 import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
@@ -778,6 +778,22 @@ function demoApprove(d: DemoDB, user: DemoUser, perms: string[], perm: string, b
 // v1.15 FIFO debt ageing (services/receivables.go ageMoves)
 // v1.15: the demo's sample KRA lists (supplier invoice, import, notice).
 let demoKra: { invoices: SupplierInvoice[]; imports: ImportItem[]; notices: EtimsNotice[] } | null = null
+// v1.15: the same checks as services.validUnit.
+function demoValidUnit(d: DemoDB, prod: DemoDB['products'][number], body: any, exceptId: number) {
+  const name = String(body?.name || '').trim()
+  const factorMilli = Math.round(Number(body?.factorMilli) || 0)
+  const barcode = String(body?.barcode || '').trim()
+  const priceCents = Math.round(Number(body?.priceCents) || 0)
+  if (!name || name.length > 40) throw new ApiError(400, 'pack name must be 1 to 40 characters')
+  if (!(factorMilli > 1000) || factorMilli > 100_000_000) throw new ApiError(400, 'a pack must hold more than one unit')
+  if (!prod.allowFraction && factorMilli % 1000 !== 0) throw new ApiError(400, 'this product is sold in whole units, so a pack must hold a whole number of them')
+  if (priceCents < 0) throw new ApiError(400, 'pack price out of range')
+  if (barcode && (d.products.some((x) => x.barcode === barcode) || (d.productUnits ?? []).some((x) => x.id !== exceptId && x.active && x.barcode === barcode))) {
+    throw new ApiError(400, `barcode ${barcode} is already used`)
+  }
+  return { name, factorMilli, barcode, priceCents }
+}
+
 function demoKraLists(d: DemoDB) {
   if (demoKra) return demoKra
   const first = d.products.find((p) => (p as { isActive?: boolean }).isActive !== false)
@@ -1394,6 +1410,47 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
 
   // products & categories
   if (m === 'GET' && p === '/products') return d.products.map(productDTO) as T
+  // v1.15 packs and pieces.
+  if (m === 'GET' && p === '/product-units') {
+    return (d.productUnits ?? []).filter((u) => u.active).map((u) => ({ ...u })) as T
+  }
+  const unitsOf = p.match(/^\/products\/(\d+)\/units$/)
+  if (unitsOf) {
+    requirePerm(perms, 'products.manage')
+    const prod = d.products.find((x) => x.id === Number(unitsOf[1]))
+    if (!prod) throw new ApiError(404, 'product not found')
+    if (m === 'GET') return (d.productUnits ?? []).filter((u) => u.productId === prod.id).map((u) => ({ ...u })) as T
+    if (m === 'POST') {
+      const u = demoValidUnit(d, prod, body, 0)
+      d.productUnits = d.productUnits ?? []
+      if (d.productUnits.filter((x) => x.productId === prod.id).length >= 10) throw new ApiError(400, 'a product can have at most 10 pack sizes')
+      const id = d.productUnits.reduce((n, x) => Math.max(n, x.id), 0) + 1
+      const row: ProductUnit = { id, productId: prod.id, ...u, active: body?.active === undefined ? true : !!body.active }
+      d.productUnits.push(row)
+      audit(user.id, user.username, 'PRODUCT_UNIT_ADD', 'product', String(prod.id), `${row.name} = ${fmtQty(row.factorMilli)} units, price ${row.priceCents}`)
+      persist()
+      return { ...row } as T
+    }
+  }
+  const unitOne = p.match(/^\/product-units\/(\d+)$/)
+  if (unitOne && (m === 'PUT' || m === 'DELETE')) {
+    requirePerm(perms, 'products.manage')
+    const row = (d.productUnits ?? []).find((x) => x.id === Number(unitOne[1]))
+    if (!row) throw new ApiError(404, 'pack not found')
+    if (m === 'DELETE') {
+      d.productUnits = (d.productUnits ?? []).filter((x) => x !== row)
+      audit(user.id, user.username, 'PRODUCT_UNIT_DELETE', 'product', String(row.productId), row.name)
+      persist()
+      return { ok: true } as T
+    }
+    const prod = d.products.find((x) => x.id === row.productId)
+    if (!prod) throw new ApiError(404, 'product not found')
+    Object.assign(row, demoValidUnit(d, prod, body, row.id))
+    if (body?.active !== undefined) row.active = !!body.active
+    audit(user.id, user.username, 'PRODUCT_UNIT_EDIT', 'product', String(row.productId), row.name)
+    persist()
+    return { ...row } as T
+  }
   if (m === 'GET' && p === '/products/low-stock') {
     requirePerm(perms, 'products.view')
     const th = Number(d.settings.low_stock_threshold) || 5
@@ -1856,10 +1913,25 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const items = Array.isArray(body?.items) ? body.items : []
     if (items.length === 0) throw new ApiError(400, 'cart is empty')
     // resolve lines (override price only with permission)
-    const lines: { product: DemoDB['products'][number]; qtyMilli: number; unitPriceCents: number }[] = []
+    // v1.15 packs: a pack line prices as packs × pack price (calcQty /
+    // calcPrice) and is stored in base units, as the server does.
+    const lines: { product: DemoDB['products'][number]; qtyMilli: number; unitPriceCents: number; calcQty: number; calcPrice: number; unit?: ProductUnit; packsMilli?: number }[] = []
     for (const it of items) {
       const prod = d.products.find((x) => x.id === Number(it.productId))
       if (!prod || (!prod.active && !body?._replay)) throw new ApiError(400, 'product not found or inactive')
+      if (it.unitId) {
+        const u = (d.productUnits ?? []).find((x) => x.id === Number(it.unitId))
+        if (!u || u.productId !== prod.id) throw new ApiError(400, 'that pack is not a pack of ' + prod.name)
+        if (u.priceCents <= 0 || (!u.active && !body?._replay)) throw new ApiError(400, `${prod.name} is not sold as a ${u.name}`)
+        const packsMilli = Math.round(Number(it.qtyMilli) || 0)
+        if (packsMilli < 1000 || packsMilli % 1000 !== 0) throw new ApiError(422, `${u.name} is sold in whole packs`)
+        if (it.unitPriceCents !== undefined && Number(it.unitPriceCents) !== u.priceCents) throw new ApiError(400, "a pack's price cannot be changed at the till")
+        const base = (packsMilli / 1000) * u.factorMilli
+        if (base > MAX_QTY_MILLI) throw new ApiError(422, 'quantity exceeds maximum')
+        if (prod.trackStock && base > prod.stockQtyMilli && !body?._replay) throw new ApiError(400, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
+        lines.push({ product: prod, qtyMilli: base, unitPriceCents: Math.round((u.priceCents * 1000) / u.factorMilli), calcQty: packsMilli, calcPrice: u.priceCents, unit: u, packsMilli })
+        continue
+      }
       // v1.8.0: integer milli-units — 1000 = one unit, min 1 milli.
       const qtyMilli = Math.round(Number(it.qtyMilli) || 0)
       if (qtyMilli < 1 || qtyMilli > MAX_QTY_MILLI) throw new ApiError(400, 'quantity out of range (1 milli to 100k units)')
@@ -1873,7 +1945,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         if (!perms.includes('payments.override_price')) throw new ApiError(403, 'price override needs permission')
         unit = Math.max(0, Number(it.unitPriceCents))
       }
-      lines.push({ product: prod, qtyMilli, unitPriceCents: unit })
+      lines.push({ product: prod, qtyMilli, unitPriceCents: unit, calcQty: qtyMilli, calcPrice: unit })
     }
     // idempotent replay (offline sync)
     if (body?.clientUuid) {
@@ -1882,7 +1954,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     }
     const taxPercent = Number(d.settings.tax_percent) || 16
     const taxIncluded = (d.settings.tax_included ?? 'true') === 'true'
-    const t = cartTotals(lines.map((l) => ({ qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents, vatRate: demoVat(l.product).vatRate })), taxPercent, taxIncluded)
+    const t = cartTotals(lines.map((l) => ({ qtyMilli: l.calcQty, unitPriceCents: l.calcPrice, vatRate: demoVat(l.product).vatRate })), taxPercent, taxIncluded)
     const rawMethod = body?.paymentMethod
     const method =
       rawMethod === 'mpesa' ? 'mpesa'
@@ -1923,7 +1995,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       }
     }
     // v1.11 per-line VAT (server parity: money.ComputeLines)
-    const vatLines = lines.map((l) => ({ amountCents: lineTotalCents(l.unitPriceCents, l.qtyMilli), rate: demoVat(l.product).vatRate }))
+    const vatLines = lines.map((l) => ({ amountCents: lineTotalCents(l.calcPrice, l.calcQty), rate: demoVat(l.product).vatRate }))
     let priced = computeLines(vatLines, discount, 0, taxIncluded)
     let taxCents = priced.taxCents
     const totalCents = priced.totalCents
@@ -2013,7 +2085,8 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       items: lines.map((l, i) => ({
         id: d.seq.item++, productId: l.product.id, name: l.product.name, sku: l.product.sku,
         qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents,
-        lineTotalCents: lineTotalCents(l.unitPriceCents, l.qtyMilli),
+        lineTotalCents: lineTotalCents(l.calcPrice, l.calcQty),
+        ...(l.unit ? { unitName: l.unit.name, unitFactorMilli: l.unit.factorMilli, unitQtyMilli: l.packsMilli } : {}),
         costCents: l.product.costCents || 0, // v1.7 cost snapshot, as the server does
         // v1.11 per-line VAT frozen on the line, as the server does
         taxType: demoVat(l.product).vatType, taxRate: vatLines[i].rate,
@@ -2818,16 +2891,29 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       const prod = d.products.find((x) => x.id === Number(it.productId))
       if (!prod || !prod.active) throw new ApiError(400, `product ${it.productId} not found or inactive`)
       // v1.8.0: milli quantities — any positive amount up to the cap.
-      const qtyMilli = Math.round(Number(it.qtyMilli) || 0)
+      let qtyMilli = Math.round(Number(it.qtyMilli) || 0)
       if (!(qtyMilli > 0) || qtyMilli > MAX_QTY_MILLI) throw new ApiError(400, 'quantity must be positive (max 100k units)')
-      const cost = Math.max(0, Math.round(Number(it.costCents)) || 0)
+      let cost = Math.max(0, Math.round(Number(it.costCents)) || 0)
       const expiryDate = String(it?.expiryDate || '')
       if (expiryDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) throw new ApiError(400, 'expiry date must be YYYY-MM-DD (or empty)')
+      // v1.15: bought by the pack — qty counts packs, cost is per pack;
+      // stored in base units with the exact pack total (server parity).
+      let lineTotal = lineTotalCents(cost, qtyMilli)
+      let pack: ProductUnit | undefined
+      if (it.unitId) {
+        pack = (d.productUnits ?? []).find((x) => x.id === Number(it.unitId))
+        if (!pack || pack.productId !== prod.id) throw new ApiError(400, 'that pack is not a pack of ' + prod.name)
+        if (qtyMilli % 1000 !== 0) throw new ApiError(422, `${pack.name} is bought in whole packs`)
+        lineTotal = (qtyMilli / 1000) * cost
+        qtyMilli = (qtyMilli / 1000) * pack.factorMilli
+        cost = Math.round((cost * 1000) / pack.factorMilli)
+      }
       o.items.push({
         id: d.seq.poItem++, poId: o.id, productId: prod.id, name: prod.name, sku: prod.sku,
-        qtyMilli, costCents: cost, lineTotalCents: lineTotalCents(cost, qtyMilli),
+        qtyMilli, costCents: cost, lineTotalCents: lineTotal,
         expiryDate: expiryDate || undefined,
         batchNo: String(it?.batchNo || '').trim().slice(0, 80) || undefined,
+        ...(pack ? { unitName: pack.name, unitFactorMilli: pack.factorMilli } : {}),
       })
     }
     o.subtotalCents = o.items.reduce((s, i) => s + i.lineTotalCents, 0)

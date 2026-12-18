@@ -1,3 +1,4 @@
+import type { ProductUnit } from '../lib/api'
 // Demo seed — a realistic Nairobi print & branding shop so the static
 // (Netlify) build has the same feel as a live box: 3 staff roles, a full
 // catalog, ~6 weeks of order history feeding the dashboards, shifts,
@@ -81,6 +82,10 @@ export interface DemoOrderItem {
   qtyMilli: number
   unitPriceCents: number
   lineTotalCents: number
+  /** v1.15 packs (qtyMilli stays in base units) */
+  unitName?: string
+  unitFactorMilli?: number
+  unitQtyMilli?: number
 }
 
 export interface DemoCustomer {
@@ -120,6 +125,9 @@ export interface DemoPOItem {
   /** v1.8.0: goods-in lot metadata for batch-tracked products. */
   expiryDate?: string
   batchNo?: string
+  /** v1.15: bought by the pack */
+  unitName?: string
+  unitFactorMilli?: number
 }
 
 export interface DemoPurchaseOrder {
@@ -266,6 +274,8 @@ export interface DemoDB {
   /** v1.8.0: dated lots for batch-tracked products (optional — older
    *  stored seeds migrate lazily in the backend). */
   productBatches?: DemoProductBatch[]
+  /** v1.15 pack sizes (optional: older stored seeds start with none). */
+  productUnits?: ProductUnit[]
 }
 
 // Demo permission catalog — GENERATED from the Go server's catalog

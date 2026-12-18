@@ -3,10 +3,11 @@
 // Viewing needs suppliers.view; everything mutating needs suppliers.manage.
 
 import { useEffect, useState } from 'react'
-import { api, Supplier, PurchaseOrder, StockTake, Product } from '../lib/api'
+import { api, Supplier, PurchaseOrder, StockTake, Product, ProductUnit } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
-import { fmtQty } from '../lib/qty'
+import { fmtQty, unitLabel } from '../lib/qty'
+import { packLabel } from '../lib/packs'
 import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { Truck, X } from 'lucide-react'
@@ -229,7 +230,10 @@ function POList({ manage }: { manage: boolean }) {
                     </p>
                   )}
                 </td>
-                <td className="px-3 py-2 tabular">{fmtQty(i.qtyMilli)}</td>
+                <td className="px-3 py-2 tabular">
+                  {fmtQty(i.qtyMilli)}
+                  {i.unitName && i.unitFactorMilli ? <span className="block text-[11px] text-ink-subtle">{fmtQty((i.qtyMilli / i.unitFactorMilli) * 1000)} × {packLabel({ name: i.unitName, factorMilli: i.unitFactorMilli })}</span> : null}
+                </td>
                 <td className="px-3 py-2 tabular text-ink-muted">{formatMoney(i.costCents)}</td>
                 <td className="px-3 py-2 tabular font-semibold">{formatMoney(i.lineTotalCents)}</td>
               </tr>
@@ -249,10 +253,12 @@ function POForm({ onDone }: { onDone: () => void }) {
   // v1.8.0: qty is typed in UNITS (decimals for weighed products) and sent
   // as qtyMilli; batch-tracked lines capture expiryDate/batchNo so the
   // received goods become a dated lot.
-  const [lines, setLines] = useState<{ productId: string; qty: string; cost: string; expiryDate: string; batchNo: string }[]>([
-    { productId: '', qty: '', cost: '', expiryDate: '', batchNo: '' },
+  const [lines, setLines] = useState<{ productId: string; qty: string; cost: string; expiryDate: string; batchNo: string; unitId: string }[]>([
+    { productId: '', qty: '', cost: '', expiryDate: '', batchNo: '', unitId: '' },
   ])
   const [busy, setBusy] = useState(false)
+  // v1.15: pack sizes, so a line can be bought by the crate or bale.
+  const [units, setUnits] = useState<ProductUnit[]>([])
 
   useEffect(() => {
     (async () => {
@@ -263,6 +269,7 @@ function POForm({ onDone }: { onDone: () => void }) {
         ])
         setSuppliers(s.filter((x) => x.active))
         setProducts(p.filter((x) => x.active))
+        api.get<ProductUnit[]>('/api/v1/product-units').then((u) => setUnits(Array.isArray(u) ? u : [])).catch(() => setUnits([]))
       } catch (e: any) {
         toast.error('Load failed', e?.message)
       }
@@ -272,7 +279,7 @@ function POForm({ onDone }: { onDone: () => void }) {
   const lineProduct = (l: { productId: string }): Product | undefined =>
     products.find((p) => p.id === Number(l.productId))
 
-  const setLine = (i: number, patch: Partial<{ productId: string; qty: string; cost: string; expiryDate: string; batchNo: string }>) =>
+  const setLine = (i: number, patch: Partial<{ productId: string; qty: string; cost: string; expiryDate: string; batchNo: string; unitId: string }>) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
 
   const save = async () => {
@@ -292,6 +299,8 @@ function POForm({ onDone }: { onDone: () => void }) {
           productId: Number(l.productId),
           qtyMilli,
           costCents,
+          // Bought by the pack: qty counts packs, cost is per pack.
+          ...(l.unitId ? { unitId: Number(l.unitId) } : {}),
           // Lot metadata rides along for batch-tracked products only.
           ...(prod?.trackBatches ? { expiryDate: l.expiryDate, batchNo: l.batchNo.trim() } : {}),
         }
@@ -322,28 +331,45 @@ function POForm({ onDone }: { onDone: () => void }) {
       </Field>
       {lines.map((l, i) => {
         const prod = lineProduct(l)
+        const packs = prod ? units.filter((u) => u.productId === prod.id) : []
+        const pack = packs.find((u) => u.id === Number(l.unitId))
         return (
           <div key={i} className="border-2 border-line rounded-input p-2.5 space-y-2">
             <div className="grid grid-cols-[1fr_84px_110px_auto] gap-2 items-end">
               <Field label={i === 0 ? 'Product' : ''}>
-                <Select value={l.productId} onChange={(e) => setLine(i, { productId: e.target.value, cost: String((products.find((p) => p.id === Number(e.target.value))?.costCents ?? 0) / 100) })}>
+                <Select value={l.productId} onChange={(e) => setLine(i, { productId: e.target.value, unitId: '', cost: String((products.find((p) => p.id === Number(e.target.value))?.costCents ?? 0) / 100) })}>
                   <option value="">Choose…</option>
                   {products.map((p) => <option key={p.id} value={p.id}>{p.name} ({formatMoney(p.costCents)})</option>)}
                 </Select>
               </Field>
-              <Field label={i === 0 ? 'Qty' : ''}>
+              <Field label={i === 0 ? (pack ? 'Packs' : 'Qty') : ''}>
                 <Input
                   value={l.qty}
                   onChange={(e) => setLine(i, { qty: e.target.value.replace(/[^\d.]/g, '') })}
                   inputMode="decimal"
-                  placeholder={prod?.allowFraction ? '0.5' : '0'}
+                  placeholder={prod?.allowFraction && !pack ? '0.5' : '0'}
                 />
               </Field>
-              <Field label={i === 0 ? 'Unit cost' : ''}>
+              <Field label={i === 0 ? (pack ? 'Cost per pack' : 'Unit cost') : ''}>
                 <Input value={l.cost} onChange={(e) => setLine(i, { cost: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" placeholder="0.00" />
               </Field>
               <Button size="sm" variant="ghost" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label="Remove line"><X size={15} strokeWidth={2.25} aria-hidden /></Button>
             </div>
+            {packs.length > 0 && prod && (
+              <Field label="Buy as">
+                <Select
+                  value={l.unitId}
+                  onChange={(e) => {
+                    const u = packs.find((x) => x.id === Number(e.target.value))
+                    const perPack = u ? Math.round((prod.costCents * u.factorMilli) / 1000) : prod.costCents
+                    setLine(i, { unitId: e.target.value, cost: String(perPack / 100) })
+                  }}
+                >
+                  <option value="">Single {unitLabel(prod.unit)}s</option>
+                  {packs.map((u) => <option key={u.id} value={u.id}>{packLabel(u)}</option>)}
+                </Select>
+              </Field>
+            )}
             {prod?.trackBatches && (
               <div className="grid grid-cols-[1fr_1fr] gap-2 bg-surface-muted border border-line rounded-input p-2">
                 <Field label={i === 0 ? 'Expiry date (optional)' : ''} hint="Becomes the received lot">
@@ -357,7 +383,7 @@ function POForm({ onDone }: { onDone: () => void }) {
           </div>
         )
       })}
-      <Button size="sm" variant="secondary" onClick={() => setLines((ls) => [...ls, { productId: '', qty: '', cost: '', expiryDate: '', batchNo: '' }])}>+ Line</Button>
+      <Button size="sm" variant="secondary" onClick={() => setLines((ls) => [...ls, { productId: '', qty: '', cost: '', expiryDate: '', batchNo: '', unitId: '' }])}>+ Line</Button>
       <Field label="Note (optional)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Invoice no, delivery date…" /></Field>
       <Button variant="primary" size="lg" className="w-full" onClick={save} disabled={busy}>
         {busy ? <Spinner /> : 'Create order'}
