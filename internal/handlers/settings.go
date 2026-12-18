@@ -80,6 +80,7 @@ func (h *H) UpdateSettings(c *gin.Context) {
 	// OTA config: whitelisted commercial settings (branding, tax,
 	// loyalty, paystack public config, ...) propagate to the rest of
 	// the team through the sync log — no reinstall on other tills.
+	h.svc(c).NoteLocalStoreIdentity(changed)               // v1.14.1: one team is one branch
 	h.svc(c).EmitConfigAs(changed, p.RoleName, p.Username) // M10: receivers check the author
 	h.Hub.BroadcastJSONForShop(services.EventSettingsUpdate, h.settings(c).Branding(), h.shopID(c))
 	h.ok(c, h.settings(c).Snapshot())

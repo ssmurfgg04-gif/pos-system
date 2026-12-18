@@ -547,6 +547,8 @@ export interface EtimsStatus {
   failed: number
   lastError: string
   cloudError?: string
+  /** v1.14.1: another till of this team calls itself another shop. */
+  branchWarning?: string
 }
 
 export interface EtimsClass { code: string; name: string; level: number; taxType: string }

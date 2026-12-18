@@ -385,6 +385,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	ts.POST("/etims/disable", h.EtimsDisable)
 	ts.PUT("/etims/defaults", h.EtimsDefaults)
 	ts.POST("/etims/retry", h.EtimsRetry)
+	ts.POST("/etims/branch-warning/dismiss", h.EtimsDismissBranchWarning)
 	ts.POST("/team-sync/assign", h.TeamDeviceAssign)
 	ts.POST("/team-sync/remove", h.TeamDeviceRemove)
 	ts.POST("/team-sync/approve", h.TeamDeviceApprove)
@@ -455,7 +456,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 // file: signature, shop, active account, and not issued before the last
 // password change. code is 0 on success, else the HTTP status to answer.
 func session(h *handlers.H, token string) (*auth.Principal, *services.Service, int, string) {
-	userID, shopID, issuedAt, err := auth.ParseToken(h.MasterSecret, token)
+	info, err := auth.ParseTokenInfo(h.MasterSecret, token)
+	userID, shopID, issuedAt := info.UserID, info.ShopID, info.Issued
 	if err != nil {
 		return nil, nil, 401, "invalid or expired token"
 	}
@@ -478,6 +480,7 @@ func session(h *handlers.H, token string) (*auth.Principal, *services.Service, i
 		return nil, nil, 401, "session expired, sign in again"
 	}
 	p.ShopID = shopID
+	p.LinkedShops, p.LinkedAt = info.Linked, info.LinkedAt
 	return p, svc, 0, ""
 }
 

@@ -180,6 +180,11 @@
     "label": "Manage settings"
   },
   {
+    "key": "settings.money",
+    "group": "Administration",
+    "label": "Manage eTIMS and payment settings for every till"
+  },
+  {
     "key": "audit.view",
     "group": "Administration",
     "label": "View audit log"

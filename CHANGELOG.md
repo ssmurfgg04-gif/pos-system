@@ -3,6 +3,31 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.14.1 — Shops with several branches
+
+For businesses with more than one branch, and staff with different access.
+Each change has its own test.
+
+- **A branch manager can set the branch's payments and eTIMS.** Other tills
+  used to accept payment, tax and eTIMS settings only from a role named
+  exactly Owner or Admin. A new permission, *Manage eTIMS and payment
+  settings for every till*, now decides. Owner and Admin keep it after the
+  update; give it to any other role that should have it.
+- **Every till shows which KRA branch it reports as.** Settings → eTIMS
+  shows the branch ID and name. A till warns when another till of its team
+  uses a different store name or address, because every till in a team
+  sends its sales to KRA under the same branch ID.
+- **Switch shop for owners of several branches.** After signing in, an
+  owner moves between their branches without typing the password again,
+  until they sign out or a password changes. The list now shows only
+  shops the person actually signed in to, not every shop that happens to
+  use the same username.
+- **The all-branches daily report shows only your branches.** It used to
+  add up the takings of every shop with the same username, including
+  someone else's shop. It now counts only branches you signed in to, and
+  only where your role there may see reports.
+- **Setup guide.** docs/ETIMS.md has a new section, *One team per branch*.
+
 ## v1.14.0 — Money fixes from the December review, safer saving and updates
 
 Fixes from the December 2026 code review. Each one has its own regression

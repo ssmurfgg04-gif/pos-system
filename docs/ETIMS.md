@@ -31,9 +31,41 @@ If the device already sent invoices from another system, enter the last
 invoice number it used, so numbering continues without a clash.
 
 From v1.14 connecting once switches eTIMS on for **every till** in the store
-(through team sync); only an owner or admin can switch it on or off. A till
-that connected before v1.14 shares its setting on its first sync after the
-update.
+(through team sync). A till that connected before v1.14 shares its setting
+on its first sync after the update.
+
+From v1.14.1 the other tills accept eTIMS, tax and payment settings only
+from someone whose role has the permission **Manage eTIMS and payment
+settings for every till** (Settings → Roles, under Administration). Owner
+and Admin have it. Give it to a branch manager's role if they should set
+the branch's paybill, till number or eTIMS. Anyone with *Manage settings*
+can still change these on their own till, but other tills ignore the
+change and show a note saying why.
+
+## One team per branch
+
+KRA gives each branch its own **branch ID** (`00` head office, `01`, `02` …)
+and each branch's OSCU device its own serial. In LedgerPOS a **team** (the
+tills linked under one team code in Settings → Team) holds one eTIMS
+connection, and its tills share stock. So a team is one branch:
+
+| Business | Set up |
+| --- | --- |
+| One shop, any number of tills | One shop, one team, one eTIMS connection (branch `00`). |
+| Head office plus branches | One shop account per branch, each with **its own team code** and its own eTIMS connection (`00`, `01`, `02` …, each with that branch's device serial). |
+| Owner who runs every branch | Sign up each branch with the same username and password. **Switch shop** in the menu then moves between branches without asking for the password again (v1.14.1). |
+| Staff at one branch | Create them in that branch only, with the role that fits. Each branch has its own users and roles. |
+
+Never link tills from two branches into one team: their sales would all
+reach KRA under one branch ID, and their stock would mix. Every till's
+eTIMS screen shows the branch ID and name it reports as. From v1.14.1 a
+till also warns *"These tills may be at more than one branch"* when another
+till of its team sets a different store name or address. If they really
+are one branch (the name was just corrected), press **They are one
+branch**; otherwise move the other branch to its own team.
+
+The daily report can still show every branch together: Reports →
+consolidated view (`?shop=all`) for an owner signed in to several shops.
 
 ## How it works
 

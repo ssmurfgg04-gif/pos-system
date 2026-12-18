@@ -185,18 +185,31 @@ export function AppShell({ current, children }: { current: string; children: Rea
               const sid = e.target.value
               if (!sid || sid === user?.shopId) return
               const name = shops.find((s) => s.id === sid)?.name || 'that shop'
-              const password = window.prompt(`Enter your password for ${name}`)
-              if (!password) {
-                e.target.value = user?.shopId || ''
-                return
-              }
-              try {
-                const res = await api.post<{ token: string }>('/api/v1/auth/switch', { shopId: sid, password })
+              const go = async (password?: string) => {
+                const res = await api.post<{ token: string }>('/api/v1/auth/switch', password ? { shopId: sid, password } : { shopId: sid })
                 setToken(res.token)
                 location.reload()
-              } catch (err: any) {
-                e.target.value = user?.shopId || ''
-                toast.error('Switch failed', err?.message)
+              }
+              try {
+                // Branches proved at sign-in open without the password again.
+                await go()
+              } catch (first: any) {
+                if (first?.status !== 401) {
+                  e.target.value = user?.shopId || ''
+                  toast.error('Switch failed', first?.message)
+                  return
+                }
+                const password = window.prompt(`Enter your password for ${name}`)
+                if (!password) {
+                  e.target.value = user?.shopId || ''
+                  return
+                }
+                try {
+                  await go(password)
+                } catch (err: any) {
+                  e.target.value = user?.shopId || ''
+                  toast.error('Switch failed', err?.message)
+                }
               }
             }}
             className="hidden sm:block min-h-9 px-2 rounded-input bg-surface text-ink text-[12px] font-semibold border border-line-strong"

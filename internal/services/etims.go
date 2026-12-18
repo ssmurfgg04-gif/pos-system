@@ -229,10 +229,13 @@ type EtimsStatus struct {
 	Failed     int            `json:"failed"`
 	LastError  string         `json:"lastError"`
 	CloudError string         `json:"cloudError,omitempty"`
+	// BranchWarning (v1.14.1): this team looks like more than one branch.
+	BranchWarning string `json:"branchWarning,omitempty"`
 }
 
 func (s *Service) EtimsStatusNow() EtimsStatus {
-	st := EtimsStatus{Enabled: s.EtimsEnabled(), EnabledAt: s.settings.Get("etims_enabled_at"), DefaultTax: s.etimsDefaultTax()}
+	st := EtimsStatus{Enabled: s.EtimsEnabled(), EnabledAt: s.settings.Get("etims_enabled_at"), DefaultTax: s.etimsDefaultTax(),
+		BranchWarning: s.settings.Get(etimsBranchWarningKey)}
 	_ = s.db.QueryRow(`SELECT
 		COALESCE(SUM(CASE WHEN status = 'signed' THEN 1 ELSE 0 END),0),
 		COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END),0),

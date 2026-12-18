@@ -68,6 +68,22 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
         </div>
       </div>
 
+      {st?.branchWarning && (
+        <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-3 text-[13px] text-ink space-y-2">
+          <p><b>These tills may be at more than one branch.</b> {st.branchWarning}</p>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
+            setBusy(true)
+            try {
+              setSt(await api.post<EtimsStatus>('/api/v1/etims/branch-warning/dismiss', {}))
+            } catch (e: any) {
+              toast.error('Could not dismiss', e?.message)
+            } finally {
+              setBusy(false)
+            }
+          }}>They are one branch</Button>
+        </div>
+      )}
+
       {!connected ? (
         <section className="rounded-card border-2 border-line p-4 space-y-3">
           <p className="text-[13px] text-ink">
@@ -106,8 +122,14 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
               <StatusPill status="paid" label={d?.env === 'production' ? 'Connected · Live' : 'Connected · Test'} />
               <span className="font-bold text-ink">{d?.tradeName || d?.tin}</span>
             </div>
+            <p className="text-ink">
+              This till reports its sales to KRA as <b>branch {d?.bhfId}{d?.branchName ? ` (${d.branchName})` : ''}</b>, like every till in this team.
+            </p>
             <p className="text-ink-muted">
-              PIN {d?.tin} · Branch {d?.bhfId}{d?.branchName ? ` (${d.branchName})` : ''} · SCU {d?.sdcId || '—'} · next invoice no. {d?.nextInvoiceNo}
+              PIN {d?.tin} · SCU {d?.sdcId || '—'} · next invoice no. {d?.nextInvoiceNo}
+            </p>
+            <p className="text-ink-muted">
+              A till at another branch needs its own team (Settings → Team) and its own eTIMS connection.
             </p>
           </section>
 
