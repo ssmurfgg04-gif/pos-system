@@ -27,6 +27,7 @@ func (h *H) EtimsConnect(c *gin.Context) {
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "ETIMS_CONNECTED", "settings", "", in.Env+" "+in.Tin+"/"+in.BhfID)
+	h.svc(c).ShareEtimsSettings(p.RoleName, p.Username) // every till reports its own sales
 	h.ok(c, dev)
 }
 
@@ -35,6 +36,7 @@ func (h *H) EtimsDisable(c *gin.Context) {
 	p := h.principal(c)
 	h.svc(c).EtimsDisable()
 	h.svc(c).Audit(p.ID, p.Username, "ETIMS_DISABLED", "settings", "", "")
+	h.svc(c).ShareEtimsSettings(p.RoleName, p.Username)
 	h.ok(c, h.svc(c).EtimsStatusNow())
 }
 
@@ -63,6 +65,10 @@ func (h *H) EtimsDefaults(c *gin.Context) {
 	if err := h.svc(c).EtimsSetDefaults(b.DefaultClsCd, b.DefaultTax); err != nil {
 		h.fail(c, 422, err.Error())
 		return
+	}
+	if b.DefaultTax != "" {
+		p := h.principal(c)
+		h.svc(c).ShareEtimsSettings(p.RoleName, p.Username)
 	}
 	h.ok(c, h.svc(c).EtimsStatusNow())
 }

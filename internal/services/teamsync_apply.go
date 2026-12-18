@@ -102,6 +102,10 @@ var configSyncWhitelist = map[string]bool{
 	"paystack_enabled": true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
 	brandLogoDataKey: true, // synced logo — applyBrandLogoData materialises the file
+	// v1.14: KRA eTIMS is one connection per store (the cloud signs for
+	// any approved till of the team), so every till must know it is on.
+	// Before this only the till that pressed Connect reported its sales.
+	"etims_enabled": true, "etims_enabled_at": true, "kra_pin": true, "etims_default_tax": true,
 }
 
 // EmitConfig queues a config delta (called from the settings API with the
@@ -120,6 +124,7 @@ var configOwnerOnly = map[string]bool{
 	"tax_percent": true, "tax_included": true, "currency_code": true,
 	"paystack_enabled": true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
+	"etims_enabled": true, "etims_enabled_at": true, "kra_pin": true, "etims_default_tax": true,
 }
 
 // configActorTrusted reports whether a config event's author may change
@@ -610,6 +615,23 @@ func (s *Service) applyLedger(eventID int64, payload json.RawMessage) error {
 
 // orderEvent is the wire form of a synced order.
 
+// orderEventItem is one sold line in an order event.
+type orderEventItem struct {
+	SKU       string `json:"sku"`
+	Name      string `json:"name"`
+	QtyMilli  int64  `json:"qtyMilli"`
+	UnitPrice int64  `json:"unitPriceCents"`
+	LineTotal int64  `json:"lineTotalCents"`
+	CostCents int64  `json:"costCents"` // v1.7.0: unit cost snapshot at sale time
+	// v1.14: per-line VAT and what was actually paid for the line (after
+	// discount and points), so a return or credit note on ANY till uses
+	// the same figures as the till that sold it. Absent from older tills.
+	TaxType   string  `json:"taxType,omitempty"`
+	TaxRate   float64 `json:"taxRate,omitempty"`
+	TaxCents  int64   `json:"taxCents,omitempty"`
+	PaidCents int64   `json:"paidCents,omitempty"`
+}
+
 type orderEvent struct {
 	ClientUUID     string  `json:"clientUuid"`
 	DeviceID       string  `json:"deviceId"`
@@ -637,14 +659,7 @@ type orderEvent struct {
 	// receiver that never got the void event still voids it.
 	VoidedAt   string `json:"voidedAt,omitempty"`
 	VoidReason string `json:"voidReason,omitempty"`
-	Items      []struct {
-		SKU       string `json:"sku"`
-		Name      string `json:"name"`
-		QtyMilli  int64  `json:"qtyMilli"`
-		UnitPrice int64  `json:"unitPriceCents"`
-		LineTotal int64  `json:"lineTotalCents"`
-		CostCents int64  `json:"costCents"` // v1.7.0: unit cost snapshot at sale time
-	} `json:"items"`
+	Items      []orderEventItem `json:"items"`
 	Payments []struct {
 		Method      string `json:"method"`
 		Amount      int64  `json:"amountCents"`
@@ -756,9 +771,9 @@ func (s *Service) applyOrder(payload json.RawMessage) error {
 			s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), it.SKU).Scan(&pid)
 		}
 		if _, err := tx.Exec(s.db.Rebind(`
-                        INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			orderID, pid, it.Name, it.SKU, it.QtyMilli, it.QtyMilli/1000, it.UnitPrice, it.LineTotal, it.CostCents); err != nil {
+                        INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			orderID, pid, it.Name, it.SKU, it.QtyMilli, it.QtyMilli/1000, it.UnitPrice, it.LineTotal, it.CostCents, it.TaxType, it.TaxRate, it.TaxCents, it.PaidCents); err != nil {
 			return err
 		}
 	}
@@ -1168,6 +1183,51 @@ func (s *Service) applyReturn(payload json.RawMessage) error {
 	if err != nil {
 		return err
 	}
+	// Map each returned line onto THIS till's copy of the sale line: the
+	// sender's order_item id means nothing here. Position first (same on
+	// every till), then the first line with the same SKU (or name) that
+	// still has quantity left. Reads go through tx: a second connection
+	// while the tx is open deadlocks a single-connection pool.
+	type localLine struct {
+		id, productID, qty, left int64
+		sku, name                string
+	}
+	var local []localLine
+	lrows, err := tx.Query(s.db.Rebind(`SELECT oi.id, oi.product_id, oi.qty_milli, COALESCE(oi.sku,''), COALESCE(oi.name,''),
+		oi.qty_milli - COALESCE((SELECT SUM(ri.qty_milli) FROM return_items ri WHERE ri.order_item_id = oi.id), 0)
+		FROM order_items oi WHERE oi.order_id = ? ORDER BY oi.id`), orderID)
+	if err != nil {
+		return err
+	}
+	for lrows.Next() {
+		var l localLine
+		if err := lrows.Scan(&l.id, &l.productID, &l.qty, &l.sku, &l.name, &l.left); err != nil {
+			lrows.Close()
+			return err
+		}
+		local = append(local, l)
+	}
+	lrows.Close()
+	if err := lrows.Err(); err != nil {
+		return err
+	}
+	match := func(idx int64, hasIdx bool, sku, name string, qty int64) int {
+		same := func(l localLine) bool {
+			if sku != "" || l.sku != "" {
+				return l.sku == sku
+			}
+			return l.name == name
+		}
+		if hasIdx && idx >= 0 && int(idx) < len(local) && same(local[idx]) && local[idx].left >= qty {
+			return int(idx)
+		}
+		for i, l := range local {
+			if same(l) && l.left >= qty {
+				return i
+			}
+		}
+		return -1
+	}
 	for _, it := range ev.Items {
 		qty := asInt64(it["qtyMilli"])
 		if qty <= 0 {
@@ -1177,10 +1237,13 @@ func (s *Service) applyReturn(payload json.RawMessage) error {
 		name, _ := it["name"].(string)
 		unit := asInt64(it["unitPriceCents"])
 		lineTotal := asInt64(it["lineTotalCents"])
-		orderItemID := asInt64(it["orderItemId"])
-		productID := int64(0)
-		if sku != "" {
-			s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), sku).Scan(&productID)
+		rawIdx, hasIdx := it["lineIndex"]
+		orderItemID, productID := int64(0), int64(0)
+		if i := match(asInt64(rawIdx), hasIdx, sku, name, qty); i >= 0 {
+			orderItemID, productID = local[i].id, local[i].productID
+			local[i].left -= qty
+		} else if sku != "" {
+			tx.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), sku).Scan(&productID)
 		}
 		if _, err := tx.Exec(s.db.Rebind(`INSERT INTO return_items
 			(return_id, order_item_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents)

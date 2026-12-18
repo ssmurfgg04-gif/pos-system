@@ -12,8 +12,8 @@ import { openWhatsAppChat } from '../lib/whatsapp'
 import { Button, Card, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field } from '../components/ui'
 import { ReceiptModal } from '../components/Receipt'
 import { useBranding } from '../stores/branding'
-import { centsToAmount, formatMoney } from '../lib/money'
-import { fmtQty, lineTotalCents } from '../lib/qty'
+import { centsToAmount, formatMoney, spread } from '../lib/money'
+import { fmtQty } from '../lib/qty'
 import { toast } from '../stores/toasts'
 import { saleProfit } from '../lib/profit'
 import { ReceiptText, Banknote, Smartphone, AlertTriangle, Printer, BookUser, CreditCard, Wallet, MessageCircle, Briefcase, History, Undo2 } from 'lucide-react'
@@ -909,6 +909,24 @@ function ReturnMethodLabel({ method }: { method: string }) {
 // choose how the money goes back — cash from the drawer, or store credit
 // to the customer's wallet — and record the reason. The server owns the
 // over-return math; its 4xx message is shown as-is (it reads like prose).
+// refundBasis mirrors services/returns.go: what was paid for each whole
+// line, VAT included, after discount and points.
+function refundBasis(items: OrderItem[], orderTotalCents: number): Record<number, number> {
+  const out: Record<number, number> = {}
+  const paidSum = items.reduce((a, i) => a + (i.paidCents ?? 0), 0)
+  if (paidSum > 0) {
+    items.forEach((i) => { out[i.id] = i.paidCents ?? 0 })
+    return out
+  }
+  const weights = items.map((i) => i.lineTotalCents)
+  const ltSum = weights.reduce((a, w) => a + w, 0)
+  const shares = orderTotalCents <= ltSum
+    ? spread(weights, orderTotalCents)
+    : spread(weights, orderTotalCents - ltSum).map((x, k) => x + weights[k])
+  items.forEach((i, k) => { out[i.id] = shares[k] })
+  return out
+}
+
 function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => void; onDone: () => void }) {
   const [items, setItems] = useState<OrderItem[] | null>(null)
   const [qtys, setQtys] = useState<Record<number, number>>({})
@@ -953,7 +971,17 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
   const lines = (items ?? [])
     .filter((i) => (qtys[i.id] || 0) > 0)
     .map((i) => ({ orderItemId: i.id, qtyMilli: qtys[i.id] || 0 }))
-  const refundCents = (items ?? []).reduce((s, i) => s + lineTotalCents(i.unitPriceCents, qtys[i.id] || 0), 0)
+  // The refund is what the customer actually paid (after discount and
+  // points), the same rule the server applies. Older lines without a
+  // stored paid amount share the order total by value.
+  const paidById = useMemo(() => refundBasis(items ?? [], order.totalCents), [items, order.totalCents])
+  const lineRefund = (i: OrderItem) => {
+    const q = qtys[i.id] || 0
+    if (q <= 0 || i.qtyMilli <= 0) return 0
+    const paid = paidById[i.id] ?? 0
+    return q >= i.qtyMilli ? paid : Math.floor((paid * q) / i.qtyMilli)
+  }
+  const refundCents = (items ?? []).reduce((s, i) => s + lineRefund(i), 0)
   const picked = (customers ?? []).find((c) => c.id === customerId)
   const canSubmit = !!items && lines.length > 0 && (method === 'CASH' || customerId > 0)
 
@@ -1020,7 +1048,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
                     aria-label={`Return quantity for ${i.name}`}
                   />
                 </td>
-                <td className="px-3 py-2 tabular font-semibold">{centsToAmount(lineTotalCents(i.unitPriceCents, qtys[i.id] || 0))}</td>
+                <td className="px-3 py-2 tabular font-semibold">{centsToAmount(lineRefund(i))}</td>
               </tr>
             ))}
           </Table>

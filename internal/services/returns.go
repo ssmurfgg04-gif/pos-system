@@ -1,7 +1,8 @@
 package services
 
 // returns.go — customer returns and refunds (v1.6.3, migration v23).
-// A return mirrors lines of a PAID order at the original sold price,
+// A return mirrors lines of a PAID order and refunds what was actually
+// paid for them (after discount and points; see refundBasis),
 // restocks tracked products through the stock ledger, and refunds by
 // cash or store credit. Partial returns are allowed; each line can only
 // be returned once overall (sold - previously returned - this return >= 0).
@@ -12,10 +13,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"posapp/internal/auth"
 	"posapp/internal/models"
+	"posapp/internal/money"
 )
 
 // ErrInvalidInput — malformed request payload (maps to HTTP 400).
@@ -39,6 +42,8 @@ type soldReturnLine struct {
 	sku        string
 	qtyMilli   int64
 	price      int64
+	lineTotal  int64 // shelf price x qty, before discount and points
+	paid       int64 // what the customer paid for the whole line (see refundBasis)
 	trackStock bool
 }
 
@@ -90,6 +95,11 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 	if err != nil {
 		return nil, err
 	}
+	var orderTotal int64
+	if err := tx.QueryRow(s.db.Rebind(`SELECT total_cents FROM orders WHERE id = ?`), req.OrderID).Scan(&orderTotal); err != nil {
+		return nil, err
+	}
+	refundBasis(items, orderTotal)
 	byID := map[int64]*soldReturnLine{}
 	for i := range items {
 		byID[items[i].id] = &items[i]
@@ -140,7 +150,12 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 		if l.QtyMilli > remaining {
 			return nil, fmt.Errorf("%w: %s — only %d of %d milli returnable", ErrInvalidInput, sold.name, remaining, sold.qtyMilli)
 		}
-		lineTotal := milliLineTotal(sold.price, l.QtyMilli)
+		// Refund what the customer actually paid for these units, not the
+		// shelf price: order discounts and loyalty points reduced the line.
+		// Cumulative rounding means returning a line in several goes adds
+		// up to exactly what was paid for it, never a cent more.
+		lineTotal := refundForQty(sold.paid, sold.qtyMilli, int64(alreadyReturned[l.OrderItemID]), l.QtyMilli)
+		alreadyReturned[l.OrderItemID] += int(l.QtyMilli)
 		lines = append(lines, retLine{
 			orderItemID: sold.id, productID: sold.productID, name: sold.name, sku: sold.sku,
 			qtyMilli: l.QtyMilli, price: sold.price, lineTotal: lineTotal, trackStock: sold.trackStock,
@@ -197,6 +212,14 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 		}
 	}
 
+	// Cash refund: the cash leaves this drawer, so the shift's expected
+	// cash drops by the same amount (v41).
+	if method == models.RefundCash {
+		if err := recordDrawerMoveTx(s, tx, p.ID, DrawerCashRefund, -total, number+" ("+orderNumber+")"); err != nil {
+			return nil, err
+		}
+	}
+
 	// Store-credit refund: money the shop now owes the customer.
 	if method == models.RefundStoreCredit {
 		var active int
@@ -244,12 +267,17 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 func (s *Service) GetReturn(id int64) (*models.ReturnDoc, error) {
 	var d models.ReturnDoc
 	var createdBy int64
+	// client_uuid (this return) and the sale's client_uuid are what other
+	// tills key on: without them EmitReturn sent nothing, so a return was
+	// never seen by the till that sold the goods (and its KRA credit note
+	// was never sent).
 	err := s.db.QueryRow(s.db.Rebind(`
-                SELECT id, number, order_id, COALESCE(order_number,''), total_cents, method,
-                        COALESCE(reason,''), status, created_by, COALESCE(created_by_name,''), created_at
-                FROM returns WHERE id = ?`), id).
+                SELECT r.id, r.number, r.order_id, COALESCE(r.order_number,''), r.total_cents, r.method,
+                        COALESCE(r.reason,''), r.status, r.created_by, COALESCE(r.created_by_name,''), r.created_at,
+                        COALESCE(r.client_uuid,''), COALESCE(o.client_uuid,'')
+                FROM returns r LEFT JOIN orders o ON o.id = r.order_id WHERE r.id = ?`), id).
 		Scan(&d.ID, &d.Number, &d.OrderID, &d.OrderNumber, &d.TotalCents, &d.Method,
-			&d.Reason, &d.Status, &createdBy, &d.CreatedByName, &d.CreatedAt)
+			&d.Reason, &d.Status, &createdBy, &d.CreatedByName, &d.CreatedAt, &d.ClientUUID, &d.OrderClientUUID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: return not found", ErrNotFound)
 	}
@@ -316,7 +344,7 @@ func (s *Service) ListReturns(orderID int64, limit int) ([]models.ReturnDoc, err
 func loadOrderItemsFullTx(tx *sql.Tx, rebind func(string) string, orderID int64) ([]soldReturnLine, error) {
 	rows, err := tx.Query(rebind(`
                 SELECT oi.id, oi.product_id, oi.name, COALESCE(oi.sku,''), oi.qty_milli, oi.unit_price_cents,
-                        COALESCE(p.track_stock,1)
+                        COALESCE(oi.line_total_cents,0), COALESCE(oi.paid_cents,0), COALESCE(p.track_stock,1)
                 FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
                 WHERE oi.order_id = ? ORDER BY oi.id`), orderID)
 	if err != nil {
@@ -327,11 +355,64 @@ func loadOrderItemsFullTx(tx *sql.Tx, rebind func(string) string, orderID int64)
 	for rows.Next() {
 		var l soldReturnLine
 		var track int
-		if err := rows.Scan(&l.id, &l.productID, &l.name, &l.sku, &l.qtyMilli, &l.price, &track); err != nil {
+		if err := rows.Scan(&l.id, &l.productID, &l.name, &l.sku, &l.qtyMilli, &l.price, &l.lineTotal, &l.paid, &track); err != nil {
 			return nil, err
 		}
 		l.trackStock = track == 1
 		out = append(out, l)
 	}
 	return out, rows.Err()
+}
+
+// refundBasis sets each line's paid amount: the amount the customer paid
+// for the whole line, VAT included, after the order discount and loyalty
+// points. Sales since v1.11 store it per line (order_items.paid_cents).
+// Older lines, and lines synced from another till before this release,
+// carry 0: their share of what the order actually took (orders.total_cents)
+// is spread over the lines by value, so the shares add up to the total.
+func refundBasis(items []soldReturnLine, orderTotal int64) {
+	var paidSum, ltSum int64
+	for _, it := range items {
+		paidSum += it.paid
+		ltSum += it.lineTotal
+	}
+	if paidSum > 0 {
+		return
+	}
+	weights := make([]int64, len(items))
+	for i, it := range items {
+		weights[i] = it.lineTotal
+	}
+	var shares []int64
+	if orderTotal <= ltSum {
+		shares = money.Spread(weights, orderTotal)
+	} else {
+		// VAT added on top (tax-exclusive shop): spread the extra too.
+		extra := money.Spread(weights, orderTotal-ltSum)
+		shares = make([]int64, len(items))
+		for i := range items {
+			shares[i] = weights[i] + extra[i]
+		}
+	}
+	for i := range items {
+		items[i].paid = shares[i]
+	}
+}
+
+// refundForQty is the refund for returning qty milli of a line whose
+// soldQty milli cost paid in total, when already milli were returned
+// before. floor(paid*(already+qty)/sold) - floor(paid*already/sold): the
+// parts of a line returned in several goes add up to exactly paid.
+func refundForQty(paid, soldQty, already, qty int64) int64 {
+	if paid <= 0 || soldQty <= 0 {
+		return 0
+	}
+	at := func(q int64) int64 {
+		if q >= soldQty {
+			return paid
+		}
+		v := new(big.Int).Mul(big.NewInt(paid), big.NewInt(q))
+		return v.Quo(v, big.NewInt(soldQty)).Int64()
+	}
+	return at(already+qty) - at(already)
 }

@@ -653,6 +653,9 @@ export interface ShiftReport {
   paystackCents: number
   creditCents: number
   otherCents: number
+  /** v1.14: cash taken against tabs, and cash refunded for returns */
+  tabCashCents?: number
+  cashRefundsCents?: number
   expectedCashCents: number
   countedCents: number
   varianceCents: number

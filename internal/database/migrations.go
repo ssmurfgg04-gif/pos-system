@@ -2083,6 +2083,37 @@ CREATE INDEX IF NOT EXISTS idx_mpesa_check_status ON mpesa_code_checks(status);
 				"Owner": {"payments.reconcile"},
 			})
 		},
+	}, {
+		// v41 (v1.14.0) — cash that moves through the drawer outside a
+		// sale's own cash payment: cash taken against a customer tab
+		// (walk-in payment or a tab settled in cash) and cash handed back
+		// for a return. The shift close and the X/Z report add these to
+		// the expected drawer. Local to the till that handled the cash
+		// (never synced): the cash sits in THIS drawer. A new empty table,
+		// so existing data is untouched.
+		Version: 41,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS drawer_moves (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT '',
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        ref TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_drawer_moves_user_time ON drawer_moves(user_id, created_at);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS drawer_moves (
+        id SERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT '',
+        amount_cents BIGINT NOT NULL DEFAULT 0,
+        ref TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_drawer_moves_user_time ON drawer_moves(user_id, created_at);
+`,
 	},
 }
 
