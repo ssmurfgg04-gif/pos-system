@@ -28,6 +28,8 @@ import { Button, EmptyState, Input, Modal, Spinner, ErrorBoundary } from '../com
 import { ProductPhoto } from '../components/ProductPhoto'
 import { CheckoutRail } from '../components/CheckoutRail'
 import { HeldSalesDrawer } from '../components/HeldSalesDrawer'
+import { holdLocally, isNetworkError, localHeldSales, pushLocalHeld } from '../offline/held'
+import { useNet } from '../offline/heartbeat'
 import { ReceiptModal } from '../components/Receipt'
 import { toast } from '../stores/toasts'
 import { onWsEvent, onWsReconnect } from '../ws/client'
@@ -117,18 +119,24 @@ export function Pos() {
       .catch(() => setPayConfig(null))
   }, [])
 
+  const online = useNet((s) => s.online)
   // Parked-sale count — refreshes on WS pushes and local park/resume.
   useEffect(() => {
     if (!canHold) return
     const refreshHeld = () => {
-      api.get<import('../lib/api').HeldSale[]>('/api/v1/held-sales')
-        .then((l) => setHeldCount(Array.isArray(l) ? l.length : 0))
-        .catch(() => {}) // offline — the banner already explains
+      // v1.15: sales parked on this till while offline count too; send
+      // them to the server first whenever it answers.
+      pushLocalHeld((body) => api.post('/api/v1/held-sales', body))
+        .catch(() => 0)
+        .then(() => api.get<import('../lib/api').HeldSale[]>('/api/v1/held-sales'))
+        .then((l) => setHeldCount((Array.isArray(l) ? l.length : 0) + localHeldSales().length))
+        .catch(() => setHeldCount(localHeldSales().length)) // offline — the banner already explains
     }
     refreshHeld()
     // Static demo builds have no socket; count refreshes on local actions.
     return onWsEvent('HELD_SALES_UPDATED' as WsEvent, refreshHeld)
-  }, [canHold])
+    // `online` re-runs this on reconnect so sales parked here get sent.
+  }, [canHold, online])
 
   // Global HID barcode scanner listener — no input focus required.
   useEffect(() => {
@@ -264,18 +272,26 @@ export function Pos() {
     if (useCart.getState().lines.length > 0) {
       const replaced = useCart.getState().lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitId: l.unitId }))
       const name = useCart.getState().customerName || 'Replaced basket'
+      const hold = { refName: name, cart: { items: replaced, paymentMethod: 'cash' as const } }
       try {
-        await api.post('/api/v1/held-sales', {
-          refName: name,
-          cart: {
-            items: replaced,
-            paymentMethod: 'cash' as const,
-          },
-        })
+        await api.post('/api/v1/held-sales', hold)
         toast.info('Previous cart held', 'It moved to Held sales, resume or discard it there')
-      } catch {
-        toast.error('Cart not empty', 'Clear or hold the current cart before resuming a held sale')
-        return
+      } catch (e) {
+        // v1.15: offline, keep it on this till instead.
+        let kept = false
+        if (isNetworkError(e)) {
+          try {
+            holdLocally(hold, useAuth.getState().user?.username || '')
+            kept = true
+            toast.info('Previous cart held on this till', 'It moved to Held sales, resume or discard it there')
+          } catch {
+            /* storage full */
+          }
+        }
+        if (!kept) {
+          toast.error('Cart not empty', 'Clear or hold the current cart before resuming a held sale')
+          return
+        }
       }
     }
     useCart.getState().clear()
@@ -509,8 +525,8 @@ export function Pos() {
         onResume={resumeHeld}
         onChanged={() => {
           api.get<import('../lib/api').HeldSale[]>('/api/v1/held-sales')
-            .then((l) => setHeldCount(Array.isArray(l) ? l.length : 0))
-            .catch(() => {})
+            .then((l) => setHeldCount((Array.isArray(l) ? l.length : 0) + localHeldSales().length))
+            .catch(() => setHeldCount(localHeldSales().length))
         }}
       />
 

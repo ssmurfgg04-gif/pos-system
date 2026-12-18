@@ -100,6 +100,7 @@ var configSyncWhitelist = map[string]bool{
 	"loyalty_point_cents": true, "loyalty_max_percent": true,
 	"credit_enabled": true, "low_stock_threshold": true,
 	"cashup_variance_limit_cents": true, // v1.15: one limit for every till
+	"offline_tab_cap_cents":       true,
 	"discount_cap_pct":            true, "writeoff_cap_cents": true,
 	"paystack_enabled": true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
@@ -129,6 +130,7 @@ var configOwnerOnly = map[string]bool{
 	"etims_enabled": true, "etims_enabled_at": true, "kra_pin": true, "etims_default_tax": true,
 	// v1.15 controls: a cashier's till must not raise every till's limits.
 	"cashup_variance_limit_cents": true, "discount_cap_pct": true, "writeoff_cap_cents": true,
+	"offline_tab_cap_cents": true,
 }
 
 // configActorTrusted reports whether a config event's author may change

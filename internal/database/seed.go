@@ -64,6 +64,8 @@ var DefaultSettings = map[string]string{
 	"low_stock_threshold": "5",
 	// v1.15.0: cash-up variance a cashier may close with on their own (0 = no limit).
 	"cashup_variance_limit_cents": "0",
+	// v1.15.0: most one customer may take on their tab while the till is offline (0 = off).
+	"offline_tab_cap_cents": "200000",
 	// v1.15.0: till-wide caps (0 = none); roles can set their own, the smaller wins.
 	"discount_cap_pct":   "0",
 	"writeoff_cap_cents": "0",

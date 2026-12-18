@@ -69,7 +69,8 @@ describe('cart pack lines', () => {
     c.remove(1)
     expect(useCart.getState().lines).toHaveLength(1)
     c.setUnit(1, 7, prod(1), undefined)
-    expect(useCart.getState().lines[0]).toMatchObject({ unitId: undefined, qtyMilli: 1000, unitPriceCents: 6000 })
+    expect(useCart.getState().lines[0]).toMatchObject({ qtyMilli: 1000, unitPriceCents: 6000 })
+    expect(useCart.getState().lines[0].unitId).toBeUndefined()
   })
 })
 

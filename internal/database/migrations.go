@@ -2343,6 +2343,17 @@ ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_qty_milli BIGINT NOT NULL 
 ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS unit_name TEXT NOT NULL DEFAULT '';
 ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS unit_factor_milli BIGINT NOT NULL DEFAULT 0;
 `,
+	}, {
+		// v48 (v1.15): a fingerprint of what each sale was, kept beside its
+		// offline id. A replay that brings a known id with a different
+		// basket is a different sale, not a double send.
+		Version: 48,
+		SQLite: `
+ALTER TABLE orders ADD COLUMN client_fingerprint TEXT NOT NULL DEFAULT '';
+`,
+		Pg: `
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_fingerprint VARCHAR(64) NOT NULL DEFAULT '';
+`,
 	},
 }
 

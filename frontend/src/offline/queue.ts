@@ -38,6 +38,9 @@ export interface QueuedCheckout {
    *  shown to the owner under "Needs attention" until they send it again or
    *  remove it themselves. Never deleted automatically. */
   needsAttention?: boolean
+  /** v1.15: what the sale came to, kept so the offline tab limit can be
+   *  checked against every tab sale still waiting here. */
+  totalCents?: number
 }
 
 // ---- localStorage mirror (fallback when IndexedDB is unavailable) ----
@@ -60,11 +63,12 @@ function lsSave(items: QueuedCheckout[]): void {
 
 let idbBroken = false
 
-export async function enqueue(request: CheckoutRequest): Promise<void> {
+export async function enqueue(request: CheckoutRequest, totalCents?: number): Promise<void> {
   const record: QueuedCheckout = {
     clientUuid: request.clientUuid || newClientUuid(),
     request,
     queuedAt: Date.now(),
+    ...(totalCents !== undefined ? { totalCents } : {}),
   }
   if (!idbBroken) {
     try {
@@ -256,4 +260,13 @@ export function newClientUuid(): string {
     'web-' + Date.now().toString(36) + '-' +
     Math.random().toString(36).slice(2, 10)
   )
+}
+
+/** v1.15: what this customer has taken on their tab in sales still waiting
+ *  in this till's offline queue. */
+export async function offlineTabOwedCents(customerId: number): Promise<number> {
+  const all = await drainQueue()
+  return all
+    .filter((q) => q.request.paymentMethod === 'account' && q.request.customerId === customerId)
+    .reduce((sum, q) => sum + (q.totalCents || 0), 0)
 }

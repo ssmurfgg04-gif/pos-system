@@ -129,9 +129,16 @@ func recordRoundingTx(s *Service, tx *sql.Tx, p *auth.Principal, orderNumber str
 // M-Pesa orders start PENDING and (in auto/stk mode) receive an STK push
 // AFTER commit — network calls never run inside the transaction.
 func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.CheckoutRequest) (*models.Order, error) {
-	// Idempotent replay (offline sync double-submits are the norm).
+	// Idempotent replay (offline sync double-submits are the norm). v1.15:
+	// the same id with a different basket is a different sale, never a
+	// double send — refuse it instead of answering with the old sale.
+	fingerprint := ""
 	if req.ClientUUID != "" {
+		fingerprint = checkoutFingerprint(req)
 		if existing, err := s.GetOrderByClientUUID(req.ClientUUID); err == nil {
+			if s.fingerprintClash(existing.ID, fingerprint) {
+				return nil, ErrClientUUIDReused
+			}
 			return existing, nil
 		}
 	}
@@ -184,7 +191,12 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, err
 		}
 		if !tabCustomer.Active {
-			return nil, fmt.Errorf("customer is inactive")
+			if !replay || method != models.MethodAccount {
+				return nil, fmt.Errorf("customer is inactive")
+			}
+			// v1.15: the goods went home on the tab while the till was
+			// offline; record the debt and let the owner see why.
+			replayNotes = append(replayNotes, fmt.Sprintf("%s was made inactive before this offline tab sale arrived", tabCustomer.Name))
 		}
 	}
 	// Loyalty redemption spends points as payment: always tied to a
@@ -459,6 +471,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	}
 	// Payable is what changes hands (discount + points already applied).
 	payable := total - redeemCents
+	// v1.15: a tab sale rung up offline is checked against the offline
+	// tab limit; it is recorded either way, flagged when over.
+	if replay && method == models.MethodAccount && tabCustomer != nil && req.OfflineCapturedAt != "" {
+		replayNotes = append(replayNotes, s.offlineTabNotes(payable, tabCustomer.Name)...)
+	}
 	// VAT is the VAT INSIDE what is paid: points reduce it like a discount
 	// (receipt and KRA eTIMS then show the same VAT).
 	if redeemCents > 0 {
@@ -586,9 +603,9 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			taxIncludedInt = 1
 		}
 		res, err := tx.Exec(s.db.Rebind(`
-                        INSERT INTO orders (number, status, subtotal_cents, tax_cents, total_cents, tax_percent, tax_included, discount_cents, discount_label, points_redeemed, cashier_id, cashier_name, customer_name, note, client_uuid, created_at, paid_at, customer_id, buyer_pin, invoice_number, device_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, rc.cashierID, rc.cashierName, req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin)
+                        INSERT INTO orders (number, status, subtotal_cents, tax_cents, total_cents, tax_percent, tax_included, discount_cents, discount_label, points_redeemed, cashier_id, cashier_name, customer_name, note, client_uuid, created_at, paid_at, customer_id, buyer_pin, invoice_number, device_id, client_fingerprint)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, rc.cashierID, rc.cashierName, req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin, fingerprint)
 		if err != nil {
 			tx.Rollback()
 			if isUniqueViolation(err) {

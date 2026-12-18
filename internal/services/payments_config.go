@@ -28,6 +28,7 @@ func (s *Service) PaymentConfig() *models.PaymentConfig {
 	if cfg.LoyaltyMaxPercent < 0 || cfg.LoyaltyMaxPercent > 100 {
 		cfg.LoyaltyMaxPercent = 50
 	}
+	cfg.OfflineTabCapCents = s.OfflineTabCapCents()
 	cfg.Mpesa.Env = s.settings.GetString("mpesa_env", "manual")
 	cfg.Mpesa.Route = s.MpesaRoute()
 	cfg.Mpesa.Till = s.settings.Get("till_number")

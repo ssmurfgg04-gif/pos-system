@@ -25,7 +25,9 @@ import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
 import { ReceiptModal } from './Receipt'
 import { shareReceiptWhatsapp } from '../lib/receipt-share'
 import { toast } from '../stores/toasts'
-import { enqueue, newClientUuid, isMpesaCode } from '../offline/queue'
+import { enqueue, newClientUuid, isMpesaCode, offlineTabOwedCents } from '../offline/queue'
+import { offlineTabCap, offlineTabProblem, rememberOfflineTabCap, rosterSearch, saveRoster } from '../offline/tabs'
+import { holdLocally, isNetworkError } from '../offline/held'
 import { useNet } from '../offline/heartbeat'
 import { PAID_HOLD_MS, openCustomerDisplay, publishDisplay, railDisplayState } from '../lib/customerDisplay'
 import { withBase } from '../lib/router'
@@ -139,6 +141,19 @@ export function CheckoutRail({
   const canDiscount = !!user?.permissions.includes('payments.apply_discount')
   const canRedeem = !!user?.permissions.includes('loyalty.redeem')
   const creditEnabled = !!(payConfig && payConfig.creditEnabled)
+  // v1.15 offline tab sales: the shop's limit (remembered for a till that
+  // starts offline) and what this customer already has waiting here.
+  useEffect(() => {
+    if (payConfig) rememberOfflineTabCap(payConfig.offlineTabCapCents ?? 0)
+  }, [payConfig])
+  const tabCap = payConfig ? payConfig.offlineTabCapCents ?? 0 : offlineTabCap()
+  const [tabOwedOffline, setTabOwedOffline] = useState(0)
+  useEffect(() => {
+    if (online || !tabCustomer) { setTabOwedOffline(0); return }
+    let live = true
+    offlineTabOwedCents(tabCustomer.id).then((n) => { if (live) setTabOwedOffline(n) }).catch(() => {})
+    return () => { live = false }
+  }, [online, tabCustomer])
   const loyaltyEnabled = !!(payConfig && payConfig.loyaltyEnabled)
   const manualMode = branding.payment_mode === 'manual'
   const manualOnly = manualMode || !online
@@ -227,6 +242,12 @@ export function CheckoutRail({
     : 0
   const due = Math.max(0, estTotal - estRedeemCents)
   const tenderDue = (canDiscount && discountCents > 0) || estRedeemCents > 0 ? due : totals.total
+  // v1.15: why a pay-later sale can't be saved offline right now (null = it can).
+  const offlineTabIssue = method === 'tab' && !online && !splitMode
+    ? redeem > 0
+      ? 'Points need the internet. Remove them to save this on the tab.'
+      : offlineTabProblem(tabCap, tabOwedOffline, tenderDue)
+    : null
 
   const change = received !== null ? received - tenderDue : null
   const canCash = received === null || (change !== null && change >= 0)
@@ -282,8 +303,14 @@ export function CheckoutRail({
       if (tabCustomer) return
       let live = true
       api.get<Customer[]>('/api/v1/customers')
-        .then((cs) => { if (live) setTabOptions(cs) })
-        .catch(() => { /* offline — tabs/credit need the server to record the charge */ })
+        .then((cs) => {
+          if (Array.isArray(cs)) saveRoster(cs)
+          if (live) setTabOptions(cs)
+        })
+        .catch(() => {
+          // v1.15: offline, pick from the list saved last time online.
+          if (live) setTabOptions(method === 'tab' ? rosterSearch('') : [])
+        })
       return () => { live = false }
     }
     const t = window.setTimeout(async () => {
@@ -291,7 +318,12 @@ export function CheckoutRail({
         setTabOptions(await api.get<Customer[]>(`/api/v1/customers?search=${encodeURIComponent(q)}`))
         setTabSearchedFor(q)
       } catch {
-        /* offline — tabs/credit need the server to record the charge */
+        // v1.15: offline tab sales search the saved roster; store credit
+        // still needs the server.
+        if (method === 'tab') {
+          setTabOptions(rosterSearch(q))
+          setTabSearchedFor(q)
+        }
       }
     }, 250)
     return () => window.clearTimeout(t)
@@ -440,7 +472,33 @@ export function CheckoutRail({
       ...extra,
     })
     const offlineMpesa = paymentMethod === 'mpesa' && !legs && !online
+    // v1.15: a pay-later sale with no internet goes on the customer's tab
+    // in the offline queue, within the shop's offline tab limit.
+    const saveOfflineTab = async (): Promise<boolean> => {
+      if (paymentMethod !== 'tab' || legs || !tabCustomer) return false
+      const owed = await offlineTabOwedCents(tabCustomer.id).catch(() => 0)
+      const problem = redeem > 0 ? 'Points need the internet. Remove them to save this on the tab.' : offlineTabProblem(tabCap, owed, tenderDue)
+      if (problem) {
+        setError(problem)
+        return true
+      }
+      await enqueue(forQueue({ redeemPoints: undefined }), tenderDue)
+      await useNet.getState().refreshPending()
+      toast.info(tr('pay.savedOffline'), `Added to ${tabCustomer.name}'s tab. It is sent when the internet is back.`)
+      handlePaid(null)
+      return true
+    }
     ;(async () => {
+      if (paymentMethod === 'tab' && !legs && !online) {
+        try {
+          await saveOfflineTab()
+        } catch {
+          setError(tr('pay.failed'))
+        } finally {
+          setBusy(false)
+        }
+        return
+      }
       if (offlineMpesa) {
         // No internet: the customer paid to the Till/Paybill and read out
         // the code. Save the sale like cash; the server checks the code
@@ -496,6 +554,13 @@ export function CheckoutRail({
         // live connection to know payment state).
         const splitNeedsServer = !!legs && legs.some((l) => isAsyncLeg(l) || l.method === 'credit')
         if (!navigator.onLine || /network|fetch/i.test(String(err))) {
+          if (paymentMethod === 'tab' && !legs) {
+            try {
+              if (await saveOfflineTab()) return
+            } catch {
+              /* IndexedDB unavailable */
+            }
+          }
           if (paymentMethod === 'cash' && !splitNeedsServer) {
             try {
               await enqueue(forQueue())
@@ -839,7 +904,7 @@ export function CheckoutRail({
               canDiscount, canRedeem, loyaltyEnabled, tabCustomerLoyalty: tabCustomer,
               pointCents: payConfig?.loyaltyPointCents ?? 100,
               tenderDue, totals, busy, error, branding,
-              checkout,
+              checkout, offlineTabIssue,
             }}
             onPark={canHold ? () => setParkOpen(true) : undefined}
           />
@@ -904,6 +969,7 @@ function PaymentForm(props: {
   tenderDue: number; totals: { subtotal: number; tax: number; total: number; count: number }
   busy: boolean; error: string; branding: ReturnType<typeof useBranding.getState>['branding']
   checkout: (m: Method, mode?: 'auto' | 'stk' | 'manual', legs?: SplitLeg[]) => void
+  offlineTabIssue: string | null
   onPark?: () => void
 }) {
   const {
@@ -915,7 +981,7 @@ function PaymentForm(props: {
     discountCents, setDiscountCents, discountLabel, setDiscountLabel, redeem, setRedeem,
     splitMode, setSplitMode, splitLegs, setSplitLegs, splitValid, splitNeedsCustomer, splitAsyncLeg,
     canDiscount, canRedeem, loyaltyEnabled, tabCustomerLoyalty,
-    tenderDue, busy, error, branding, checkout, onPark,
+    tenderDue, busy, error, branding, checkout, onPark, offlineTabIssue,
   } = props
 
   // Card tender rode the retired Paystack rail (v1.4.4) — M-Pesa STK is
@@ -939,7 +1005,7 @@ function PaymentForm(props: {
         (canDiscount && discountCents >= props.totals.subtotal && discountCents > 0) ||
         (offlineMpesa && !codeOk) ||
         (method === 'mpesa' && online && !manualMode && !normalizePhoneKe(phone)) ||
-        (method === 'tab' && (!online || !tabCustomer)) ||
+        (method === 'tab' && (!tabCustomer || (!online && !!offlineTabIssue))) ||
         (method === 'credit' && (!online || !tabCustomer || creditOf(tabCustomer) <= 0)))
 
   const amount = formatMoney(tenderDue)
@@ -950,7 +1016,7 @@ function PaymentForm(props: {
       : method === 'cash'
         ? t('pay.takeCash', { amount })
         : method === 'tab'
-          ? `Pay later · ${amount}`
+          ? online ? `Pay later · ${amount}` : `Save on tab offline · ${amount}`
           : method === 'credit'
             ? `Take ${amount} from store credit`
             : offlineMpesa
@@ -1149,7 +1215,9 @@ function PaymentForm(props: {
         <>
           <Field
             label={splitNeedsCustomer ? 'Customer (store credit leg)' : method === 'credit' ? 'Customer (store credit)' : 'Tab customer'}
-            hint={splitNeedsCustomer || method === 'credit' ? 'Pays from their prepaid store credit.' : 'Their limit is checked automatically.'}
+            hint={splitNeedsCustomer || method === 'credit'
+              ? 'Pays from their prepaid store credit.'
+              : online ? 'Their limit is checked automatically.' : 'No internet: saved on this till and sent when the internet is back.'}
           >
             <Input
               value={
@@ -1172,6 +1240,9 @@ function PaymentForm(props: {
               placeholder="Type a name or phone…"
             />
           </Field>
+          {method === 'tab' && !online && tabCustomer && offlineTabIssue && (
+            <p role="alert" className="text-[13px] font-semibold text-danger-text -mt-1">{offlineTabIssue}</p>
+          )}
           {tabCustomer?.priceTier === 'wholesale' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-pending-bg text-pending-text text-[13px] md:text-[11px] font-bold w-fit -mt-1">
               <BadgePercent size={12} strokeWidth={2.5} aria-hidden />
@@ -1878,6 +1949,18 @@ function ParkModal({
       await api.post('/api/v1/held-sales', body)
       onParked(refName)
     } catch (e: any) {
+      // v1.15: no internet — park it on this till; it reaches the server
+      // (and the other tills) when the internet is back.
+      if (isNetworkError(e)) {
+        try {
+          holdLocally(body, useAuth.getState().user?.username || '')
+          toast.info('Parked on this till', 'It is shared with the other tills when the internet is back.')
+          onParked(refName)
+          return
+        } catch {
+          /* device storage full */
+        }
+      }
       setError(e?.message || 'Could not park the sale')
     } finally {
       setBusy(false)

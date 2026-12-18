@@ -1282,6 +1282,8 @@ export interface PaymentConfig {
   /** Shop loyalty rules (M7) — absent on older servers (defaults 100 / 50). */
   loyaltyPointCents?: number
   loyaltyMaxPercent?: number
+  /** v1.15: most one customer may take on their tab while offline (0 = off). */
+  offlineTabCapCents?: number
 }
 
 // ---- v1.15 receivables: debt ageing, statements, M-Pesa tab prompt ----

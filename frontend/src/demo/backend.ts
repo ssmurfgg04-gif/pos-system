@@ -711,6 +711,8 @@ const ALLOWED_KEYS = new Set([
   'offsite_access_key', 'offsite_secret_key', 'offsite_prefix', 'offsite_keep',
   'offsite_passphrase', 'onboarding_done', 'update_channel', 'update_api_base',
   'credit_enabled', 'loyalty_enabled', 'loyalty_point_cents', 'loyalty_max_percent', 'loyalty_earn_per_cents',
+  // v1.15 limits (server: DefaultSettings)
+  'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
 ])
 
 function isSecretKey(k: string) {
@@ -792,6 +794,39 @@ function demoValidUnit(d: DemoDB, prod: DemoDB['products'][number], body: any, e
     throw new ApiError(400, `barcode ${barcode} is already used`)
   }
   return { name, factorMilli, barcode, priceCents }
+}
+
+// v1.15 offline tabs and the sale fingerprint (services/offline_tabs.go).
+const DEMO_ID_REUSED = "this sale's offline id was already used for a different sale; ring it up again"
+
+function demoOfflineTabCap(d: DemoDB): number {
+  const v = d.settings.offline_tab_cap_cents
+  if (v === undefined || v === '') return 200000
+  return Math.max(0, Math.round(Number(v)) || 0)
+}
+
+/** What was sold and how it was paid, leaving out what a replay adds. */
+function demoFingerprint(body: any): string {
+  const qty = new Map<string, number>()
+  for (const it of Array.isArray(body?.items) ? body.items : []) {
+    const k = `${Number(it.productId) || 0}:${Number(it.unitId) || 0}`
+    qty.set(k, (qty.get(k) || 0) + (Math.round(Number(it.qtyMilli)) || 0))
+  }
+  const items = [...qty.entries()].sort(([a], [b]) => {
+    const [ap, au] = a.split(':').map(Number)
+    const [bp, bu] = b.split(':').map(Number)
+    return ap - bp || au - bu
+  }).map(([k, v]) => `|i=${k}:${v}`).join('')
+  const legs = (Array.isArray(body?.splitPayments) ? body.splitPayments : [])
+    .map((l: any) => `${String(l.method).toLowerCase()}:${Math.round(Number(l.amountCents)) || 0}`).sort().map((l: string) => `|l=${l}`).join('')
+  const text = `v1|m=${String(body?.paymentMethod || '').toLowerCase()}|c=${Number(body?.customerId) || 0}|d=${Math.round(Number(body?.discountCents)) || 0}|r=${Math.round(Number(body?.redeemPoints)) || 0}${items}${legs}`
+  // FNV-1a, twice with different seeds: a stable 16-hex-digit tag.
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x9e3779b9
+  for (let i = 0; i < text.length; i++) {
+    h1 = Math.imul(h1 ^ text.charCodeAt(i), 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ text.charCodeAt(i), 0x01000193) >>> 0
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
 }
 
 function demoKraLists(d: DemoDB) {
@@ -1405,6 +1440,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       loyaltyEnabled: (d.settings.loyalty_enabled ?? 'true') !== 'false',
       loyaltyPointCents: Number(d.settings.loyalty_point_cents ?? 100),
       loyaltyMaxPercent: Number(d.settings.loyalty_max_percent ?? 50),
+      offlineTabCapCents: demoOfflineTabCap(d),
     } as T
   }
 
@@ -1947,10 +1983,15 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       }
       lines.push({ product: prod, qtyMilli, unitPriceCents: unit, calcQty: qtyMilli, calcPrice: unit })
     }
-    // idempotent replay (offline sync)
+    // idempotent replay (offline sync); v1.15: the same id with a
+    // different basket is a different sale (services/offline_tabs.go).
+    const fingerprint = body?.clientUuid ? demoFingerprint(body) : ''
     if (body?.clientUuid) {
       const existing = d.orders.find((o) => o.clientUuid === body.clientUuid)
-      if (existing) return orderDTO(existing) as T
+      if (existing) {
+        if (existing.fingerprint && existing.fingerprint !== fingerprint) throw new ApiError(409, DEMO_ID_REUSED)
+        return orderDTO(existing) as T
+      }
     }
     const taxPercent = Number(d.settings.tax_percent) || 16
     const taxIncluded = (d.settings.tax_included ?? 'true') === 'true'
@@ -1975,7 +2016,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!cid) throw new ApiError(400, `${wantPoints > 0 ? 'redeeming points' : method === 'credit' ? 'store credit' : 'tab'} checkout needs a customer`)
       tabCustomer = d.customers.find((x) => x.id === cid)
       if (!tabCustomer) throw new ApiError(404, 'customer not found')
-      if (!tabCustomer.active) throw new ApiError(409, 'customer is inactive')
+      if (!tabCustomer.active && !(body?._replay && method === 'account')) throw new ApiError(409, 'customer is inactive')
     }
     // Order-level discount (server parity: permission-gated, must stay
     // below the subtotal; tax is recomputed on the discounted subtotal).
@@ -2079,7 +2120,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       subtotalCents: t.subtotal, taxCents: taxCents, totalCents: payable,
       cashierId: user.id, customerName: tabCustomer ? tabCustomer.name : String(body?.customerName || ''),
       customerId: tabCustomer ? tabCustomer.id : 0, note: String(body?.note || ''),
-      clientUuid: String(body?.clientUuid || ''), discrepancy: false,
+      clientUuid: String(body?.clientUuid || ''), discrepancy: false, fingerprint,
       // Offline replay keeps the sale's real time (server parity, H3).
       createdAt: body?._replay && body?.offlineCapturedAt ? String(body.offlineCapturedAt) : nowIso(), paidAt: '', voidedAt: '', voidReason: '',
       items: lines.map((l, i) => ({
@@ -2632,9 +2673,34 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         if (prod && prod.trackStock && Number(it.qtyMilli) > prod.stockQtyMilli) short.push(`${prod.name} went below zero stock`)
       }
       try {
-        const o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        let reused = false
+        let o: DemoOrder
+        try {
+          o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        } catch (e: any) {
+          if (!(e instanceof ApiError && e.message === DEMO_ID_REUSED)) throw e
+          // The id belongs to a different sale: record this one under an
+          // id of its own (stable, so a resend lands on the same row).
+          reused = true
+          req.clientUuid = `${String(r.clientUuid).slice(0, 48)}~${demoFingerprint(req).slice(0, 12)}`
+          o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        }
         const res: (typeof results)[number] = { clientUuid: r.clientUuid, orderId: o.id, orderNumber: o.number, status: o.status }
         const live = load().orders.find((x) => x.id === o.id)
+        const review: string[] = []
+        if (reused) review.push('This offline sale arrived with the id of a different sale. It was recorded as its own sale; check it is not a double.')
+        if (req.paymentMethod === 'account' && r.offlineCapturedAt) {
+          const cap = demoOfflineTabCap(d)
+          const cust = d.customers.find((x) => x.id === Number(r.customerId))
+          if (cap === 0) review.push('tab sale was rung up offline while offline tabs are turned off')
+          else if (o.totalCents > cap) review.push(`offline tab sale of KES ${(o.totalCents / 100).toFixed(2)} is over the offline tab limit of KES ${(cap / 100).toFixed(2)}`)
+          if (cust && !cust.active) review.push(`${cust.name} was made inactive before this offline tab sale arrived`)
+        }
+        if (review.length && live) {
+          live.discrepancy = true
+          res.needsReview = true
+          res.reviewNote = 'Recorded, but check it in Sales: ' + review.join(', ')
+        }
         if (code && o.status === 'PENDING') {
           try {
             const done = await demoRequest<DemoOrder>('POST', `/api/v1/orders/${o.id}/manual`, { receiptCode: code })

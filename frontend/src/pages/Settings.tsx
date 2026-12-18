@@ -264,6 +264,13 @@ export function Settings() {
                   inputMode="numeric"
                 />
               </Field>
+              <Field label="Offline tab limit (KES)" hint="With no internet, a customer can take up to this much on their tab. The owner sees anything over it. 0 turns pay later off while offline.">
+                <Input
+                  value={String(Math.round((Number(values.offline_tab_cap_cents ?? 200000) || 0) / 100))}
+                  onChange={(e) => set('offline_tab_cap_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
+                  inputMode="numeric"
+                />
+              </Field>
             </div>
             <Field label="Brand color" hint="Buttons and highlights across the app">
               <div className="flex gap-2">

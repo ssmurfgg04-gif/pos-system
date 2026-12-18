@@ -210,6 +210,8 @@ export interface DemoOrder {
   note: string
   clientUuid: string
   discrepancy: boolean
+  /** v1.15: what the sale was, beside its offline id */
+  fingerprint?: string
   createdAt: string
   paidAt: string
   voidedAt: string
@@ -328,6 +330,7 @@ const DEMO_SETTINGS: Record<string, string> = {
   update_api_base: 'https://api.github.com',
   low_stock_threshold: '5',
   cashup_variance_limit_cents: '0',
+  offline_tab_cap_cents: '200000',
   discount_cap_pct: '0',
   writeoff_cap_cents: '0',
   backup_auto: 'true',

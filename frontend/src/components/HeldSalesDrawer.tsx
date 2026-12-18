@@ -9,6 +9,7 @@ import { Button, EmptyState, Spinner } from './ui'
 import { formatMoneyCompact } from '../lib/money'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import { toast } from '../stores/toasts'
+import { isLocalHeld, localHeldSales, removeLocalHeld } from '../offline/held'
 import { X, Archive, Play, Trash2 } from 'lucide-react'
 
 function when(iso: string): string {
@@ -34,12 +35,14 @@ export function HeldSalesDrawer({
   const [busyId, setBusyId] = useState<number | null>(null)
 
   const load = async () => {
+    // v1.15: sales parked on this till while offline come first.
+    const local = localHeldSales()
     try {
       const list = await api.get<HeldSale[]>('/api/v1/held-sales')
-      setSales(Array.isArray(list) ? list : [])
+      setSales([...local, ...(Array.isArray(list) ? list : [])])
     } catch (e: any) {
-      setSales([])
-      toast.error('Could not load parked sales', e?.message)
+      setSales(local)
+      if (local.length === 0) toast.error('Could not load parked sales', e?.message)
     }
   }
 
@@ -65,7 +68,8 @@ export function HeldSalesDrawer({
   const discard = async (s: HeldSale) => {
     setBusyId(s.id)
     try {
-      await api.del(`/api/v1/held-sales/${s.id}`)
+      if (isLocalHeld(s.id)) removeLocalHeld(s.id)
+      else await api.del(`/api/v1/held-sales/${s.id}`)
       setSales((list) => (list ? list.filter((x) => x.id !== s.id) : list))
       onChanged()
       toast.success('Parked sale discarded', s.refName)
@@ -81,7 +85,8 @@ export function HeldSalesDrawer({
     try {
       await onResume(s)
       // Only after the cart is back does the hold disappear.
-      await api.del(`/api/v1/held-sales/${s.id}`)
+      if (isLocalHeld(s.id)) removeLocalHeld(s.id)
+      else await api.del(`/api/v1/held-sales/${s.id}`)
       setSales((list) => (list ? list.filter((x) => x.id !== s.id) : list))
       onChanged()
       onClose()
@@ -133,7 +138,7 @@ export function HeldSalesDrawer({
                   <div className="min-w-0">
                     <p className="font-bold text-[13px] text-ink leading-snug truncate">{s.refName}</p>
                     <p className="text-[11px] text-ink-subtle mt-0.5">
-                      {s.customerName ? `${s.customerName} · ` : ''}{s.createdByName || '-'} · {when(s.createdAt)}
+                      {s.customerName ? `${s.customerName} · ` : ''}{s.createdByName || '-'} · {when(s.createdAt)}{isLocalHeld(s.id) ? ' · on this till, not sent yet' : ''}
                     </p>
                   </div>
                   <span className="font-black text-ink tabular text-[15px] whitespace-nowrap">≈ {formatMoneyCompact(estimate(s))}</span>

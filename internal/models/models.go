@@ -959,6 +959,9 @@ type PaymentConfig struct {
 	// (M7) — the same values Checkout caps redemption with.
 	LoyaltyPointCents int `json:"loyaltyPointCents"`
 	LoyaltyMaxPercent int `json:"loyaltyMaxPercent"`
+	// v1.15: most one customer may take on their tab while the till is
+	// offline (0 = offline tab sales are off).
+	OfflineTabCapCents int64 `json:"offlineTabCapCents"`
 }
 
 func FmtTime(t time.Time) string {
