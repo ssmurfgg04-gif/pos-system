@@ -3822,6 +3822,43 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     if (m === 'POST' && p === '/etims/retry') return { requeued: 0 } as T
     if (m === 'POST' && p === '/etims/disable') { d.settings.etims_enabled = 'false'; persist(); return st() as T }
   }
+  // ---------- v1.15 Safaricom code check (server: services/mpesa_safaricom.go) ----------
+  // The demo keeps only the non-secret parts and never contacts Safaricom.
+  if (p === '/payments/code-check' && (m === 'GET' || m === 'PUT')) {
+    requirePerm(perms, 'settings.manage')
+    const st = d.settings as Record<string, string>
+    const view = () => {
+      const on = st.demo_sfc_enabled === 'true'
+      return {
+        linked: true, enabled: on, environment: st.demo_sfc_env === 'sandbox' ? 'sandbox' : 'production',
+        shortcode: on ? st.demo_sfc_short || '' : '', identifierType: st.demo_sfc_type === '2' ? 2 : 4,
+        initiator: on ? st.demo_sfc_initiator || '' : '', hasKeys: on, hasCredential: on, waiting: 0, lastProblem: '',
+      }
+    }
+    if (m === 'GET') return view() as T
+    const req = (body || {}) as { enabled?: boolean; environment?: string; shortcode?: string; identifierType?: number; initiator?: string; consumerKey?: string; consumerSecret?: string; securityCredential?: string }
+    if (!req.enabled) {
+      for (const k of ['demo_sfc_enabled', 'demo_sfc_short', 'demo_sfc_initiator', 'demo_sfc_env', 'demo_sfc_type']) delete st[k]
+      persist()
+      return view() as T
+    }
+    const short = String(req.shortcode || '').replace(/\s/g, '')
+    const initiator = String(req.initiator || '').trim()
+    const env = req.environment || 'production'
+    const it = req.identifierType || 4
+    if (!/^\d{5,10}$/.test(short)) throw new ApiError(422, 'enter the short code or till number the keys belong to')
+    if (env !== 'production' && env !== 'sandbox') throw new ApiError(422, 'unknown Safaricom environment')
+    if (it !== 2 && it !== 4) throw new ApiError(422, 'unknown number type')
+    if (!initiator || initiator.length > 60) throw new ApiError(422, 'enter the initiator name from the M-Pesa portal')
+    const had = st.demo_sfc_enabled === 'true'
+    if (!had && !(req.consumerKey?.trim() && req.consumerSecret?.trim() && req.securityCredential?.trim())) {
+      throw new ApiError(422, 'enter the consumer key, consumer secret and security credential')
+    }
+    Object.assign(st, { demo_sfc_enabled: 'true', demo_sfc_short: short, demo_sfc_initiator: initiator, demo_sfc_env: env, demo_sfc_type: String(it) })
+    audit(user.id, user.username, 'SAFARICOM_CODE_CHECK_SAVED', 'settings', '', 'on for ' + short)
+    persist()
+    return view() as T
+  }
   if (m === 'GET' && p === '/payments/profile') {
     requirePerm(perms, 'settings.manage')
     return {

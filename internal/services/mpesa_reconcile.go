@@ -213,6 +213,13 @@ func (s *Service) verifyTypedCode(paymentID int64, p *auth.Principal) {
 		// table may be missing on an un-migrated test DB: never block a sale
 		return
 	}
+	// v1.15: shops with their own Daraja app also ask Safaricom straight away
+	// (unless a statement already matched the code).
+	var receipt, status string
+	s.db.QueryRow(s.db.Rebind(`SELECT c.receipt, c.status FROM mpesa_code_checks c WHERE c.payment_id = ?`), paymentID).Scan(&receipt, &status)
+	if receipt != "" && status != CodeMatched {
+		s.queueSafaricomCheck(paymentID, receipt)
+	}
 }
 
 func (s *Service) reconcileCodes(onlyPayment int64, p *auth.Principal) (*ReconcileSummary, error) {
@@ -258,6 +265,10 @@ func (s *Service) reconcileCodes(onlyPayment int64, p *auth.Principal) (*Reconci
 		}
 		covered := line != nil || s.statementCovered(r.At)
 		status, note := MatchCode(r.CodePayment, line, covered)
+		// v1.15: Safaricom's own "no such payment" outranks a missing statement.
+		if line == nil && s.safaricomVerdict(r.PaymentID) == "not_found" {
+			status, note = CodeNotFound, safaricomNotFoundMsg
+		}
 		var lineID, stmtAmt int64
 		stmtTime := ""
 		if line != nil {

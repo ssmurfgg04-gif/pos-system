@@ -469,6 +469,9 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// v1.9: where this store's M-Pesa money goes (own till / own STK).
 	ts.GET("/payments/profile", h.PaymentProfileGet)
 	ts.PUT("/payments/profile", h.PaymentProfileSet)
+	// v1.15: check typed M-Pesa codes with Safaricom (own Daraja app).
+	ts.GET("/payments/code-check", h.SafaricomCheckGet)
+	ts.PUT("/payments/code-check", h.SafaricomCheckSet)
 	// v1.10: KRA eTIMS (OSCU) through LedgerPOS Cloud.
 	ts.GET("/etims/status", h.EtimsStatus)
 	ts.POST("/etims/connect", h.EtimsConnect)

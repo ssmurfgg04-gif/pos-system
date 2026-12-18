@@ -31,6 +31,7 @@ import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Ta
 import { toast } from '../stores/toasts'
 import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
+import { SafaricomCheckPanel } from '../components/SafaricomCheckPanel'
 import { AddonsPanel } from '../components/AddonsPanel'
 import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
@@ -334,6 +335,7 @@ export function Settings() {
             </div>
 
             <PaymentProfilePanel />
+            <SafaricomCheckPanel />
             <Field label="Default M-Pesa mode at checkout" hint="Used when automatic STK is unavailable.">
               <Select value={values.payment_mode ?? 'auto'} onChange={(e) => set('payment_mode', e.target.value)}>
                 <option value="auto">Auto, STK push with manual fallback</option>

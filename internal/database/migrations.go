@@ -2533,6 +2533,43 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 );
 `,
 	},
+	{
+		// v1.15 (item 2): typed M-Pesa codes waiting for, or checked by,
+		// Safaricom's Transaction Status answer (shops on their own Daraja app).
+		Version: 51,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS mpesa_safaricom_checks (
+        payment_id INTEGER PRIMARY KEY,
+        receipt TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued',
+        cloud_id INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        asked_at TEXT NOT NULL DEFAULT '',
+        done_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_mpesa_safaricom_state ON mpesa_safaricom_checks(state, next_at);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS mpesa_safaricom_checks (
+        payment_id BIGINT PRIMARY KEY,
+        receipt TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued',
+        cloud_id BIGINT NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        asked_at TEXT NOT NULL DEFAULT '',
+        done_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_mpesa_safaricom_state ON mpesa_safaricom_checks(state, next_at);
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one
