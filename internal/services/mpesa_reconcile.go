@@ -208,6 +208,12 @@ func (s *Service) ReconcileMpesaCodes(p *auth.Principal) (*ReconcileSummary, err
 
 // verifyTypedCode checks one payment right after it was confirmed
 // (best-effort; a statement may already be imported).
+// typedCodeDesc marks a payment the cashier completed by typing an M-Pesa
+// code. v1.15: such a code is checked even when it completed a failed
+// prompt's leg or a tab leg (method account), not only a new manual leg,
+// because that is where a made-up code would go.
+const typedCodeDesc = "Manual receipt entry"
+
 func (s *Service) verifyTypedCode(paymentID int64, p *auth.Principal) {
 	if _, err := s.reconcileCodes(paymentID, p); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		// table may be missing on an un-migrated test DB: never block a sale
@@ -226,7 +232,8 @@ func (s *Service) reconcileCodes(onlyPayment int64, p *auth.Principal) (*Reconci
 	q := `SELECT pm.id, pm.mpesa_receipt, pm.amount_cents, COALESCE(pm.completed_at,''), o.id, o.number, COALESCE(c.status,'')
 		FROM payments pm JOIN orders o ON o.id = pm.order_id
 		LEFT JOIN mpesa_code_checks c ON c.payment_id = pm.id
-		WHERE pm.method = 'mpesa' AND pm.mode = 'manual' AND pm.status = 'COMPLETED' AND pm.mpesa_receipt != ''
+		WHERE pm.status = 'COMPLETED' AND pm.mpesa_receipt != ''
+		  AND ((pm.method = 'mpesa' AND pm.mode = 'manual') OR COALESCE(pm.result_desc,'') = '` + typedCodeDesc + `')
 		  AND (c.status IS NULL OR c.status != 'matched')`
 	args := []any{}
 	if onlyPayment > 0 {

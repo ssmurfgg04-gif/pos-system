@@ -1726,7 +1726,7 @@ func (s *Service) manualConfirm(orderID int64, rawCode string, p *auth.Principal
 		id, _ := res.LastInsertId()
 		pay = &models.Payment{ID: id, AmountCents: amount}
 	}
-	result, err := s.completePayment(pay.ID, code, pay.AmountCents, "Manual receipt entry")
+	result, err := s.completePayment(pay.ID, code, pay.AmountCents, typedCodeDesc)
 	if err != nil {
 		return nil, err
 	}
