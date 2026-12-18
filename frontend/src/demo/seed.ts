@@ -1,3 +1,4 @@
+import type { ProductUnit } from '../lib/api'
 // Demo seed — a realistic Nairobi print & branding shop so the static
 // (Netlify) build has the same feel as a live box: 3 staff roles, a full
 // catalog, ~6 weeks of order history feeding the dashboards, shifts,
@@ -24,6 +25,8 @@ export interface DemoRole {
   description: string
   permissions: string[]
   system: boolean
+  maxDiscountPct?: number
+  maxWriteoffCents?: number
 }
 
 export interface DemoCategory {
@@ -79,6 +82,10 @@ export interface DemoOrderItem {
   qtyMilli: number
   unitPriceCents: number
   lineTotalCents: number
+  /** v1.15 packs (qtyMilli stays in base units) */
+  unitName?: string
+  unitFactorMilli?: number
+  unitQtyMilli?: number
 }
 
 export interface DemoCustomer {
@@ -118,6 +125,9 @@ export interface DemoPOItem {
   /** v1.8.0: goods-in lot metadata for batch-tracked products. */
   expiryDate?: string
   batchNo?: string
+  /** v1.15: bought by the pack */
+  unitName?: string
+  unitFactorMilli?: number
 }
 
 export interface DemoPurchaseOrder {
@@ -200,6 +210,8 @@ export interface DemoOrder {
   note: string
   clientUuid: string
   discrepancy: boolean
+  /** v1.15: what the sale was, beside its offline id */
+  fingerprint?: string
   createdAt: string
   paidAt: string
   voidedAt: string
@@ -264,6 +276,8 @@ export interface DemoDB {
   /** v1.8.0: dated lots for batch-tracked products (optional — older
    *  stored seeds migrate lazily in the backend). */
   productBatches?: DemoProductBatch[]
+  /** v1.15 pack sizes (optional: older stored seeds start with none). */
+  productUnits?: ProductUnit[]
 }
 
 // Demo permission catalog — GENERATED from the Go server's catalog
@@ -315,6 +329,17 @@ const DEMO_SETTINGS: Record<string, string> = {
   update_channel: 'stable',
   update_api_base: 'https://api.github.com',
   low_stock_threshold: '5',
+  cashup_variance_limit_cents: '0',
+  offline_tab_cap_cents: '200000',
+  discount_cap_pct: '0',
+  writeoff_cap_cents: '0',
+  scale_labels_enabled: 'false',
+  scale_label_formats: '21IIIIIWWWWWC,22IIIIIPPPPPC',
+  scale_label_price_decimals: '0',
+  scale_port: '',
+  scale_baud: '9600',
+  scale_request: '',
+  layby_min_deposit_pct: '20',
   backup_auto: 'true',
   backup_keep: '7',
   // WhatsApp receipts (v1.5.0): automatic-only via whapi.cloud. Demo mode

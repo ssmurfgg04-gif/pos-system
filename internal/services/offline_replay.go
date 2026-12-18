@@ -157,6 +157,15 @@ func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.Che
 		r.PaymentMode = models.ModeManual // a typed code is a manual payment, never an STK prompt
 	}
 	order, err := s.Checkout(ctx, p, r)
+	reusedID := ""
+	if errors.Is(err, ErrClientUUIDReused) {
+		// v1.15: the id belongs to a different sale. This one still
+		// happened, so it is recorded under an id of its own (stable, so a
+		// second send lands on the same row) and shown to the owner.
+		reusedID = r.ClientUUID
+		r.ClientUUID = reusedIDFor(r.ClientUUID, checkoutFingerprint(r))
+		order, err = s.Checkout(ctx, p, r)
+	}
 	if err != nil {
 		res.Error = err.Error()
 		res.Rejected = isSyncRejection(err)
@@ -165,6 +174,14 @@ func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.Che
 	if order == nil {
 		res.Error = "no order returned"
 		return res
+	}
+	if reusedID != "" {
+		note := "This offline sale arrived with the id of a different sale. It was recorded as its own sale; check it is not a double."
+		if !s.hasOrderEvent(order.ID, note) {
+			s.db.Exec(s.db.Rebind(`UPDATE orders SET discrepancy = 1 WHERE id = ?`), order.ID)
+			s.AddOrderEvent(order.ID, "needs_review", note, p)
+			s.Audit(p.ID, p.Username, "OFFLINE_ID_REUSED", "order", order.Number, "offline id "+reusedID+" already belonged to another sale")
+		}
 	}
 	// A typed code is only trusted from someone allowed to confirm codes
 	// by hand online (payments.manual) — /sync itself needs only pos.sell,
@@ -225,6 +242,14 @@ func (s *Service) replayOne(ctx context.Context, p *auth.Principal, r models.Che
 	res.OrderNumber = order.Number
 	res.Status = order.Status
 	return res
+}
+
+// hasOrderEvent reports whether this exact note is already on the order's
+// timeline (a resent sale must not stack the same warning twice).
+func (s *Service) hasOrderEvent(orderID int64, message string) bool {
+	var n int
+	s.db.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM order_events WHERE order_id = ? AND message = ?`), orderID, message).Scan(&n)
+	return n > 0
 }
 
 func lastReviewNote(s *Service, orderID int64) string {

@@ -2153,7 +2153,473 @@ CREATE INDEX IF NOT EXISTS idx_price_history_product_time ON product_price_histo
 		// shops behave exactly as before. Roles only, no data touched.
 		Version: 43,
 		Go:      grantMoneyToOwnerAdminV43,
+	}, {
+		// v44 (v1.15.0) — cash-up by note and coin count. The shift keeps
+		// the count (JSON of shillings -> how many), who signed off a
+		// variance over the owner's limit, and the cashier's note. The new
+		// shifts.signoff permission goes to Owner, Admin and Front Desk
+		// roles so a manager can approve on day one.
+		Version: 44,
+		SQLite: `
+ALTER TABLE shifts ADD COLUMN count_detail TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN signoff_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN close_note TEXT NOT NULL DEFAULT '';
+`,
+		Pg: `
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS count_detail TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS signoff_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS close_note TEXT NOT NULL DEFAULT '';
+`,
+		Go: func(d *DB, tx *sql.Tx) error {
+			return grantPermToRolesTx(d, tx, "shifts.signoff", "owner", "admin", "front desk")
+		},
+	}, {
+		// v45 (v1.15.0) — discount and write-off caps per role (0 = no
+		// cap; the till-wide caps live in settings). limits.override lets
+		// someone go past a cap or approve it with their PIN; Owner, Admin
+		// and Front Desk get it so nothing they do today needs a PIN.
+		Version: 45,
+		SQLite: `
+ALTER TABLE roles ADD COLUMN max_discount_pct INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE roles ADD COLUMN max_writeoff_cents INTEGER NOT NULL DEFAULT 0;
+`,
+		Pg: `
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS max_discount_pct BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS max_writeoff_cents BIGINT NOT NULL DEFAULT 0;
+`,
+		Go: func(d *DB, tx *sql.Tx) error {
+			return grantPermToRolesTx(d, tx, "limits.override", "owner", "admin", "front desk")
+		},
+	}, {
+		// v46 (v1.15.0) — eTIMS supplier invoices, customs imports and KRA
+		// notices: the till's copy of KRA's lists, what the shop decided,
+		// and where each list was last read up to (KRA's lastReqDt).
+		Version: 46,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS etims_supplier_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        spplr_tin TEXT NOT NULL DEFAULT '',
+        spplr_bhf_id TEXT NOT NULL DEFAULT '',
+        spplr_invc_no INTEGER NOT NULL DEFAULT 0,
+        spplr_nm TEXT NOT NULL DEFAULT '',
+        sales_dt TEXT NOT NULL DEFAULT '',
+        tot_amt_cents INTEGER NOT NULL DEFAULT 0,
+        tot_tax_cents INTEGER NOT NULL DEFAULT 0,
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        line_map TEXT NOT NULL DEFAULT '{}',
+        pchs_no INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (spplr_tin, spplr_bhf_id, spplr_invc_no)
+);
+CREATE TABLE IF NOT EXISTS etims_import_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_cd TEXT NOT NULL,
+        dcl_de TEXT NOT NULL DEFAULT '',
+        item_seq INTEGER NOT NULL DEFAULT 0,
+        hs_cd TEXT NOT NULL DEFAULT '',
+        item_nm TEXT NOT NULL DEFAULT '',
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        product_id INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (task_cd, item_seq)
+);
+CREATE TABLE IF NOT EXISTS etims_notices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        notice_no INTEGER NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        reg_dt TEXT NOT NULL DEFAULT '',
+        read_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (notice_no)
+);
+CREATE TABLE IF NOT EXISTS etims_cursors (
+        kind TEXT PRIMARY KEY,
+        last_req_dt TEXT NOT NULL DEFAULT ''
+);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS etims_supplier_invoices (
+        id SERIAL PRIMARY KEY,
+        spplr_tin TEXT NOT NULL DEFAULT '',
+        spplr_bhf_id TEXT NOT NULL DEFAULT '',
+        spplr_invc_no BIGINT NOT NULL DEFAULT 0,
+        spplr_nm TEXT NOT NULL DEFAULT '',
+        sales_dt TEXT NOT NULL DEFAULT '',
+        tot_amt_cents BIGINT NOT NULL DEFAULT 0,
+        tot_tax_cents BIGINT NOT NULL DEFAULT 0,
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        line_map TEXT NOT NULL DEFAULT '{}',
+        pchs_no BIGINT NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (spplr_tin, spplr_bhf_id, spplr_invc_no)
+);
+CREATE TABLE IF NOT EXISTS etims_import_items (
+        id SERIAL PRIMARY KEY,
+        task_cd TEXT NOT NULL,
+        dcl_de TEXT NOT NULL DEFAULT '',
+        item_seq BIGINT NOT NULL DEFAULT 0,
+        hs_cd TEXT NOT NULL DEFAULT '',
+        item_nm TEXT NOT NULL DEFAULT '',
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        product_id BIGINT NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (task_cd, item_seq)
+);
+CREATE TABLE IF NOT EXISTS etims_notices (
+        id SERIAL PRIMARY KEY,
+        notice_no BIGINT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        reg_dt TEXT NOT NULL DEFAULT '',
+        read_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (notice_no)
+);
+CREATE TABLE IF NOT EXISTS etims_cursors (
+        kind TEXT PRIMARY KEY,
+        last_req_dt TEXT NOT NULL DEFAULT ''
+);
+`,
+	}, {
+		// v47 (v1.15): packs and pieces. A product can be sold or bought
+		// in packs (a crate of 24, a bale of 10). Stock stays in the
+		// product's base unit; the sale line remembers the pack so the
+		// receipt reads "2 Crate", not "48".
+		Version: 47,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS product_units (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        product_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        factor_milli INTEGER NOT NULL,
+        barcode TEXT NOT NULL DEFAULT '',
+        price_cents INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_product_units_product ON product_units(product_id);
+CREATE INDEX IF NOT EXISTS idx_product_units_barcode ON product_units(barcode);
+ALTER TABLE order_items ADD COLUMN unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN unit_factor_milli INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN unit_qty_milli INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE purchase_order_items ADD COLUMN unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_order_items ADD COLUMN unit_factor_milli INTEGER NOT NULL DEFAULT 0;
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS product_units (
+        id SERIAL PRIMARY KEY,
+        product_id BIGINT NOT NULL,
+        name TEXT NOT NULL,
+        factor_milli BIGINT NOT NULL,
+        barcode VARCHAR(64) NOT NULL DEFAULT '',
+        price_cents BIGINT NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_product_units_product ON product_units(product_id);
+CREATE INDEX IF NOT EXISTS idx_product_units_barcode ON product_units(barcode);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_factor_milli BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_qty_milli BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS unit_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS unit_factor_milli BIGINT NOT NULL DEFAULT 0;
+`,
+	}, {
+		// v48 (v1.15): a fingerprint of what each sale was, kept beside its
+		// offline id. A replay that brings a known id with a different
+		// basket is a different sale, not a double send.
+		Version: 48,
+		SQLite: `
+ALTER TABLE orders ADD COLUMN client_fingerprint TEXT NOT NULL DEFAULT '';
+`,
+		Pg: `
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_fingerprint VARCHAR(64) NOT NULL DEFAULT '';
+`,
 	},
+	{
+		// v49 (v1.15): lay-by. A customer leaves a deposit, the goods are
+		// set aside (taken off the shelf count), instalments follow, and
+		// the last one turns the lay-by into an ordinary paid sale. Local
+		// to the till that opened it, like its cash. New empty tables.
+		Version: 49,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS laybys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        number TEXT NOT NULL UNIQUE,
+        customer_id INTEGER NOT NULL DEFAULT 0,
+        customer_name TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        total_cents INTEGER NOT NULL DEFAULT 0,
+        paid_cents INTEGER NOT NULL DEFAULT 0,
+        due_date TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        order_id INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        closed_at TEXT NOT NULL DEFAULT '',
+        cancel_reason TEXT NOT NULL DEFAULT '',
+        kept_cents INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_laybys_status ON laybys(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_laybys_customer ON laybys(customer_id);
+CREATE TABLE IF NOT EXISTS layby_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        layby_id INTEGER NOT NULL,
+        product_id INTEGER NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        qty_milli INTEGER NOT NULL DEFAULT 0,
+        unit_price_cents INTEGER NOT NULL DEFAULT 0,
+        line_total_cents INTEGER NOT NULL DEFAULT 0,
+        held_milli INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_layby_items_layby ON layby_items(layby_id);
+CREATE TABLE IF NOT EXISTS layby_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        layby_id INTEGER NOT NULL,
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        method TEXT NOT NULL DEFAULT 'cash',
+        reference TEXT NOT NULL DEFAULT '',
+        user_id INTEGER NOT NULL DEFAULT 0,
+        user_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_layby_payments_layby ON layby_payments(layby_id);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS laybys (
+        id SERIAL PRIMARY KEY,
+        number VARCHAR(32) NOT NULL UNIQUE,
+        customer_id BIGINT NOT NULL DEFAULT 0,
+        customer_name TEXT NOT NULL DEFAULT '',
+        status VARCHAR(16) NOT NULL DEFAULT 'OPEN',
+        total_cents BIGINT NOT NULL DEFAULT 0,
+        paid_cents BIGINT NOT NULL DEFAULT 0,
+        due_date TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        order_id BIGINT NOT NULL DEFAULT 0,
+        created_by BIGINT NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        closed_at TEXT NOT NULL DEFAULT '',
+        cancel_reason TEXT NOT NULL DEFAULT '',
+        kept_cents BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_laybys_status ON laybys(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_laybys_customer ON laybys(customer_id);
+CREATE TABLE IF NOT EXISTS layby_items (
+        id SERIAL PRIMARY KEY,
+        layby_id BIGINT NOT NULL,
+        product_id BIGINT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        qty_milli BIGINT NOT NULL DEFAULT 0,
+        unit_price_cents BIGINT NOT NULL DEFAULT 0,
+        line_total_cents BIGINT NOT NULL DEFAULT 0,
+        held_milli BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_layby_items_layby ON layby_items(layby_id);
+CREATE TABLE IF NOT EXISTS layby_payments (
+        id SERIAL PRIMARY KEY,
+        layby_id BIGINT NOT NULL,
+        amount_cents BIGINT NOT NULL DEFAULT 0,
+        method VARCHAR(16) NOT NULL DEFAULT 'cash',
+        reference TEXT NOT NULL DEFAULT '',
+        user_id BIGINT NOT NULL DEFAULT 0,
+        user_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_layby_payments_layby ON layby_payments(layby_id);
+`,
+	},
+	{
+		// v1.15 (item 15): signed webhooks for add-ons, and owner tokens
+		// for the read-only assistant endpoint (/api/mcp).
+		Version: 50,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS webhooks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        url TEXT NOT NULL,
+        secret TEXT NOT NULL,
+        events TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT '',
+        last_status TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        last_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        webhook_id INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        ref TEXT NOT NULL,
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        sent_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_webhook_deliveries_ref ON webhook_deliveries(webhook_id, event, ref);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due ON webhook_deliveries(status, next_at);
+CREATE TABLE IF NOT EXISTS api_tokens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL DEFAULT '',
+        token_hash TEXT NOT NULL UNIQUE,
+        prefix TEXT NOT NULL DEFAULT '',
+        created_by INTEGER NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        last_used_at TEXT NOT NULL DEFAULT '',
+        revoked_at TEXT NOT NULL DEFAULT ''
+);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS webhooks (
+        id SERIAL PRIMARY KEY,
+        url TEXT NOT NULL,
+        secret TEXT NOT NULL,
+        events TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT '',
+        last_status TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        last_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id SERIAL PRIMARY KEY,
+        webhook_id BIGINT NOT NULL,
+        event TEXT NOT NULL,
+        ref TEXT NOT NULL,
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        sent_at TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_webhook_deliveries_ref ON webhook_deliveries(webhook_id, event, ref);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due ON webhook_deliveries(status, next_at);
+CREATE TABLE IF NOT EXISTS api_tokens (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL DEFAULT '',
+        token_hash TEXT NOT NULL UNIQUE,
+        prefix TEXT NOT NULL DEFAULT '',
+        created_by BIGINT NOT NULL DEFAULT 0,
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        last_used_at TEXT NOT NULL DEFAULT '',
+        revoked_at TEXT NOT NULL DEFAULT ''
+);
+`,
+	},
+	{
+		// v1.15 (item 2): typed M-Pesa codes waiting for, or checked by,
+		// Safaricom's Transaction Status answer (shops on their own Daraja app).
+		Version: 51,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS mpesa_safaricom_checks (
+        payment_id INTEGER PRIMARY KEY,
+        receipt TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued',
+        cloud_id INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        asked_at TEXT NOT NULL DEFAULT '',
+        done_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_mpesa_safaricom_state ON mpesa_safaricom_checks(state, next_at);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS mpesa_safaricom_checks (
+        payment_id BIGINT PRIMARY KEY,
+        receipt TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued',
+        cloud_id BIGINT NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL DEFAULT '',
+        verdict TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        asked_at TEXT NOT NULL DEFAULT '',
+        done_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_mpesa_safaricom_state ON mpesa_safaricom_checks(state, next_at);
+`,
+	},
+}
+
+// grantPermToRolesTx adds perm to every role whose name (any case) is one
+// of names, leaving roles that already have it alone. Used by the v1.15
+// migrations that introduce a permission an existing role should keep
+// doing its job with.
+func grantPermToRolesTx(d *DB, tx *sql.Tx, perm string, names ...string) error {
+	want := map[string]bool{}
+	for _, n := range names {
+		want[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	rows, err := tx.Query(`SELECT id, COALESCE(name,''), COALESCE(permissions,'') FROM roles`)
+	if err != nil {
+		return err
+	}
+	type roleRow struct {
+		id    int64
+		perms string
+	}
+	var list []roleRow
+	for rows.Next() {
+		var r roleRow
+		var name string
+		if err := rows.Scan(&r.id, &name, &r.perms); err != nil {
+			rows.Close()
+			return err
+		}
+		if want[strings.ToLower(strings.TrimSpace(name))] {
+			list = append(list, r)
+		}
+	}
+	rows.Close()
+	for _, r := range list {
+		var have []string
+		_ = json.Unmarshal([]byte(r.perms), &have)
+		found := false
+		for _, p := range have {
+			if p == perm {
+				found = true
+			}
+		}
+		if found {
+			continue
+		}
+		b, _ := json.Marshal(append(have, perm))
+		if _, err := tx.Exec(d.Rebind(`UPDATE roles SET permissions = ? WHERE id = ?`), string(b), r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // grantMoneyToOwnerAdminV43 adds settings.money to every role named Owner
@@ -2657,3 +3123,6 @@ func addColumnAlreadyApplied(d *DB, stmt string) bool {
 	}
 	return false
 }
+
+// HeadVersion is the newest schema version this build migrates to.
+func HeadVersion() int { return migrations[len(migrations)-1].Version }

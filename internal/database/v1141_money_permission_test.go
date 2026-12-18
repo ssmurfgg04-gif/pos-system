@@ -20,7 +20,7 @@ func TestV1141OwnerAndAdminKeepMoneySettingsOnUpgrade(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 	// Roll back to a v1.14.0 database: drop v43 and the permission.
-	db.Exec(`DELETE FROM schema_migrations WHERE version = 43`)
+	db.Exec(`DELETE FROM schema_migrations WHERE version >= 43`)
 	db.Exec(`UPDATE roles SET permissions = REPLACE(REPLACE(permissions, ',"settings.money"', ''), '"settings.money",', '')`)
 	db.Exec(`INSERT INTO roles (name, permissions) VALUES ('Admin', '["settings.manage"]')`)
 	db.Exec(`INSERT INTO roles (name, permissions) VALUES (' owner ', '["sales.create"]')`)

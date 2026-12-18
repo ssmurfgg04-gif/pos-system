@@ -56,6 +56,7 @@ func (s *Service) EmitOrder(orderID int64) {
 			SKU: it.SKU, Name: it.Name, QtyMilli: it.QtyMilli, UnitPrice: it.UnitPriceCents,
 			LineTotal: it.LineTotalCents, CostCents: it.CostCents,
 			TaxType: it.TaxType, TaxRate: it.TaxRate, TaxCents: it.TaxCents, PaidCents: it.PaidCents,
+			UnitName: it.UnitName, UnitFactorMilli: it.UnitFactorMilli, UnitQtyMilli: it.UnitQtyMilli,
 		})
 	}
 	for _, pm := range order.Payments {
@@ -70,6 +71,7 @@ func (s *Service) EmitOrder(orderID int64) {
 		}{pm.Method, pm.AmountCents, pm.Status, pm.MpesaReceipt, pm.Phone, pm.CreatedAt, pm.CompletedAt})
 	}
 	s.Emit("order", "upsert", oe)
+	s.webhookSale(orderID) // v1.15 add-on webhooks (a PAID sale only)
 }
 
 // EmitVoid queues a void event for cross-device cancellation.
@@ -83,6 +85,7 @@ func (s *Service) EmitVoid(orderID int64, reason string) {
 		"voidedAt":        nowStamp(),
 		"reason":          reason,
 	})
+	s.webhookVoid(orderID, reason)
 }
 
 // EmitProduct queues the full catalog row (admin edits; stock_set marks
@@ -129,6 +132,9 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 		// v1.11: KRA tax type + item class travel with the product, so
 		// every till prices VAT and reports to KRA the same way.
 		"etimsTaxType": pr.TaxType, "etimsClsCd": pr.ClsCd,
+		// v1.15: pack sizes travel with the product, so every till can
+		// sell a crate the owner set up on one.
+		"units": s.unitsForSync(productID),
 	})
 }
 
@@ -157,6 +163,7 @@ func (s *Service) emitStockDelta(sku string, delta int64, orderUUID string) {
 		ev["orderClientUuid"] = orderUUID
 	}
 	s.Emit("stock", "upsert", ev)
+	s.webhookStockAfter(sku, delta)
 }
 
 // EmitCustomer queues the identity row (balances ride on ledger events).
@@ -320,13 +327,17 @@ func (s *Service) EmitShift(shiftID int64) {
 		Variance     int64  `json:"varianceCents"`
 		OpenedAt     string `json:"openedAt"`
 		ClosedAt     string `json:"closedAt"`
+		CountDetail  string `json:"countDetail,omitempty"` // v1.15 cash-up
+		SignoffBy    string `json:"signoffBy,omitempty"`
+		CloseNote    string `json:"closeNote,omitempty"`
 	}
 	err := s.db.QueryRow(s.db.Rebind(`
                 SELECT COALESCE(sh.client_uuid,''), COALESCE(u.username,''), COALESCE(u.full_name,''), sh.opening_float_cents,
-                        sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,'')
+                        sh.expected_cents, sh.counted_cents, sh.variance_cents, sh.opened_at, COALESCE(sh.closed_at,''),
+                        COALESCE(sh.count_detail,''), COALESCE(sh.signoff_by,''), COALESCE(sh.close_note,'')
                 FROM shifts sh JOIN users u ON u.id = sh.user_id WHERE sh.id = ?`), shiftID).
 		Scan(&ev.ClientUUID, &ev.UserName, &ev.FullName, &ev.OpeningFloat, &ev.Expected, &ev.Counted,
-			&ev.Variance, &ev.OpenedAt, &ev.ClosedAt)
+			&ev.Variance, &ev.OpenedAt, &ev.ClosedAt, &ev.CountDetail, &ev.SignoffBy, &ev.CloseNote)
 	if err != nil {
 		return
 	}
@@ -380,6 +391,7 @@ func (s *Service) EmitReturn(doc *models.ReturnDoc) {
 		"createdByName": doc.CreatedByName, "createdAt": doc.CreatedAt,
 		"items": items,
 	})
+	s.webhookReturn(doc)
 }
 
 // EmitExpense queues one recorded expense.

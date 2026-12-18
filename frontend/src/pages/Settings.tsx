@@ -31,9 +31,12 @@ import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Ta
 import { toast } from '../stores/toasts'
 import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
+import { SafaricomCheckPanel } from '../components/SafaricomCheckPanel'
+import { AddonsPanel } from '../components/AddonsPanel'
 import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
+import { parseFormats } from '../lib/scaleLabels'
 
 type SettingsMap = Record<string, string>
 
@@ -97,7 +100,7 @@ function SecretField({
 
 export function Settings() {
   const reloadBranding = useBranding((s) => s.load)
-  const [tab, setTab] = useState<'store' | 'payments' | 'etims' | 'printer' | 'whatsapp' | 'team' | 'system' | 'audit'>('store')
+  const [tab, setTab] = useState<'store' | 'payments' | 'etims' | 'printer' | 'whatsapp' | 'team' | 'addons' | 'system' | 'audit'>('store')
   const [values, setValues] = useState<SettingsMap | null>(null)
   const [busy, setBusy] = useState(false)
   const [payConfig, setPayConfig] = useState<PaymentConfig | null>(null)
@@ -195,13 +198,14 @@ export function Settings() {
               { key: 'printer' as const, label: 'Printer' },
               { key: 'whatsapp' as const, label: 'WhatsApp' },
               { key: 'team' as const, label: 'Team' },
+              { key: 'addons' as const, label: 'Add-ons' },
               { key: 'system' as const, label: 'System' },
               { key: 'audit' as const, label: 'Audit log' },
             ]}
             value={tab}
             onChange={setTab}
           />
-          {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && (
+          {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && tab !== 'addons' && (
             <Button variant="primary" size="sm" onClick={save} disabled={busy}>
               {busy ? <Spinner className="border-t-brand-ink" /> : 'Save changes'}
             </Button>
@@ -242,6 +246,34 @@ export function Settings() {
               </Field>
               <Field label="Low-stock alert threshold">
                 <Input value={values.low_stock_threshold ?? '5'} onChange={(e) => set('low_stock_threshold', e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
+              </Field>
+              <Field label="Cash-up limit (KES)" hint="A drawer over or short by more than this needs a supervisor's PIN. 0 means no limit.">
+                <Input
+                  value={String(Math.round((Number(values.cashup_variance_limit_cents) || 0) / 100))}
+                  onChange={(e) => set('cashup_variance_limit_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
+                  inputMode="numeric"
+                />
+              </Field>
+              <Field label="Discount cap (%)" hint="A discount bigger than this share of the sale needs a supervisor's PIN. A role can set a smaller cap. 0 means no cap.">
+                <Input
+                  value={String(Number(values.discount_cap_pct) || 0)}
+                  onChange={(e) => set('discount_cap_pct', String(Math.min(100, Number(e.target.value.replace(/\D/g, '')) || 0)))}
+                  inputMode="numeric"
+                />
+              </Field>
+              <Field label="Write-off cap (KES)" hint="Recording a loss worth more than this at cost needs a supervisor's PIN. 0 means no cap.">
+                <Input
+                  value={String(Math.round((Number(values.writeoff_cap_cents) || 0) / 100))}
+                  onChange={(e) => set('writeoff_cap_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
+                  inputMode="numeric"
+                />
+              </Field>
+              <Field label="Offline tab limit (KES)" hint="With no internet, a customer can take up to this much on their tab. The owner sees anything over it. 0 turns pay later off while offline.">
+                <Input
+                  value={String(Math.round((Number(values.offline_tab_cap_cents ?? 200000) || 0) / 100))}
+                  onChange={(e) => set('offline_tab_cap_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
+                  inputMode="numeric"
+                />
               </Field>
             </div>
             <Field label="Brand color" hint="Buttons and highlights across the app">
@@ -303,6 +335,7 @@ export function Settings() {
             </div>
 
             <PaymentProfilePanel />
+            <SafaricomCheckPanel />
             <Field label="Default M-Pesa mode at checkout" hint="Used when automatic STK is unavailable.">
               <Select value={values.payment_mode ?? 'auto'} onChange={(e) => set('payment_mode', e.target.value)}>
                 <option value="auto">Auto, STK push with manual fallback</option>
@@ -380,12 +413,14 @@ export function Settings() {
               />
               Print brand logo on receipts (when a logo is uploaded)
             </label>
+            <ScaleSettings values={values} set={set} />
           </div>
         )}
 
         {tab === 'whatsapp' && <WhatsappPanel values={values} set={set} />}
 
         {tab === 'team' && <TeamSyncPanel />}
+        {tab === 'addons' && <div className="px-4 pb-5"><AddonsPanel /></div>}
         {tab === 'etims' && <div className="px-4 pb-5"><EtimsPanel kraPin={values.kra_pin} /></div>}
 
         {tab === 'system' && (
@@ -1847,3 +1882,73 @@ function TeamSyncPanel() {
 // username, ever, joining must not require or expose the inviter's name.
 export const joinLinkFor = (t: TeamInviteCreated) =>
   `https://awesomeposs.netlify.app/join#t=${encodeURIComponent(t.teamCode)}&r=${encodeURIComponent(t.roleName)}&k=${encodeURIComponent(t.token)}`
+
+/** v1.15 shop scales: labels with the weight or price in the barcode, and
+ *  a scale wired to this till. */
+function ScaleSettings({ values, set }: { values: Record<string, string>; set: (k: string, v: string) => void }) {
+  const [testing, setTesting] = useState(false)
+  const formatsError = parseFormats(values.scale_label_formats ?? '').error
+  const test = async () => {
+    setTesting(true)
+    try {
+      const r = await api.get<{ weightMilli: number; stable: boolean; raw: string }>('/api/v1/scale/read')
+      toast.success(`The scale reads ${(r.weightMilli / 1000).toFixed(3)} kg`, r.stable ? 'Steady' : 'Still moving')
+    } catch (e: any) {
+      toast.error('Couldn’t read the scale', e?.message)
+    } finally {
+      setTesting(false)
+    }
+  }
+  return (
+    <>
+      <div className="sm:col-span-2 pt-3 mt-1 border-t-2 border-line">
+        <p className="text-sm font-bold text-ink">Shop scale</p>
+        <p className="text-[13px] text-ink-muted">
+          Scale labels: the till reads the item and its weight or price from labels your scale prints. In the format, each symbol is one digit:
+          digits are your prefix, <code className="font-mono">I</code> the item code (a product&apos;s barcode or SKU),{' '}
+          <code className="font-mono">W</code> the weight in grams, <code className="font-mono">P</code> the price,{' '}
+          <code className="font-mono">X</code> a digit to skip and <code className="font-mono">C</code> the check digit.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink sm:col-span-2">
+        <input
+          type="checkbox"
+          checked={(values.scale_labels_enabled ?? 'false') === 'true'}
+          onChange={(e) => set('scale_labels_enabled', String(e.target.checked))}
+          className="w-5 h-5 accent-[#10B981]"
+        />
+        Read scale labels at the till
+      </label>
+      <Field label="Label formats" hint={formatsError ?? 'Separate several with commas, like 21IIIIIWWWWWC,22IIIIIPPPPPC'}>
+        <Input
+          value={values.scale_label_formats ?? ''}
+          onChange={(e) => set('scale_label_formats', e.target.value.toUpperCase())}
+          placeholder="21IIIIIWWWWWC,22IIIIIPPPPPC"
+          className="font-mono"
+        />
+      </Field>
+      <Field label="Price on the label">
+        <Select value={values.scale_label_price_decimals ?? '0'} onChange={(e) => set('scale_label_price_decimals', e.target.value)}>
+          <option value="0">Whole shillings (00450 is KES 450)</option>
+          <option value="2">With cents (45000 is KES 450.00)</option>
+        </Select>
+      </Field>
+      <Field label="Scale port on this till" hint="Only for a scale wired to this computer, like COM3 on Windows or /dev/ttyUSB0 on Linux. Leave blank if none.">
+        <Input value={values.scale_port ?? ''} onChange={(e) => set('scale_port', e.target.value.trim())} placeholder="COM3" className="font-mono" />
+      </Field>
+      <Field label="Scale speed (baud)">
+        <Select value={values.scale_baud ?? '9600'} onChange={(e) => set('scale_baud', e.target.value)}>
+          {['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].map((b) => <option key={b} value={b}>{b}</option>)}
+        </Select>
+      </Field>
+      <Field label="Weight request" hint="What the till sends to ask for a weight, like W\r. Leave blank if the scale sends its weight all the time.">
+        <Input value={values.scale_request ?? ''} onChange={(e) => set('scale_request', e.target.value)} placeholder="W\r" className="font-mono" />
+      </Field>
+      <div className="flex items-end">
+        <Button size="sm" variant="ghost" onClick={test} disabled={testing || !values.scale_port}>
+          Test the scale (save first)
+        </Button>
+      </div>
+    </>
+  )
+}

@@ -62,7 +62,8 @@ Both serving layers set identical security headers
   which the CSP refuses. (The Paystack popup runs in its own frame and
   cannot read this origin's storage.)
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
-  `Permissions-Policy` denies camera/mic/geolocation,
+  `Permissions-Policy` denies mic/geolocation and allows the camera to
+  this origin only (camera barcode scanning on phone tills, v1.15),
   `frame-ancestors 'self'`.
 
 Token storage is centralized behind `setToken/clearToken/token` in

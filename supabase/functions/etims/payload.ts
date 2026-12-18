@@ -245,3 +245,156 @@ export function kenyaStamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${k.getUTCFullYear()}${p(k.getUTCMonth() + 1)}${p(k.getUTCDate())}${p(k.getUTCHours())}${p(k.getUTCMinutes())}${p(k.getUTCSeconds())}`
 }
+
+// ---- KRA answer codes --------------------------------------------------------
+// One place decides what a KRA resultCd means, so the edge function and the
+// tests agree. Success has been seen as "000", "00" and "0000" depending on
+// the VSCU/OSCU build; "001" is "no search result", a success for lookups.
+// "994" means KRA already holds an invoice with this number: the sale is not
+// refused, it was signed on an earlier send whose answer we never saw.
+export const KRA_OK_CODES = new Set(["000", "001", "00", "0000"]);
+export const KRA_DUPLICATE_CODE = "994";
+
+export interface KraOutcome {
+  ok: boolean;        // accepted (or a duplicate that came back with its signature)
+  duplicate: boolean; // KRA already has this invoice
+  retry: boolean;     // worth sending again later
+}
+
+export function classifyKra(httpStatus: number, resultCd: unknown, data?: any): KraOutcome {
+  const code = String(resultCd ?? "").trim();
+  if (KRA_OK_CODES.has(code)) return { ok: true, duplicate: false, retry: false };
+  if (code === KRA_DUPLICATE_CODE) {
+    // Some builds return the original signature with the duplicate answer:
+    // then the invoice is simply signed. Without it the number is parked for
+    // reconciling (never released, never retried as a new sale).
+    const signed = !!(data && typeof data === "object" && String(data.rcptSign ?? "").trim());
+    return { ok: signed, duplicate: true, retry: false };
+  }
+  // 89x client/transport, 999 unknown, 5xx, no code at all: worth retrying.
+  // Other 9xx are validation refusals: not.
+  const retry = httpStatus >= 500 || /^89\d$/.test(code) || code === "999" || code === "";
+  return { ok: false, duplicate: false, retry };
+}
+
+// ---- supplier purchases and imports (v1.15) ---------------------------------
+// Request shapes follow KRA's OSCU spec v2.0; field lists were checked
+// against kra-etims-js-sdk (MIT, see THIRD-PARTY-NOTICES.md). The code is
+// our own.
+
+/** KRA purchase status: 02 approved (we accept the supplier invoice), 04 cancelled (we reject it). */
+export const PURCHASE_STATUS = { accept: "02", reject: "04" } as const;
+/** KRA import item status: 3 approved, 4 cancelled. */
+export const IMPORT_STATUS = { accept: "3", reject: "4" } as const;
+
+export interface PurchaseLine {
+  itemCd: string;          // OUR item code (registered with /saveItem)
+  itemClsCd: string;
+  name: string;
+  barcode?: string | null;
+  qtyUnitCd: string;
+  supplierItemCd?: string | null;
+  supplierItemClsCd?: string | null;
+  supplierItemNm?: string | null;
+  pkgUnitCd?: string | null;
+  pkg?: number;
+  qty: number;             // as KRA listed it
+  prc: number;             // KES, as listed
+  splyAmt: number;
+  dcRt?: number;
+  dcAmt?: number;
+  taxTy: TaxType;
+  taxblAmt: number;
+  taxAmt: number;
+  totAmt: number;
+  expiry?: string | null;  // yyyyMMdd
+}
+
+export interface PurchaseInput {
+  pchsNo: number;
+  tin: string;
+  bhfId: string;
+  decision: "accept" | "reject";
+  supplierTin?: string | null;
+  supplierBhfId?: string | null;
+  supplierName?: string | null;
+  supplierInvcNo?: number | null;
+  pmtTyCd?: string | null;
+  confirmedAt: string;     // yyyyMMddHHmmss (Kenya)
+  purchaseDate: string;    // yyyyMMdd
+  remark?: string | null;
+  userId: string;
+  userName: string;
+  lines: PurchaseLine[];
+}
+
+const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100);
+const kes = (c: number) => Math.round(c) / 100;
+
+/** /insertTrnsPurchase body. Band totals are summed in cents from the lines. */
+export function buildPurchase(p: PurchaseInput) {
+  if (!Number.isInteger(p.pchsNo) || p.pchsNo < 1) throw new Error("purchase number missing");
+  if (!/^\d{14}$/.test(p.confirmedAt) || !/^\d{8}$/.test(p.purchaseDate)) throw new Error("purchase dates malformed");
+  if (!p.lines.length) throw new Error("the supplier invoice has no lines");
+  const taxbl: Record<TaxType, number> = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+  const tax: Record<TaxType, number> = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+  let total = 0;
+  const itemList = p.lines.map((l, i) => {
+    if (!l.itemCd || !l.itemClsCd) throw new Error(`line ${i + 1} is not matched to one of your products`);
+    if (!(l.taxTy in TAX_RATES)) throw new Error(`line ${i + 1} has an unknown tax type`);
+    const tb = cents(l.taxblAmt), tx = cents(l.taxAmt), tt = cents(l.totAmt);
+    taxbl[l.taxTy] += tb;
+    tax[l.taxTy] += tx;
+    total += tt;
+    return {
+      itemSeq: i + 1, itemCd: l.itemCd, itemClsCd: l.itemClsCd, itemNm: String(l.name).slice(0, 200),
+      bcd: l.barcode ? String(l.barcode).slice(0, 20) : null,
+      spplrItemClsCd: l.supplierItemClsCd ?? null, spplrItemCd: l.supplierItemCd ?? null,
+      spplrItemNm: l.supplierItemNm ? String(l.supplierItemNm).slice(0, 200) : null,
+      pkgUnitCd: l.pkgUnitCd || "NT", pkg: Number(l.pkg ?? l.qty), qtyUnitCd: l.qtyUnitCd, qty: Number(l.qty),
+      prc: kes(cents(l.prc)), splyAmt: kes(cents(l.splyAmt)), dcRt: Number(l.dcRt ?? 0), dcAmt: kes(cents(l.dcAmt)),
+      taxblAmt: kes(tb), taxTyCd: l.taxTy, taxAmt: kes(tx), totAmt: kes(tt),
+      itemExprDt: l.expiry && /^\d{8}$/.test(l.expiry) ? l.expiry : null,
+    };
+  });
+  const sumTaxbl = (Object.values(taxbl) as number[]).reduce((a, b) => a + b, 0);
+  const sumTax = (Object.values(tax) as number[]).reduce((a, b) => a + b, 0);
+  return {
+    tin: p.tin, bhfId: p.bhfId, invcNo: p.pchsNo, orgInvcNo: 0,
+    spplrTin: p.supplierTin || null, spplrBhfId: p.supplierBhfId || null,
+    spplrNm: p.supplierName ? String(p.supplierName).slice(0, 60) : null,
+    spplrInvcNo: p.supplierInvcNo ?? null,
+    regTyCd: "M", pchsTyCd: "N", rcptTyCd: "P", pmtTyCd: p.pmtTyCd || "01",
+    pchsSttsCd: PURCHASE_STATUS[p.decision],
+    cfmDt: p.confirmedAt, pchsDt: p.purchaseDate, wrhsDt: null, cnclReqDt: null, cnclDt: null, rfdDt: null,
+    totItemCnt: itemList.length,
+    taxblAmtA: kes(taxbl.A), taxblAmtB: kes(taxbl.B), taxblAmtC: kes(taxbl.C), taxblAmtD: kes(taxbl.D), taxblAmtE: kes(taxbl.E),
+    taxRtA: TAX_RATES.A, taxRtB: TAX_RATES.B, taxRtC: TAX_RATES.C, taxRtD: TAX_RATES.D, taxRtE: TAX_RATES.E,
+    taxAmtA: kes(tax.A), taxAmtB: kes(tax.B), taxAmtC: kes(tax.C), taxAmtD: kes(tax.D), taxAmtE: kes(tax.E),
+    totTaxblAmt: kes(sumTaxbl), totTaxAmt: kes(sumTax), totAmt: kes(total),
+    remark: p.remark ? String(p.remark).slice(0, 400) : null,
+    regrId: p.userId, regrNm: p.userName, modrId: p.userId, modrNm: p.userName,
+    itemList,
+  };
+}
+
+/** /updateImportItem body. */
+export function buildImportUpdate(p: {
+  tin: string; bhfId: string; taskCd: string; dclDe: string; itemSeq: number; hsCd: string;
+  itemClsCd: string; itemCd: string; decision: "accept" | "reject"; userId: string; userName: string; remark?: string | null;
+}) {
+  if (!p.taskCd || !/^\d{8,14}$/.test(p.dclDe) || !(p.itemSeq >= 1)) throw new Error("import item reference malformed");
+  if (p.decision === "accept" && (!p.itemCd || !p.itemClsCd)) throw new Error("match the import to one of your products first");
+  return {
+    tin: p.tin, bhfId: p.bhfId, taskCd: p.taskCd, dclDe: p.dclDe, itemSeq: p.itemSeq,
+    hsCd: String(p.hsCd ?? "").slice(0, 17), itemClsCd: p.itemClsCd || "", itemCd: p.itemCd || "",
+    imptItemSttsCd: IMPORT_STATUS[p.decision], remark: p.remark ? String(p.remark).slice(0, 400) : null,
+    modrId: p.userId, modrNm: p.userName,
+  };
+}
+
+/** A safe lastReqDt (yyyyMMddHHmmss), defaulting to the start of eTIMS. */
+export function lastReqDtOf(v: unknown): string {
+  const s = String(v ?? "").trim();
+  return /^\d{14}$/.test(s) ? s : "20180101000000";
+}

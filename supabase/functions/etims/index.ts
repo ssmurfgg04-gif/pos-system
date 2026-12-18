@@ -13,9 +13,16 @@
 //   defaults { defaultClsCd }
 //   sale     { kind: 'S'|'R', clientRef, orgClientRef?, sale: {...} }
 //   stock    { clientRef, sarTyCd, occurredAt, line: {...}, remainQtyMilli }
+//   purchases     { lastReqDt }           supplier invoices KRA lists for this PIN
+//   purchase_save { clientRef, decision, purchase: {...}, lines: [...] }
+//   imports       { lastReqDt }           customs import items
+//   import_update { decision, item: {...}, line?: {...} }
+//   notices       { lastReqDt }           KRA notices to the taxpayer
 //
 // Responses: { ok: true, ... } | { ok: false, error, retry? }
-import { buildSale, itemCode, kenyaStamp, qtyUnitFor, receiptQrUrl, TaxType } from "./payload.ts";
+import {
+  buildImportUpdate, buildPurchase, buildSale, classifyKra, itemCode, kenyaStamp, lastReqDtOf, qtyUnitFor, receiptQrUrl, TaxType,
+} from "./payload.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -94,15 +101,13 @@ async function kra(env: Env, path: string, body: unknown, d?: Pick<Device, "tin"
   try {
     const r = await fetch(`${KRA[env]}${path}`, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
     const j = await r.json().catch(() => null);
-    if (!j) return { ok: false, retry: true, code: String(r.status), msg: `KRA answered ${r.status}`, data: null, raw: null };
+    if (!j) return { ok: false, retry: true, duplicate: false, code: String(r.status), msg: `KRA answered ${r.status}`, data: null, raw: null };
     const code = String(j.resultCd ?? "");
-    // 000 success; 001 "no search result" is a success for lookups.
-    const ok = code === "000" || code === "001";
-    // 89x client/transport, 999 unknown, 5xx: worth retrying. 9xx validation: not.
-    const retry = !ok && (r.status >= 500 || /^89\d$/.test(code) || code === "999" || code === "");
-    return { ok, retry, code, msg: String(j.resultMsg ?? ""), data: j.data ?? null, raw: j };
+    // See classifyKra: 000/00/0000/001 ok, 994 duplicate, 89x/999/5xx retry.
+    const { ok, retry, duplicate } = classifyKra(r.status, code, j.data);
+    return { ok, retry, duplicate, code, msg: String(j.resultMsg ?? ""), data: j.data ?? null, raw: j };
   } catch (e) {
-    return { ok: false, retry: true, code: "net", msg: `KRA unreachable: ${String(e).slice(0, 120)}`, data: null, raw: null };
+    return { ok: false, retry: true, duplicate: false, code: "net", msg: `KRA unreachable: ${String(e).slice(0, 120)}`, data: null, raw: null };
   }
 }
 
@@ -419,6 +424,14 @@ async function sale(team: string, b: any) {
       await patchInvoice(team, clientRef, kind, { response: r.raw });
       return { status: 503, body: { ok: false, error: `KRA: ${r.msg || r.code}`, code: r.code, retry: true } };
     }
+    if (r.duplicate) {
+      // KRA says it already has this number but sent no signature back:
+      // the number is spent at KRA, so it is never handed to another sale.
+      await patchInvoice(team, clientRef, kind, {
+        status: "rejected", response: { ...(r.raw ?? {}), reconcile: "KRA already has this invoice number (994): fetch its signature from KRA, number not reused" },
+      });
+      return { status: 409, body: { ok: false, error: `invoice ${res.invc_no} is already at KRA and needs reconciling`, code: r.code, retry: false } };
+    }
     await patchInvoice(team, clientRef, kind, { status: "rejected", response: r.raw });
     await rpc("etims_release_invoice", { p_team: team, p_client_ref: clientRef, p_kind: kind });
     return { status: 422, body: { ok: false, error: `KRA: ${r.msg || r.code}`, code: r.code, retry: false } };
@@ -502,6 +515,128 @@ async function stock(team: string, b: any) {
   return json(out.body, out.status);
 }
 
+// ---- supplier purchases, imports and notices (v1.15) ------------------------
+// Lookups pass KRA's lists straight back to the till, which keeps its own
+// copy and cursor. Decisions go to KRA once per supplier invoice / import
+// line; a purchase number is reserved per supplier invoice (gapless,
+// reused on retry) like sales invoices.
+
+async function connected(team: string) {
+  const d = await deviceFor(team);
+  return d?.cmc_key && d.active ? d : null;
+}
+
+async function lookup(team: string, path: string, listKey: string, b: any) {
+  const d = await connected(team);
+  if (!d) return json({ ok: false, error: "eTIMS is not connected for this shop", retry: false }, 409);
+  const r = await kra(d.env, path, { tin: d.tin, bhfId: d.bhf_id, lastReqDt: lastReqDtOf(b.lastReqDt) }, d);
+  if (!r.ok) return json({ ok: false, error: `KRA: ${r.msg || r.code}`, retry: r.retry }, r.retry ? 503 : 422);
+  const list = Array.isArray(r.data?.[listKey]) ? r.data[listKey] : [];
+  return json({ ok: true, list: list.slice(0, 500), more: list.length > 500, asOf: kenyaStamp(new Date()) });
+}
+
+async function purchaseSave(team: string, b: any) {
+  const d = await connected(team);
+  if (!d) return json({ ok: false, error: "eTIMS is not connected for this shop", retry: false }, 409);
+  const clientRef = String(b.clientRef ?? "").slice(0, 120);
+  const decision = b.decision === "reject" ? "reject" : b.decision === "accept" ? "accept" : "";
+  const pur = b.purchase ?? {};
+  const lines = Array.isArray(b.lines) ? b.lines : [];
+  if (!clientRef || !decision || lines.length === 0) return json({ ok: false, error: "nothing to send", retry: false }, 400);
+  const done = (await rows(`etims_purchases?team_code=eq.${encodeURIComponent(team)}&client_ref=eq.${encodeURIComponent(clientRef)}&status=eq.done&select=pchs_no`))[0];
+  if (done) return json({ ok: true, pchsNo: Number(done.pchs_no), already: true });
+  const user = { id: String(b.userId ?? "pos").slice(0, 20), name: String(b.userName ?? "POS").slice(0, 60) };
+  let items: Awaited<ReturnType<typeof ensureItems>>;
+  try {
+    items = await ensureItems(d, lines.map((l: any) => l.product ?? {}), user);
+  } catch (e: any) {
+    return json({ ok: false, error: e?.error ?? String(e), retry: !!e?.retry }, e?.retry ? 503 : 422);
+  }
+  const out = await withLease(team, async () => {
+    const res = await rpc<any>("etims_reserve_purchase", { p_team: team, p_client_ref: clientRef });
+    if (!res?.ok) return { status: 503, body: { ok: false, error: res?.error ?? "could not number the purchase (run the v1.15 cloud SQL)", retry: true } };
+    if (res.status === "done") return { status: 200, body: { ok: true, pchsNo: Number(res.pchs_no), already: true } };
+    const patch = (p: Record<string, unknown>) => db(`etims_purchases?team_code=eq.${encodeURIComponent(team)}&client_ref=eq.${encodeURIComponent(clientRef)}`, {
+      method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ ...p, updated_at: new Date().toISOString() }),
+    });
+    let payload;
+    try {
+      payload = buildPurchase({
+        pchsNo: Number(res.pchs_no), tin: d.tin, bhfId: d.bhf_id, decision,
+        supplierTin: pur.spplrTin, supplierBhfId: pur.spplrBhfId, supplierName: pur.spplrNm,
+        supplierInvcNo: pur.spplrInvcNo === undefined || pur.spplrInvcNo === null ? null : Number(pur.spplrInvcNo),
+        pmtTyCd: pur.pmtTyCd, confirmedAt: kenyaStamp(new Date()),
+        purchaseDate: /^\d{8}$/.test(String(pur.salesDt ?? "")) ? String(pur.salesDt) : kenyaStamp(new Date()).slice(0, 8),
+        remark: b.remark, userId: user.id, userName: user.name,
+        lines: lines.map((l: any) => {
+          const it = items[String(l.product?.itemKey ?? "")];
+          const s = l.supplier ?? {};
+          return {
+            itemCd: it?.itemCd ?? "", itemClsCd: it?.clsCd ?? "", name: String(l.product?.name ?? s.itemNm ?? "Item"),
+            barcode: l.product?.barcode, qtyUnitCd: it?.qtyUnitCd ?? "U",
+            supplierItemCd: s.itemCd, supplierItemClsCd: s.itemClsCd, supplierItemNm: s.itemNm,
+            pkgUnitCd: s.pkgUnitCd, pkg: s.pkg, qty: Number(s.qty ?? 0), prc: Number(s.prc ?? 0),
+            splyAmt: Number(s.splyAmt ?? 0), dcRt: Number(s.dcRt ?? 0), dcAmt: Number(s.dcAmt ?? 0),
+            taxTy: (TAX.includes(s.taxTyCd) ? s.taxTyCd : it?.taxTy ?? "B") as TaxType,
+            taxblAmt: Number(s.taxblAmt ?? 0), taxAmt: Number(s.taxAmt ?? 0), totAmt: Number(s.totAmt ?? 0),
+            expiry: s.itemExprDt,
+          };
+        }),
+      });
+    } catch (e) {
+      await rpc("etims_release_purchase", { p_team: team, p_client_ref: clientRef });
+      return { status: 400, body: { ok: false, error: String((e as Error)?.message ?? e), retry: false } };
+    }
+    await patch({ request: payload });
+    const r = await kra(d.env, "/insertTrnsPurchase", payload, d);
+    if (r.ok || r.duplicate) {
+      await patch({ status: "done", response: r.raw });
+      return { status: 200, body: { ok: true, pchsNo: Number(res.pchs_no) } };
+    }
+    if (r.retry) {
+      await patch({ response: r.raw });
+      return { status: 503, body: { ok: false, error: `KRA: ${r.msg || r.code}`, retry: true } };
+    }
+    await patch({ status: "rejected", response: r.raw });
+    await rpc("etims_release_purchase", { p_team: team, p_client_ref: clientRef });
+    return { status: 422, body: { ok: false, error: `KRA: ${r.msg || r.code}`, code: r.code, retry: false } };
+  });
+  if (!out) return json({ ok: false, error: "another till is sending to KRA, retrying", retry: true }, 503);
+  return json(out.body, out.status);
+}
+
+async function importUpdate(team: string, b: any) {
+  const d = await connected(team);
+  if (!d) return json({ ok: false, error: "eTIMS is not connected for this shop", retry: false }, 409);
+  const decision = b.decision === "reject" ? "reject" : b.decision === "accept" ? "accept" : "";
+  const it = b.item ?? {};
+  if (!decision) return json({ ok: false, error: "accept or reject", retry: false }, 400);
+  const user = { id: String(b.userId ?? "pos").slice(0, 20), name: String(b.userName ?? "POS").slice(0, 60) };
+  let mapped = { itemCd: "", clsCd: "" };
+  if (b.product?.itemKey) {
+    try {
+      const items = await ensureItems(d, [b.product], user);
+      const m = items[String(b.product.itemKey)];
+      mapped = { itemCd: m.itemCd, clsCd: m.clsCd };
+    } catch (e: any) {
+      return json({ ok: false, error: e?.error ?? String(e), retry: !!e?.retry }, e?.retry ? 503 : 422);
+    }
+  }
+  let payload;
+  try {
+    payload = buildImportUpdate({
+      tin: d.tin, bhfId: d.bhf_id, taskCd: String(it.taskCd ?? ""), dclDe: String(it.dclDe ?? ""),
+      itemSeq: Number(it.itemSeq ?? 0), hsCd: String(it.hsCd ?? ""), itemClsCd: mapped.clsCd, itemCd: mapped.itemCd,
+      decision, userId: user.id, userName: user.name, remark: b.remark,
+    });
+  } catch (e) {
+    return json({ ok: false, error: String((e as Error)?.message ?? e), retry: false }, 400);
+  }
+  const r = await kra(d.env, "/updateImportItem", payload, d);
+  if (!r.ok) return json({ ok: false, error: `KRA: ${r.msg || r.code}`, retry: r.retry }, r.retry ? 503 : 422);
+  return json({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
   let b: any;
@@ -519,6 +654,11 @@ Deno.serve(async (req) => {
     case "defaults": return await setDefaults(team, b);
     case "sale": return await sale(team, b);
     case "stock": return await stock(team, b);
+    case "purchases": return await lookup(team, "/selectTrnsPurchaseSalesList", "saleList", b);
+    case "purchase_save": return await purchaseSave(team, b);
+    case "imports": return await lookup(team, "/selectImportItemList", "itemList", b);
+    case "import_update": return await importUpdate(team, b);
+    case "notices": return await lookup(team, "/selectNoticeList", "noticeList", b);
     default: return json({ ok: false, error: "unknown action" }, 400);
   }
 });

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -454,13 +455,18 @@ func (h *H) DisposeStock(c *gin.Context) {
 		Reason   string `json:"reason" binding:"required"`
 		Note     string `json:"note"`
 		BatchID  int64  `json:"batchId"`
+		services.Approval
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		h.fail(c, 400, "qtyMilli and reason are required")
 		return
 	}
-	res, err := h.svc(c).DisposeProduct(int64(id), body.QtyMilli, body.Reason, body.Note, body.BatchID, p)
+	res, err := h.svc(c).DisposeProductApproved(int64(id), body.QtyMilli, body.Reason, body.Note, body.BatchID, p, body.Approval)
 	if err != nil {
+		if errors.Is(err, services.ErrApprovalRequired) {
+			h.mapErr(c, err) // v1.15: over the write-off cap → supervisor PIN
+			return
+		}
 		h.fail(c, 400, err.Error())
 		return
 	}

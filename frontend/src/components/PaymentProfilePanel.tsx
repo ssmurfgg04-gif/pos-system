@@ -5,6 +5,9 @@
 //   shared  — the founding business's KCB till (LedgerPOS's own shop only)
 //   own     — M-Pesa prompts pay this shop's short code, after LedgerPOS has
 //             verified it live with KCB (a typo must never send money astray)
+//   tuma    — M-Pesa prompts go through the shop's own Tuma account (v1.15);
+//             the API key lives in the cloud only, and LedgerPOS turns it on
+//             after a live test
 //   manual  — customers pay this shop's till/paybill and the cashier enters
 //             the M-Pesa code (always works, even offline)
 
@@ -15,7 +18,7 @@ import { toast } from '../stores/toasts'
 import { Cloud, Smartphone } from 'lucide-react'
 
 export interface PaymentProfile {
-  stkMode: 'shared' | 'own' | 'manual'
+  stkMode: 'shared' | 'own' | 'tuma' | 'manual'
   stkAvailable: boolean
   tillNumber: string
   paybillNumber: string
@@ -24,6 +27,8 @@ export interface PaymentProfile {
   ownRequested: boolean
   ownVerified: boolean
   hasPasskey: boolean
+  tumaEmail?: string
+  hasTumaKey?: boolean
   linked: boolean
 }
 
@@ -50,6 +55,22 @@ export function describeProfile(p: PaymentProfile): { tone: 'paid' | 'pending' |
       detail: `Customers get an M-Pesa prompt showing ${p.displayName || 'your shop'}, and the money goes straight to your short code ${p.orgShortcode}.`,
     }
   }
+  if (p.stkMode === 'tuma' && p.ownVerified) {
+    return {
+      tone: 'paid',
+      label: 'M-Pesa prompts through Tuma',
+      detail: `Customers get an M-Pesa prompt and the money goes to your Tuma account${p.tumaEmail ? ` (${p.tumaEmail})` : ''}.`,
+    }
+  }
+  if (p.stkMode === 'tuma') {
+    return {
+      tone: 'pending',
+      label: 'Waiting for verification',
+      detail: p.hasTumaKey
+        ? 'You asked for prompts through your Tuma account. LedgerPOS turns this on after a live test. Until then customers pay your till number.'
+        : 'Add your Tuma API key below. LedgerPOS turns prompts on after a live test. Until then customers pay your till number.',
+    }
+  }
   if (p.stkMode === 'own') {
     return {
       tone: 'pending',
@@ -73,7 +94,10 @@ export function PaymentProfilePanel() {
   const [till, setTill] = useState('')
   const [paybill, setPaybill] = useState('')
   const [name, setName] = useState('')
-  const [wantOwn, setWantOwn] = useState(false)
+  const [route, setRoute] = useState<'manual' | 'own' | 'tuma'>('manual')
+  const wantOwn = route === 'own'
+  const [tumaEmail, setTumaEmail] = useState('')
+  const [tumaKey, setTumaKey] = useState('')
   const [short, setShort] = useState('')
   const [passkey, setPasskey] = useState('')
 
@@ -84,7 +108,8 @@ export function PaymentProfilePanel() {
       setTill(r.tillNumber || '')
       setPaybill(r.paybillNumber || '')
       setName(r.displayName || '')
-      setWantOwn(r.stkMode === 'own')
+      setRoute(r.stkMode === 'own' || r.stkMode === 'tuma' ? r.stkMode : 'manual')
+      setTumaEmail(r.tumaEmail || '')
       setShort(r.orgShortcode || '')
     } catch (e: any) {
       toast.error('Could not load payment settings', e?.message)
@@ -98,14 +123,19 @@ export function PaymentProfilePanel() {
     try {
       // The founding store keeps its shared till; saving numbers never
       // switches its prompts off.
-      const stkMode = p.stkMode === 'shared' ? 'shared' : wantOwn ? 'own' : 'manual'
+      const stkMode = p.stkMode === 'shared' ? 'shared' : route
       const body: Record<string, unknown> = {
         stkMode, tillNumber: till, paybillNumber: paybill, displayName: name, orgShortcode: wantOwn ? short : '',
       }
       if (wantOwn && passkey.trim()) body.orgPasskey = passkey.trim()
+      if (stkMode === 'tuma') {
+        body.tumaEmail = tumaEmail.trim()
+        if (tumaKey.trim()) body.tumaApiKey = tumaKey.trim()
+      }
       const r = await api.put<PaymentProfile>('/api/v1/payments/profile', body)
       setP(r)
       setPasskey('')
+      setTumaKey('')
       toast.success('Payment settings saved', describeProfile(r).label)
     } catch (e: any) {
       toast.error('Not saved', e?.message)
@@ -159,13 +189,22 @@ export function PaymentProfilePanel() {
       </Field>
       {p.linked && p.stkMode !== 'shared' && (
         <div className="sm:col-span-2 border-t-2 border-line pt-3">
-          <label className="flex items-start gap-2 text-[13px] cursor-pointer">
-            <input type="checkbox" className="mt-0.5" checked={wantOwn} onChange={(e) => setWantOwn(e.target.checked)} />
-            <span>
-              <strong className="text-ink">Send M-Pesa prompts to my own till.</strong>{' '}
-              <span className="text-ink-muted">The customer gets a prompt on their phone and the money goes straight to you. LedgerPOS verifies it with a live test before it goes on.</span>
-            </span>
-          </label>
+          <p className="text-[12px] uppercase font-bold text-ink-muted mb-2">How customers pay</p>
+          <div className="grid gap-2" role="radiogroup" aria-label="How customers pay">
+            {([
+              ['manual', 'Customers pay my till number', 'The cashier types the M-Pesa code. Always works, even offline.'],
+              ['own', 'Send M-Pesa prompts to my own short code', 'The money goes straight to you. LedgerPOS verifies it with a live test before it goes on.'],
+              ['tuma', 'Send M-Pesa prompts through my Tuma account', 'For shops already set up with Tuma. Your API key is kept in LedgerPOS Cloud, not on this till.'],
+            ] as const).map(([v, title, note]) => (
+              <label key={v} className="flex items-start gap-2 text-[13px] cursor-pointer">
+                <input type="radio" name="stk-route" className="mt-0.5" checked={route === v} onChange={() => setRoute(v)} />
+                <span>
+                  <strong className="text-ink">{title}.</strong>{' '}
+                  <span className="text-ink-muted">{note}</span>
+                </span>
+              </label>
+            ))}
+          </div>
           {wantOwn && (
             <div className="grid sm:grid-cols-2 gap-3 mt-3">
               <Field label="Short code prompts should pay" hint="Your till or paybill short code">
@@ -173,6 +212,16 @@ export function PaymentProfilePanel() {
               </Field>
               <Field label="Passkey (from KCB / Safaricom)" hint={p.hasPasskey ? 'Saved. Leave blank to keep it.' : 'Only if your provider gave you one.'}>
                 <Input type="password" autoComplete="off" value={passkey} onChange={(e) => setPasskey(e.target.value)} />
+              </Field>
+            </div>
+          )}
+          {route === 'tuma' && (
+            <div className="grid sm:grid-cols-2 gap-3 mt-3">
+              <Field label="Tuma account email" hint="The email you sign in to Tuma with">
+                <Input type="email" autoComplete="off" value={tumaEmail} onChange={(e) => setTumaEmail(e.target.value.slice(0, 254))} />
+              </Field>
+              <Field label="Tuma API key" hint={p.hasTumaKey ? 'Saved. Leave blank to keep it.' : 'From your Tuma dashboard.'}>
+                <Input type="password" autoComplete="off" value={tumaKey} onChange={(e) => setTumaKey(e.target.value.slice(0, 200))} />
               </Field>
             </div>
           )}

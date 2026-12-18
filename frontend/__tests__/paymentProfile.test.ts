@@ -33,4 +33,13 @@ describe('where customers pay (v1.9 per-shop payments)', () => {
   it('an unconnected shop is told how to connect', () => {
     expect(describeProfile({ ...base, linked: false }).label).toMatch(/Not connected/)
   })
+  it('a Tuma route waits for the live test, then names the account', () => {
+    const wait = describeProfile({ ...base, stkMode: 'tuma', tumaEmail: 'shop@example.co.ke', hasTumaKey: true })
+    expect(wait.tone).toBe('pending')
+    expect(wait.detail).toMatch(/live test/)
+    expect(describeProfile({ ...base, stkMode: 'tuma' }).detail).toMatch(/Add your Tuma API key/)
+    const on = describeProfile({ ...base, stkMode: 'tuma', tumaEmail: 'shop@example.co.ke', hasTumaKey: true, ownVerified: true, stkAvailable: true })
+    expect(on.tone).toBe('paid')
+    expect(on.detail).toMatch(/shop@example.co.ke/)
+  })
 })

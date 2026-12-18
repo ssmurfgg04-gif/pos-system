@@ -19,6 +19,7 @@
 import { Branding, Order, api, blob } from '../lib/api'
 import { centsToAmount } from '../lib/money'
 import { fmtQty } from '../lib/qty'
+import { itemQtyLabel } from '../lib/packs'
 import { openWhatsAppChat } from '../lib/whatsapp'
 import { toast } from '../stores/toasts'
 import { Button, Modal } from './ui'
@@ -257,7 +258,11 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               <tr key={i.id} className="align-top">
                 <td className="py-0.5 pr-2">
                   <span className="block">{i.name}</span>
-                  <span className="text-[12px] md:text-[10px] text-ink-muted">{fmtQty(i.qtyMilli)} × {centsToAmount(i.unitPriceCents)}</span>
+                  <span className="text-[12px] md:text-[10px] text-ink-muted">
+                    {i.unitName && i.unitQtyMilli
+                      ? `${itemQtyLabel(i)} × ${centsToAmount(Math.round(i.lineTotalCents / (i.unitQtyMilli / 1000)))}`
+                      : `${fmtQty(i.qtyMilli)} × ${centsToAmount(i.unitPriceCents)}`}
+                  </span>
                 </td>
                 <td className="py-0.5 text-right whitespace-nowrap tabular font-semibold">{centsToAmount(i.lineTotalCents)}</td>
               </tr>
@@ -356,6 +361,7 @@ function paymentLabel(p: { method: string; status: string }): string {
     case 'cash': return 'Paid (cash)'
     case 'account': return 'Tab'
     case 'credit': return 'Store credit'
+    case 'layby': return 'Paid (lay-by)'
     case 'paystack': return p.status === 'COMPLETED' ? 'Paid (card/mobile)' : 'Card/mobile'
     case 'mpesa': return p.status === 'COMPLETED' ? 'Paid (M-Pesa)' : 'M-Pesa'
     default: return `Paid (${p.method})`

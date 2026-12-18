@@ -131,6 +131,58 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// to the token's shop.
 	api.GET("/ws", gin.WrapH(h.Hub))
 
+	// v1.15 (item 15): the read-only assistant endpoint. It takes an owner
+	// token made in Settings (lpk_…), never a staff session, and only
+	// reads. Browsers are refused (an Origin header from another site),
+	// so a web page on the shop network cannot use a token it finds.
+	mcpRL := auth.NewRateLimiter(time.Minute, 120)
+	mcpAuth := func(c *gin.Context) {
+		header := c.GetHeader("Authorization")
+		tok := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
+		if o := c.GetHeader("Origin"); o != "" && !sameOrigin(o, c.Request.Host) {
+			c.AbortWithStatusJSON(403, gin.H{"error": "origin not allowed"})
+			return
+		}
+		shop, ok := services.APITokenShop(tok)
+		if !ok || header == tok {
+			c.Header("WWW-Authenticate", `Bearer realm="ledgerpos"`)
+			c.AbortWithStatusJSON(401, gin.H{"error": "an assistant token from Settings is required"})
+			return
+		}
+		if !mcpRL.Allow(c.ClientIP() + "|" + tok[:min(len(tok), 16)]) {
+			c.AbortWithStatusJSON(429, gin.H{"error": "too many requests, slow down"})
+			return
+		}
+		if shop == "" {
+			shop = h.DefaultShop
+		}
+		var svc *services.Service
+		if h.Shops != nil {
+			s, err := h.Shops.Service(shop)
+			if err != nil {
+				c.AbortWithStatusJSON(401, gin.H{"error": "invalid token"})
+				return
+			}
+			svc = s
+		} else {
+			svc = h.Svc
+		}
+		_, name, live := svc.CheckAPIToken(tok)
+		if !live {
+			c.Header("WWW-Authenticate", `Bearer realm="ledgerpos"`)
+			c.AbortWithStatusJSON(401, gin.H{"error": "invalid or removed token"})
+			return
+		}
+		handlers.WithShopService(c, svc)
+		c.Set(handlers.MCPTokenName, name)
+		c.Next()
+	}
+	r.POST("/api/mcp", mcpAuth, h.MCP)
+	r.GET("/api/mcp", func(c *gin.Context) {
+		c.Header("Allow", "POST")
+		c.AbortWithStatusJSON(405, gin.H{"error": "use POST"})
+	})
+
 	// ---- Authenticated ----
 	authd := api.Group("", authRequired)
 	authd.GET("/me", h.Me)
@@ -140,6 +192,10 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 
 	// Products & categories (POS reads; manage gated).
 	authd.GET("/products", h.ListProducts)
+	authd.GET("/product-units", h.ListAllProductUnits) // v1.15: the till's pack barcodes and prices
+	authd.GET("/scale/config", h.ScaleConfig)          // v1.15: scale label formats, scale wired here
+	authd.GET("/scale/label", h.ScaleLabel)
+	authd.GET("/scale/read", h.ReadScale)
 	authd.GET("/products/low-stock", perm("products.view"), h.ListLowStock)
 	authd.GET("/categories", h.ListCategories)
 
@@ -148,6 +204,10 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	prod.POST("/products", h.CreateProduct)
 	prod.PUT("/products/:id", h.UpdateProduct)
 	prod.DELETE("/products/:id", h.DeactivateProduct)
+	prod.GET("/products/:id/units", h.ListProductUnits)
+	prod.POST("/products/:id/units", h.CreateProductUnit)
+	prod.PUT("/product-units/:id", h.UpdateProductUnit)
+	prod.DELETE("/product-units/:id", h.DeleteProductUnit)
 	prod.POST("/products/:id/adjust-stock", h.AdjustStock)
 	prod.POST("/products/:id/dispose", h.DisposeStock)
 	// v1.8.0: batch/expiry tracking (lots, goods-in, recall).
@@ -170,8 +230,27 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/orders/:id/receipt", perm("orders.view"), h.ReceiptHTML)
 	authd.GET("/orders/:id/receipt-image", perm("orders.view"), h.ReceiptImage)
 	authd.POST("/orders/checkout", perm("pos.sell"), h.Checkout)
+	// v1.15 lay-by: open and pay need selling rights, cancel needs void.
+	authd.GET("/layby-config", perm("pos.sell"), h.LaybyConfig)
+	authd.GET("/laybys", perm("pos.sell"), h.ListLaybys)
+	authd.GET("/laybys/:id", perm("pos.sell"), h.GetLayby)
+	authd.POST("/laybys", perm("pos.sell"), h.CreateLayby)
+	authd.POST("/laybys/:id/payments", perm("pos.sell"), h.PayLayby)
+	authd.POST("/laybys/:id/complete", perm("pos.sell"), h.CompleteLayby)
+	authd.POST("/laybys/:id/cancel", perm("pos.void"), h.CancelLayby)
+	// v1.15 (item 15): add-on webhooks and assistant tokens (owner).
+	authd.GET("/webhooks", perm("settings.manage"), h.ListWebhooks)
+	authd.POST("/webhooks", perm("settings.manage"), h.CreateWebhook)
+	authd.PUT("/webhooks/:id", perm("settings.manage"), h.UpdateWebhook)
+	authd.POST("/webhooks/:id/secret", perm("settings.manage"), h.RotateWebhookSecret)
+	authd.POST("/webhooks/:id/test", perm("settings.manage"), h.TestWebhook)
+	authd.DELETE("/webhooks/:id", perm("settings.manage"), h.DeleteWebhook)
+	authd.GET("/api-tokens", perm("settings.manage"), h.ListAPITokens)
+	authd.POST("/api-tokens", perm("settings.manage"), h.CreateAPIToken)
+	authd.DELETE("/api-tokens/:id", perm("settings.manage"), h.RevokeAPIToken)
 	authd.POST("/orders/:id/void", perm("pos.void"), h.VoidOrder)
 	authd.POST("/orders/:id/settle", perm("pos.sell"), h.SettleTab)
+	authd.POST("/orders/:id/settle-stk", perm("pos.sell"), h.SettleTabSTK) // v1.15
 	authd.POST("/orders/:id/stkpush", perm("pos.sell"), h.RetrySTK)
 	authd.POST("/orders/:id/manual", perm("payments.manual"), h.ManualConfirm)
 	authd.POST("/orders/:id/recheck", perm("pos.sell"), h.OrderRecheck)
@@ -213,6 +292,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/shifts/close", perm("shifts.manage"), h.CloseShift)
 	authd.GET("/shifts/current", perm("shifts.manage"), h.CurrentShift)
 	authd.GET("/shifts", perm("shifts.manage"), h.ListShifts)
+	// v1.15: who can approve a step over a limit (supervisor PIN box).
+	authd.GET("/approvers", h.ListApprovers)
 	// X/Z cash-session report (X = live for the caller's open shift,
 	// Z = any closed shift via ?shift=id).
 	authd.GET("/shifts/report", perm("shifts.manage"), h.ShiftReportXZ)
@@ -277,6 +358,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	custv.GET("/customers", h.ListCustomers)
 	custv.GET("/customers/:id/ledger", h.CustomerLedger)
 	custv.GET("/customers/:id/orders", h.CustomerOrders)
+	custv.GET("/customers/:id/statement", h.CustomerStatement) // v1.15
+	custv.GET("/receivables/ageing", h.DebtAgeing)             // v1.15
 	custm := authd.Group("", perm("customers.manage"))
 	custm.POST("/customers", h.CreateCustomer)
 	custm.PUT("/customers/:id", h.UpdateCustomer)
@@ -315,6 +398,13 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	supm.POST("/purchase-orders", h.CreatePO)
 	supm.POST("/purchase-orders/:id/receive", h.ReceivePO)
 	supm.POST("/purchase-orders/:id/cancel", h.CancelPO)
+	// v1.15: supplier invoices and customs imports KRA lists for this PIN.
+	supv.GET("/etims/supplier-invoices", h.EtimsSupplierInvoices)
+	supv.GET("/etims/imports", h.EtimsImports)
+	supm.POST("/etims/supplier-invoices/refresh", h.EtimsRefreshSupplierInvoices)
+	supm.POST("/etims/supplier-invoices/:id/decide", h.EtimsDecideSupplierInvoice)
+	supm.POST("/etims/imports/refresh", h.EtimsRefreshImports)
+	supm.POST("/etims/imports/:id/decide", h.EtimsDecideImport)
 	supm.POST("/stock-takes", h.CreateTake)
 	supm.POST("/stock-takes/:id/count", h.CountTake)
 	supm.POST("/stock-takes/:id/apply", h.ApplyTake)
@@ -379,6 +469,9 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// v1.9: where this store's M-Pesa money goes (own till / own STK).
 	ts.GET("/payments/profile", h.PaymentProfileGet)
 	ts.PUT("/payments/profile", h.PaymentProfileSet)
+	// v1.15: check typed M-Pesa codes with Safaricom (own Daraja app).
+	ts.GET("/payments/code-check", h.SafaricomCheckGet)
+	ts.PUT("/payments/code-check", h.SafaricomCheckSet)
 	// v1.10: KRA eTIMS (OSCU) through LedgerPOS Cloud.
 	ts.GET("/etims/status", h.EtimsStatus)
 	ts.POST("/etims/connect", h.EtimsConnect)
@@ -386,6 +479,9 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	ts.PUT("/etims/defaults", h.EtimsDefaults)
 	ts.POST("/etims/retry", h.EtimsRetry)
 	ts.POST("/etims/branch-warning/dismiss", h.EtimsDismissBranchWarning)
+	ts.GET("/etims/notices", h.EtimsNotices)
+	ts.POST("/etims/notices/refresh", h.EtimsRefreshNotices)
+	ts.POST("/etims/notices/:id/read", h.EtimsNoticeRead)
 	ts.POST("/team-sync/assign", h.TeamDeviceAssign)
 	ts.POST("/team-sync/remove", h.TeamDeviceRemove)
 	ts.POST("/team-sync/approve", h.TeamDeviceApprove)
@@ -586,7 +682,9 @@ func secureHeaders() gin.HandlerFunc {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "SAMEORIGIN")
 		c.Header("Referrer-Policy", "no-referrer")
-		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// camera=(self): the till may scan barcodes with the device camera
+		// (v1.15); other sites framed in can never use it.
+		c.Header("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
 		c.Next()
 	}
 }
@@ -651,4 +749,11 @@ func serveIndex(frontend fs.FS) gin.HandlerFunc {
 		}
 		c.Data(200, "text/html; charset=utf-8", data)
 	}
+}
+
+// sameOrigin reports whether an Origin header names this server (a
+// browser page the till itself served).
+func sameOrigin(origin, host string) bool {
+	o := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
+	return o != "" && strings.EqualFold(o, host)
 }

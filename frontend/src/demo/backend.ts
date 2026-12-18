@@ -12,8 +12,11 @@ function isDefaultPassword(pw: string) {
 // localStorage; "Reset demo data" in Settings rebuilds the seed.
 
 import { ApiError, token } from '../lib/api'
+import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../lib/api'
 import { cartTotals, computeLines } from '../lib/money'
+import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
+import { findScaleLabel, parseFormats, type ScaleConfig } from '../lib/scaleLabels'
 import { buildSeed, receiptCode, DemoDB, DemoOrder, DemoUser, DemoCustomer, DemoLedgerEntry, DemoPayment, DemoSupplier, DemoPurchaseOrder, DemoStockTake, DemoProductBatch, PERMISSION_CATALOG } from './seed'
 
 const KEY = 'pos-demo-db-v1'
@@ -93,6 +96,88 @@ type DemoDBX = DemoDB & {
   expenseTypes?: DemoExpenseType[]
   expenses?: DemoExpense[]
   returns?: DemoReturn[]
+  laybys?: DemoLayby[]
+  webhooks?: DemoWebhook[]
+  apiTokens?: DemoApiToken[]
+}
+
+/** v1.15 add-on webhooks and assistant tokens (server: services/webhooks.go,
+ *  services/assistant.go). The demo stores them; it never sends anything. */
+interface DemoWebhook {
+  id: number; url: string; secret: string; events: string[]; active: boolean; createdAt: string
+}
+interface DemoApiToken {
+  id: number; name: string; prefix: string; createdBy: string; createdAt: string; lastUsedAt: string; revoked: boolean
+}
+const DEMO_WEBHOOK_EVENTS = ['sale.completed', 'sale.voided', 'sale.refunded', 'stock.low']
+function demoRandHex(n: number): string {
+  const b = new Uint8Array(n)
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(b)
+  else for (let i = 0; i < n; i++) b[i] = Math.floor(Math.random() * 256)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
+function demoWebhookURLError(raw: string): string {
+  let u: URL
+  try { u = new URL(String(raw || '').trim()) } catch { return 'enter a full web address, like https://addon.example.com/hook' }
+  if (u.username || u.password) return 'enter a full web address, like https://addon.example.com/hook'
+  if (u.protocol === 'https:') return ''
+  if (u.protocol !== 'http:') return 'the address must start with https://'
+  const h = u.hostname
+  const priv = h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  return priv ? '' : "use https, or http only for an add-on on the shop's own network"
+}
+function demoWebhookEvents(list: unknown): string[] | string {
+  const out = Array.from(new Set((Array.isArray(list) ? list : []).map((e) => String(e).trim()))).sort()
+  const bad = out.find((e) => !DEMO_WEBHOOK_EVENTS.includes(e))
+  if (bad) return `unknown event "${bad}"`
+  if (out.length === 0) return 'pick at least one event'
+  return out
+}
+const demoWebhookDTO = (w: DemoWebhook, secret?: string) => ({
+  id: w.id, url: w.url, events: w.events, active: w.active, createdAt: w.createdAt,
+  lastStatus: '', lastError: '', lastAt: '', pending: 0, ...(secret ? { secret } : {}),
+})
+const demoTokenDTO = (t: DemoApiToken, token?: string) => ({
+  id: t.id, name: t.name, prefix: t.prefix, createdBy: t.createdBy, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, ...(token ? { token } : {}),
+})
+
+/** v1.15 lay-by (server: services/laybys.go). Goods are held off the
+ *  shelf from the deposit until the last payment sells them. */
+interface DemoLaybyItem {
+  id: number
+  productId: number
+  name: string
+  qtyMilli: number
+  unitPriceCents: number
+  lineTotalCents: number
+  heldMilli: number
+}
+interface DemoLaybyPayment {
+  id: number
+  amountCents: number
+  method: 'cash' | 'mpesa'
+  reference: string
+  userName: string
+  createdAt: string
+}
+interface DemoLayby {
+  id: number
+  number: string
+  customerId: number
+  customerName: string
+  status: 'OPEN' | 'COMPLETED' | 'CANCELLED'
+  totalCents: number
+  paidCents: number
+  dueDate: string
+  note: string
+  orderId: number
+  createdByName: string
+  createdAt: string
+  closedAt: string
+  cancelReason: string
+  keptCents: number
+  items: DemoLaybyItem[]
+  payments: DemoLaybyPayment[]
 }
 
 // ---- Expenses & returns (v1.6.3 server parity) ----
@@ -330,6 +415,23 @@ function migrateDemo(d: DemoDB) {
   }
   if (!Array.isArray(x.heldSales)) {
     x.heldSales = []
+    dirty = true
+  }
+  if (!Array.isArray(x.laybys)) {
+    x.laybys = []
+    dirty = true
+  }
+  if (!Array.isArray(x.webhooks)) {
+    x.webhooks = []
+    dirty = true
+  }
+  if (!Array.isArray(x.apiTokens)) {
+    x.apiTokens = []
+    dirty = true
+  }
+  if ((d.seq as any).layby === undefined) {
+    ;(d.seq as any).layby = 1
+    ;(d.seq as any).laybyRow = 1
     dirty = true
   }
   if ((d.seq as any).held === undefined) {
@@ -577,6 +679,8 @@ function roleDTO(r: DemoDB['roles'][number]) {
     permissions: [...r.permissions],
     system: r.system,
     userCount: db!.users.filter((u) => u.roleId === r.id).length,
+    maxDiscountPct: r.maxDiscountPct || 0,
+    maxWriteoffCents: r.maxWriteoffCents || 0,
   }
 }
 
@@ -707,6 +811,10 @@ const ALLOWED_KEYS = new Set([
   'offsite_access_key', 'offsite_secret_key', 'offsite_prefix', 'offsite_keep',
   'offsite_passphrase', 'onboarding_done', 'update_channel', 'update_api_base',
   'credit_enabled', 'loyalty_enabled', 'loyalty_point_cents', 'loyalty_max_percent', 'loyalty_earn_per_cents',
+  // v1.15 limits (server: DefaultSettings)
+  'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
+  'scale_labels_enabled', 'scale_label_formats', 'scale_label_price_decimals', 'scale_port', 'scale_baud', 'scale_request',
+  'layby_min_deposit_pct',
 ])
 
 function isSecretKey(k: string) {
@@ -735,6 +843,268 @@ function audit(userId: number, username: string, action: string, entity: string,
   const d = load()
   d.audit.unshift({ id: d.seq.audit++, userId, username, action, entity, entityId, details, createdAt: nowIso() })
   if (d.audit.length > 300) d.audit.length = 300
+}
+
+// v1.15 KRA readiness, same weights as services/kra_readiness.go.
+function demoKraReadiness(d: DemoDB, on: boolean) {
+  const pin = String(d.settings.kra_pin || '').toUpperCase()
+  const pinOk = /^[A-Z]\d{9}[A-Z]$/.test(pin)
+  const active = d.products.filter((p) => (p as { isActive?: boolean }).isActive !== false)
+  const noClass = active.filter((p) => !String((p as { etimsClsCd?: string }).etimsClsCd || '').trim()).length
+  const hasDefault = !!String(d.settings.etims_cls || '').trim()
+  const itemPts = active.length === 0 || noClass === 0 || hasDefault ? 20 : Math.floor((20 * (active.length - noClass)) / active.length)
+  const checks = [
+    { key: 'connected', label: 'eTIMS connected', ok: on, points: on ? 30 : 0, max: 30, detail: on ? 'Sales are being signed by KRA.' : "Connect this shop's OSCU device in Settings → eTIMS." },
+    { key: 'pin', label: 'Business KRA PIN', ok: pinOk, points: pinOk ? 15 : 0, max: 15, detail: pinOk ? `PIN ${pin} is in the right format.` : 'No valid KRA PIN is saved.' },
+    { key: 'items', label: 'Products have KRA item classes', ok: itemPts === 20, points: itemPts, max: 20, detail: itemPts === 20 ? 'Every product sends with a KRA item class.' : `${noClass} product(s) have no KRA item class and there is no shop default.` },
+    { key: 'queue', label: 'Send queue clear', ok: true, points: 25, max: 25, detail: 'Nothing is stuck.' },
+    { key: 'branch', label: 'Tills report as one branch', ok: true, points: 10, max: 10, detail: 'No sign of a second branch on this device.' },
+  ]
+  return { score: checks.reduce((a, c) => a + c.points, 0), checks }
+}
+
+// v1.15 supervisor sign-off (services/approvals.go): the caller's own role,
+// or another active user's PIN whose role holds perm. Returns who approved.
+function demoApprove(d: DemoDB, user: DemoUser, perms: string[], perm: string, body: any, reason: string): string {
+  if (perms.includes(perm)) return user.fullName || user.username
+  const id = Number(body?.approverId) || 0
+  if (!id || !body?.approverPin) throw new ApiError(403, reason, { error: reason, needsApproval: true, permission: perm })
+  const a = d.users.find((x) => x.id === id && x.active)
+  if (!a || a.id === user.id || a.pin !== String(body.approverPin)) {
+    throw new ApiError(403, 'wrong supervisor PIN', { error: 'wrong supervisor PIN', needsApproval: true, permission: perm })
+  }
+  if (!(d.roles.find((r) => r.id === a.roleId)?.permissions || []).includes(perm)) {
+    throw new ApiError(403, "that person's role can't approve this", { error: "that person's role can't approve this", needsApproval: true, permission: perm })
+  }
+  return a.fullName || a.username
+}
+
+// v1.15 FIFO debt ageing (services/receivables.go ageMoves)
+// v1.15: the demo's sample KRA lists (supplier invoice, import, notice).
+let demoKra: { invoices: SupplierInvoice[]; imports: ImportItem[]; notices: EtimsNotice[] } | null = null
+// v1.15: the same checks as services.validUnit.
+function demoValidUnit(d: DemoDB, prod: DemoDB['products'][number], body: any, exceptId: number) {
+  const name = String(body?.name || '').trim()
+  const factorMilli = Math.round(Number(body?.factorMilli) || 0)
+  const barcode = String(body?.barcode || '').trim()
+  const priceCents = Math.round(Number(body?.priceCents) || 0)
+  if (!name || name.length > 40) throw new ApiError(400, 'pack name must be 1 to 40 characters')
+  if (!(factorMilli > 1000) || factorMilli > 100_000_000) throw new ApiError(400, 'a pack must hold more than one unit')
+  if (!prod.allowFraction && factorMilli % 1000 !== 0) throw new ApiError(400, 'this product is sold in whole units, so a pack must hold a whole number of them')
+  if (priceCents < 0) throw new ApiError(400, 'pack price out of range')
+  if (barcode && (d.products.some((x) => x.barcode === barcode) || (d.productUnits ?? []).some((x) => x.id !== exceptId && x.active && x.barcode === barcode))) {
+    throw new ApiError(400, `barcode ${barcode} is already used`)
+  }
+  return { name, factorMilli, barcode, priceCents }
+}
+
+// v1.15 offline tabs and the sale fingerprint (services/offline_tabs.go).
+/** v1.15 scale settings as the till reads them (server parity). */
+function demoScaleConfig(d: DemoDB): ScaleConfig {
+  const { formats, error } = parseFormats(d.settings.scale_label_formats ?? '')
+  return {
+    labelsEnabled: (d.settings.scale_labels_enabled ?? 'false') === 'true',
+    formats: error ? [] : formats,
+    priceDecimals: Number(d.settings.scale_label_price_decimals ?? '0') || 0,
+    scaleSet: !!d.settings.scale_port,
+  }
+}
+
+const DEMO_SCALE_PORT = /^(COM[1-9][0-9]?|\/dev\/(ttyUSB[0-9]{1,2}|ttyACM[0-9]{1,2}|ttyS[0-9]{1,2}|serial\/by-id\/[A-Za-z0-9._:+-]{1,120}))$/
+
+/** Mirror of settings.validScaleSetting. */
+function demoScaleSettingError(k: string, v: string): string | null {
+  switch (k) {
+    case 'scale_label_formats': return parseFormats(v).error
+    case 'scale_label_price_decimals': return ['0', '1', '2'].includes(v) ? null : 'scale label price decimals must be 0, 1 or 2'
+    case 'scale_port': return v === '' || (DEMO_SCALE_PORT.test(v) && !v.includes('..')) ? null : 'the scale port must be like COM3 or /dev/ttyUSB0'
+    case 'scale_baud': return ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].includes(v) ? null : 'the scale speed must be one of 1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200'
+    case 'scale_request': return v.length > 16 ? 'the scale request is at most 16 characters' : null
+    case 'layby_min_deposit_pct': return /^\d{1,2}$/.test(v) ? null : 'the lay-by deposit must be a percent from 0 to 99'
+  }
+  return null
+}
+
+/** Set only while a lay-by's last payment turns it into a sale, so the
+ *  'layby' method and its locked prices can't be used from the till. */
+let demoLaybySale = ''
+
+function demoLaybyPct(d: DemoDB): number {
+  const n = Number(d.settings.layby_min_deposit_pct ?? '20')
+  return Number.isInteger(n) && n >= 0 && n <= 99 ? n : 20
+}
+
+/** Cash, or M-Pesa with a 10-character receipt code (manual permission). */
+function demoLaybyTender(d: DemoDB, perms: string[], body: any): { method: 'cash' | 'mpesa'; reference: string } {
+  const method = String(body?.method || 'cash')
+  if (method === 'cash') return { method: 'cash', reference: '' }
+  if (method !== 'mpesa') throw new ApiError(400, 'a lay-by payment is cash or M-Pesa')
+  if (!perms.includes('payments.manual')) throw new ApiError(403, 'entering an M-Pesa code needs the payments.manual permission')
+  const code = String(body?.reference || '').trim().toUpperCase()
+  if (!/^[A-Z0-9]{10}$/.test(code)) throw new ApiError(400, 'receipt code must be 10 letters/digits')
+  const used = d.orders.some((o) => o.payments.some((pp) => pp.mpesaReceipt === code)) ||
+    ((d as DemoDBX).laybys || []).some((l) => l.payments.some((pp) => pp.reference === code))
+  if (used) throw new ApiError(409, 'this receipt code was already used')
+  return { method: 'mpesa', reference: code }
+}
+
+function laybyDTO(d: DemoDB, l: DemoLayby) {
+  const today = new Date().toISOString().slice(0, 10)
+  const o = l.orderId ? d.orders.find((x) => x.id === l.orderId) : undefined
+  return {
+    ...l,
+    balanceCents: l.totalCents - l.paidCents,
+    overdue: l.status === 'OPEN' && !!l.dueDate && l.dueDate < today,
+    orderNumber: o ? o.number : '',
+  }
+}
+
+/** The last payment turns the lay-by into a sale at the locked prices,
+ *  paid by 'layby' so the instalment money isn't counted twice. */
+async function demoCompleteLayby(l: DemoLayby): Promise<string> {
+  for (const it of l.items) if (it.heldMilli > 0) adjustStock(it.productId, it.heldMilli)
+  const uuid = 'layby-demo-' + l.number
+  demoLaybySale = uuid
+  try {
+    const o = await demoRequest<{ id: number }>('POST', '/api/v1/orders/checkout', {
+      items: l.items.map((it) => ({ productId: it.productId, qtyMilli: it.qtyMilli, unitPriceCents: it.unitPriceCents })),
+      customerId: l.customerId, paymentMethod: 'layby', clientUuid: uuid, note: 'Lay-by ' + l.number,
+    })
+    for (const it of l.items) it.heldMilli = 0
+    l.status = 'COMPLETED'
+    l.orderId = o.id
+    l.closedAt = nowIso()
+    persist()
+    return ''
+  } catch (e) {
+    // Hold the goods again and leave the lay-by open; the money is kept and
+    // the sale can be finished from the Lay-by screen (server parity).
+    for (const it of l.items) if (it.heldMilli > 0) adjustStock(it.productId, -it.heldMilli)
+    persist()
+    return e instanceof Error ? e.message : String(e)
+  } finally {
+    demoLaybySale = ''
+  }
+}
+
+const DEMO_ID_REUSED = "this sale's offline id was already used for a different sale; ring it up again"
+
+function demoOfflineTabCap(d: DemoDB): number {
+  const v = d.settings.offline_tab_cap_cents
+  if (v === undefined || v === '') return 200000
+  return Math.max(0, Math.round(Number(v)) || 0)
+}
+
+/** What was sold and how it was paid, leaving out what a replay adds. */
+function demoFingerprint(body: any): string {
+  const qty = new Map<string, number>()
+  for (const it of Array.isArray(body?.items) ? body.items : []) {
+    const k = `${Number(it.productId) || 0}:${Number(it.unitId) || 0}`
+    qty.set(k, (qty.get(k) || 0) + (Math.round(Number(it.qtyMilli)) || 0))
+  }
+  const items = [...qty.entries()].sort(([a], [b]) => {
+    const [ap, au] = a.split(':').map(Number)
+    const [bp, bu] = b.split(':').map(Number)
+    return ap - bp || au - bu
+  }).map(([k, v]) => `|i=${k}:${v}`).join('')
+  const legs = (Array.isArray(body?.splitPayments) ? body.splitPayments : [])
+    .map((l: any) => `${String(l.method).toLowerCase()}:${Math.round(Number(l.amountCents)) || 0}`).sort().map((l: string) => `|l=${l}`).join('')
+  const text = `v1|m=${String(body?.paymentMethod || '').toLowerCase()}|c=${Number(body?.customerId) || 0}|d=${Math.round(Number(body?.discountCents)) || 0}|r=${Math.round(Number(body?.redeemPoints)) || 0}${items}${legs}`
+  // FNV-1a, twice with different seeds: a stable 16-hex-digit tag.
+  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x9e3779b9
+  for (let i = 0; i < text.length; i++) {
+    h1 = Math.imul(h1 ^ text.charCodeAt(i), 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ text.charCodeAt(i), 0x01000193) >>> 0
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
+}
+
+function demoKraLists(d: DemoDB) {
+  if (demoKra) return demoKra
+  const first = d.products.find((p) => (p as { isActive?: boolean }).isActive !== false)
+  demoKra = {
+    invoices: [{
+      id: 1, supplierTin: 'P051234567Z', supplierBranch: '00', supplierInvoiceNo: 311, supplierName: 'Demo Wholesalers Ltd',
+      salesDate: '20261215', totalCents: 116000, taxCents: 16000, status: 'new', purchaseNo: 0, error: '', decidedBy: '', decidedAt: '',
+      lines: [
+        { seq: 1, itemCode: 'KE2NTU0000001', name: first?.name ?? 'Sample item', barcode: '', qty: 10, unit: 'U', priceCents: 5800, totalCents: 58000, taxCents: 8000, taxType: 'B', productId: first?.id ?? 0 },
+        { seq: 2, itemCode: 'KE2NTU0000002', name: 'Carton tape 48mm', barcode: '', qty: 5, unit: 'U', priceCents: 11600, totalCents: 58000, taxCents: 8000, taxType: 'B', productId: 0 },
+      ],
+    }],
+    imports: [{
+      id: 1, taskCode: '2231943', declarationDate: '20261210', declarationNo: 'C3333-2026', itemSeq: 1, hsCode: '8471300000',
+      name: 'Receipt printers', supplier: 'Shenzhen Demo Co', agent: 'Demo Clearing Agent', origin: 'CN', qty: 4, unit: 'U',
+      amount: 520, currency: 'USD', status: 'new', productId: 0, error: '', decidedBy: '', decidedAt: '', kraStatus: '2',
+    }],
+    notices: [{
+      id: 1, noticeNo: 17, title: 'Sample notice: planned eTIMS maintenance', body: 'This is a demo notice. Real notices from KRA show here once eTIMS is connected.',
+      url: '', date: '20261217090000', readAt: '',
+    }],
+  }
+  return demoKra
+}
+
+function demoAgeCustomer(d: DemoDB, c: DemoDB['customers'][number]) {
+  const now = Date.now()
+  const days = (at: string) => Math.max(0, Math.floor((now - Date.parse(at.endsWith('Z') ? at : at + 'Z')) / 86400000))
+  const queue: { at: string; left: number }[] = []
+  let spare = 0
+  let lastPay = ''
+  for (const e of d.ledger.filter((x) => x.customerId === c.id && x.amountCents !== 0).sort((a, b) => a.id - b.id)) {
+    if (e.amountCents > 0) {
+      let left = e.amountCents
+      const use = Math.min(spare, left)
+      spare -= use
+      left -= use
+      if (left > 0) queue.push({ at: e.createdAt, left })
+      continue
+    }
+    if (e.kind === 'payment') lastPay = e.createdAt
+    let pay = -e.amountCents
+    while (pay > 0 && queue.length) {
+      const use = Math.min(pay, queue[0].left)
+      queue[0].left -= use
+      pay -= use
+      if (queue[0].left === 0) queue.shift()
+    }
+    spare += pay
+  }
+  const buckets = { current: 0, d31to60: 0, d61to90: 0, over90: 0 }
+  const balance = Math.max(c.balanceCents, 0)
+  let open = queue.reduce((a, q) => a + q.left, 0)
+  if (balance > open) queue.unshift({ at: new Date(now - 91 * 86400000).toISOString().slice(0, 19), left: balance - open })
+  while (open > balance && queue.length) {
+    const use = Math.min(open - balance, queue[0].left)
+    queue[0].left -= use
+    open -= use
+    if (queue[0].left === 0) queue.shift()
+  }
+  if (balance > 0) {
+    for (const q of queue) {
+      const n = days(q.at)
+      if (n <= 30) buckets.current += q.left
+      else if (n <= 60) buckets.d31to60 += q.left
+      else if (n <= 90) buckets.d61to90 += q.left
+      else buckets.over90 += q.left
+    }
+  }
+  return {
+    customerId: c.id, name: c.name, phone: c.phone, balanceCents: balance, creditLimitCents: c.creditLimitCents,
+    buckets, oldestDays: balance > 0 && queue.length ? days(queue[0].at) : 0, lastPaymentAt: lastPay || undefined,
+  }
+}
+
+// smallest positive of a role cap and a till setting (0 = no cap)
+function demoCap(role: number | undefined, setting: string | undefined): number {
+  const caps = [Number(role) || 0, Number(setting) || 0].filter((c) => c > 0)
+  return caps.length ? Math.min(...caps) : 0
+}
+
+function demoRoleCaps(body: any): { maxDiscountPct: number; maxWriteoffCents: number } {
+  const pct = Math.round(Number(body?.maxDiscountPct) || 0)
+  const wo = Math.round(Number(body?.maxWriteoffCents) || 0)
+  if (pct < 0 || pct > 100 || wo < 0) throw new ApiError(400, "discount cap is 0 to 100 percent and the write-off cap can't be negative")
+  return { maxDiscountPct: pct, maxWriteoffCents: wo }
 }
 
 function nowIso() {
@@ -1260,11 +1630,67 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       loyaltyEnabled: (d.settings.loyalty_enabled ?? 'true') !== 'false',
       loyaltyPointCents: Number(d.settings.loyalty_point_cents ?? 100),
       loyaltyMaxPercent: Number(d.settings.loyalty_max_percent ?? 50),
+      offlineTabCapCents: demoOfflineTabCap(d),
     } as T
   }
 
   // products & categories
   if (m === 'GET' && p === '/products') return d.products.map(productDTO) as T
+  // v1.15 shop scales.
+  if (m === 'GET' && p === '/scale/config') return demoScaleConfig(d) as T
+  if (m === 'GET' && p === '/scale/label') {
+    const sh = findScaleLabel(d.products.map(productDTO) as any, demoScaleConfig(d), String(q.get('code') ?? ''))
+    if (!sh) throw new ApiError(404, 'not found')
+    if ('error' in sh) throw new ApiError(422, 'scale label: ' + sh.error)
+    return { productId: sh.product.id, productName: sh.product.name, kind: sh.label.kind, value: sh.label.value,
+      qtyMilli: sh.qtyMilli, itemCode: sh.label.itemCode, labelCode: String(q.get('code') ?? '').trim() } as T
+  }
+  if (m === 'GET' && p === '/scale/read') {
+    if (!d.settings.scale_port) throw new ApiError(422, 'no scale is set up on this till; add its port in Settings')
+    // The demo has no scale on a cable: it answers like one holding 1.250 kg.
+    return { weightMilli: 1250, stable: true, raw: 'ST,GS,+  1.250kg' } as T
+  }
+  // v1.15 packs and pieces.
+  if (m === 'GET' && p === '/product-units') {
+    return (d.productUnits ?? []).filter((u) => u.active).map((u) => ({ ...u })) as T
+  }
+  const unitsOf = p.match(/^\/products\/(\d+)\/units$/)
+  if (unitsOf) {
+    requirePerm(perms, 'products.manage')
+    const prod = d.products.find((x) => x.id === Number(unitsOf[1]))
+    if (!prod) throw new ApiError(404, 'product not found')
+    if (m === 'GET') return (d.productUnits ?? []).filter((u) => u.productId === prod.id).map((u) => ({ ...u })) as T
+    if (m === 'POST') {
+      const u = demoValidUnit(d, prod, body, 0)
+      d.productUnits = d.productUnits ?? []
+      if (d.productUnits.filter((x) => x.productId === prod.id).length >= 10) throw new ApiError(400, 'a product can have at most 10 pack sizes')
+      const id = d.productUnits.reduce((n, x) => Math.max(n, x.id), 0) + 1
+      const row: ProductUnit = { id, productId: prod.id, ...u, active: body?.active === undefined ? true : !!body.active }
+      d.productUnits.push(row)
+      audit(user.id, user.username, 'PRODUCT_UNIT_ADD', 'product', String(prod.id), `${row.name} = ${fmtQty(row.factorMilli)} units, price ${row.priceCents}`)
+      persist()
+      return { ...row } as T
+    }
+  }
+  const unitOne = p.match(/^\/product-units\/(\d+)$/)
+  if (unitOne && (m === 'PUT' || m === 'DELETE')) {
+    requirePerm(perms, 'products.manage')
+    const row = (d.productUnits ?? []).find((x) => x.id === Number(unitOne[1]))
+    if (!row) throw new ApiError(404, 'pack not found')
+    if (m === 'DELETE') {
+      d.productUnits = (d.productUnits ?? []).filter((x) => x !== row)
+      audit(user.id, user.username, 'PRODUCT_UNIT_DELETE', 'product', String(row.productId), row.name)
+      persist()
+      return { ok: true } as T
+    }
+    const prod = d.products.find((x) => x.id === row.productId)
+    if (!prod) throw new ApiError(404, 'product not found')
+    Object.assign(row, demoValidUnit(d, prod, body, row.id))
+    if (body?.active !== undefined) row.active = !!body.active
+    audit(user.id, user.username, 'PRODUCT_UNIT_EDIT', 'product', String(row.productId), row.name)
+    persist()
+    return { ...row } as T
+  }
   if (m === 'GET' && p === '/products/low-stock') {
     requirePerm(perms, 'products.view')
     const th = Number(d.settings.low_stock_threshold) || 5
@@ -1289,6 +1715,16 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const reason = String(body?.reason || '')
     if (!(qtyMilli > 0)) throw new ApiError(400, 'disposal quantity must be positive')
     if (!['expired', 'spoilt', 'lost', 'damaged', 'other'].includes(reason)) throw new ApiError(400, `invalid disposal reason "${reason}"`)
+    // v1.15 write-off cap (services/limits.go), checked before anything moves
+    const woCap = demoCap(d.roles.find((r) => r.id === user.roleId)?.maxWriteoffCents, d.settings.writeoff_cap_cents)
+    if (woCap > 0) {
+      const lotCost = ((d as DemoDBX).productBatches || []).find((b) => b.id === Math.round(Number(body?.batchId) || 0))?.costCents || 0
+      const value = Math.floor((qtyMilli * (lotCost || prod.costCents || 0)) / 1000)
+      if (value > woCap) {
+        demoApprove(d, user, perms, 'limits.override', body,
+          `This write-off is worth KES ${Math.round(value / 100).toLocaleString('en-KE')} at cost, over the KES ${Math.round(woCap / 100).toLocaleString('en-KE')} limit. A supervisor needs to approve it.`)
+      }
+    }
     if (prod.trackStock) {
       if (prod.stockQtyMilli < qtyMilli) throw new ApiError(409, `not enough stock to dispose (requested ${fmtQty(qtyMilli)}, ${fmtQty(prod.stockQtyMilli)} left)`)
       const batchId = Math.round(Number(body?.batchId) || 0)
@@ -1716,11 +2152,27 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     requirePerm(perms, 'pos.sell')
     const items = Array.isArray(body?.items) ? body.items : []
     if (items.length === 0) throw new ApiError(400, 'cart is empty')
+    const laybySale = !!demoLaybySale && body?.clientUuid === demoLaybySale
     // resolve lines (override price only with permission)
-    const lines: { product: DemoDB['products'][number]; qtyMilli: number; unitPriceCents: number }[] = []
+    // v1.15 packs: a pack line prices as packs × pack price (calcQty /
+    // calcPrice) and is stored in base units, as the server does.
+    const lines: { product: DemoDB['products'][number]; qtyMilli: number; unitPriceCents: number; calcQty: number; calcPrice: number; unit?: ProductUnit; packsMilli?: number }[] = []
     for (const it of items) {
       const prod = d.products.find((x) => x.id === Number(it.productId))
       if (!prod || (!prod.active && !body?._replay)) throw new ApiError(400, 'product not found or inactive')
+      if (it.unitId) {
+        const u = (d.productUnits ?? []).find((x) => x.id === Number(it.unitId))
+        if (!u || u.productId !== prod.id) throw new ApiError(400, 'that pack is not a pack of ' + prod.name)
+        if (u.priceCents <= 0 || (!u.active && !body?._replay)) throw new ApiError(400, `${prod.name} is not sold as a ${u.name}`)
+        const packsMilli = Math.round(Number(it.qtyMilli) || 0)
+        if (packsMilli < 1000 || packsMilli % 1000 !== 0) throw new ApiError(422, `${u.name} is sold in whole packs`)
+        if (it.unitPriceCents !== undefined && Number(it.unitPriceCents) !== u.priceCents) throw new ApiError(400, "a pack's price cannot be changed at the till")
+        const base = (packsMilli / 1000) * u.factorMilli
+        if (base > MAX_QTY_MILLI) throw new ApiError(422, 'quantity exceeds maximum')
+        if (prod.trackStock && base > prod.stockQtyMilli && !body?._replay) throw new ApiError(400, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
+        lines.push({ product: prod, qtyMilli: base, unitPriceCents: Math.round((u.priceCents * 1000) / u.factorMilli), calcQty: packsMilli, calcPrice: u.priceCents, unit: u, packsMilli })
+        continue
+      }
       // v1.8.0: integer milli-units — 1000 = one unit, min 1 milli.
       const qtyMilli = Math.round(Number(it.qtyMilli) || 0)
       if (qtyMilli < 1 || qtyMilli > MAX_QTY_MILLI) throw new ApiError(400, 'quantity out of range (1 milli to 100k units)')
@@ -1731,22 +2183,32 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (prod.trackStock && qtyMilli > prod.stockQtyMilli && !body?._replay) throw new ApiError(400, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
       let unit = prod.priceCents
       if (it.unitPriceCents !== undefined && Number(it.unitPriceCents) !== prod.priceCents) {
-        if (!perms.includes('payments.override_price')) throw new ApiError(403, 'price override needs permission')
+        if (!perms.includes('payments.override_price') && !laybySale) throw new ApiError(403, 'price override needs permission')
         unit = Math.max(0, Number(it.unitPriceCents))
       }
-      lines.push({ product: prod, qtyMilli, unitPriceCents: unit })
+      lines.push({ product: prod, qtyMilli, unitPriceCents: unit, calcQty: qtyMilli, calcPrice: unit })
     }
-    // idempotent replay (offline sync)
+    // idempotent replay (offline sync); v1.15: the same id with a
+    // different basket is a different sale (services/offline_tabs.go).
+    const fingerprint = body?.clientUuid ? demoFingerprint(body) : ''
     if (body?.clientUuid) {
       const existing = d.orders.find((o) => o.clientUuid === body.clientUuid)
-      if (existing) return orderDTO(existing) as T
+      if (existing) {
+        if (existing.fingerprint && existing.fingerprint !== fingerprint) throw new ApiError(409, DEMO_ID_REUSED)
+        return orderDTO(existing) as T
+      }
     }
     const taxPercent = Number(d.settings.tax_percent) || 16
     const taxIncluded = (d.settings.tax_included ?? 'true') === 'true'
-    const t = cartTotals(lines.map((l) => ({ qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents, vatRate: demoVat(l.product).vatRate })), taxPercent, taxIncluded)
+    const t = cartTotals(lines.map((l) => ({ qtyMilli: l.calcQty, unitPriceCents: l.calcPrice, vatRate: demoVat(l.product).vatRate })), taxPercent, taxIncluded)
     const rawMethod = body?.paymentMethod
+    if (rawMethod === 'layby' && !laybySale) throw new ApiError(400, 'a lay-by sale is finished from the Lay-by screen')
+    if (laybySale && (body?.discountCents || body?.redeemPoints || (Array.isArray(body?.splitPayments) && body.splitPayments.length))) {
+      throw new ApiError(400, 'a lay-by sale takes no discount, points or split payment')
+    }
     const method =
-      rawMethod === 'mpesa' ? 'mpesa'
+      laybySale ? 'layby'
+      : rawMethod === 'mpesa' ? 'mpesa'
       : rawMethod === 'account' ? 'account'
       : rawMethod === 'credit' ? 'credit'
       : rawMethod === 'paystack' ? 'paystack'
@@ -1764,7 +2226,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!cid) throw new ApiError(400, `${wantPoints > 0 ? 'redeeming points' : method === 'credit' ? 'store credit' : 'tab'} checkout needs a customer`)
       tabCustomer = d.customers.find((x) => x.id === cid)
       if (!tabCustomer) throw new ApiError(404, 'customer not found')
-      if (!tabCustomer.active) throw new ApiError(409, 'customer is inactive')
+      if (!tabCustomer.active && !(body?._replay && method === 'account')) throw new ApiError(409, 'customer is inactive')
     }
     // Order-level discount (server parity: permission-gated, must stay
     // below the subtotal; tax is recomputed on the discounted subtotal).
@@ -1775,8 +2237,16 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     if (discount > 0 && !perms.includes('payments.apply_discount')) {
       throw new ApiError(403, 'applying a discount requires payments.apply_discount permission')
     }
+    // v1.15 discount cap (services/limits.go)
+    if (discount > 0) {
+      const capPct = demoCap(d.roles.find((r) => r.id === user.roleId)?.maxDiscountPct, d.settings.discount_cap_pct)
+      if (capPct > 0 && discount * 100 > capPct * t.subtotal) {
+        demoApprove(d, user, perms, 'limits.override', body,
+          `A ${Math.round((discount * 100) / t.subtotal)}% discount is over the ${capPct}% this till allows. A supervisor needs to approve it.`)
+      }
+    }
     // v1.11 per-line VAT (server parity: money.ComputeLines)
-    const vatLines = lines.map((l) => ({ amountCents: lineTotalCents(l.unitPriceCents, l.qtyMilli), rate: demoVat(l.product).vatRate }))
+    const vatLines = lines.map((l) => ({ amountCents: lineTotalCents(l.calcPrice, l.calcQty), rate: demoVat(l.product).vatRate }))
     let priced = computeLines(vatLines, discount, 0, taxIncluded)
     let taxCents = priced.taxCents
     const totalCents = priced.totalCents
@@ -1860,13 +2330,14 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       subtotalCents: t.subtotal, taxCents: taxCents, totalCents: payable,
       cashierId: user.id, customerName: tabCustomer ? tabCustomer.name : String(body?.customerName || ''),
       customerId: tabCustomer ? tabCustomer.id : 0, note: String(body?.note || ''),
-      clientUuid: String(body?.clientUuid || ''), discrepancy: false,
+      clientUuid: String(body?.clientUuid || ''), discrepancy: false, fingerprint,
       // Offline replay keeps the sale's real time (server parity, H3).
       createdAt: body?._replay && body?.offlineCapturedAt ? String(body.offlineCapturedAt) : nowIso(), paidAt: '', voidedAt: '', voidReason: '',
       items: lines.map((l, i) => ({
         id: d.seq.item++, productId: l.product.id, name: l.product.name, sku: l.product.sku,
         qtyMilli: l.qtyMilli, unitPriceCents: l.unitPriceCents,
-        lineTotalCents: lineTotalCents(l.unitPriceCents, l.qtyMilli),
+        lineTotalCents: lineTotalCents(l.calcPrice, l.calcQty),
+        ...(l.unit ? { unitName: l.unit.name, unitFactorMilli: l.unit.factorMilli, unitQtyMilli: l.packsMilli } : {}),
         costCents: l.product.costCents || 0, // v1.7 cost snapshot, as the server does
         // v1.11 per-line VAT frozen on the line, as the server does
         taxType: demoVat(l.product).vatType, taxRate: vatLines[i].rate,
@@ -1932,6 +2403,21 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       id: d.seq.pay++, orderId: o.id, method: method as 'cash' | 'mpesa' | 'account', mode: mode as string, amountCents: payable,
       status: 'PENDING' as const, phone: '', mpesaReceipt: '', checkoutRequestId: '',
       resultDesc: '', discrepancy: false, createdAt: nowIso(), completedAt: '',
+    }
+    if (method === 'layby') {
+      const lc = d.customers.find((c) => c.id === Number(body?.customerId))
+      if (lc) {
+        o.customerId = lc.id
+        o.customerName = lc.name
+      }
+      pay.mode = ''
+      ;(pay as any).method = 'layby'
+      o.payments.push(pay)
+      d.orders.push(o)
+      completeOrder(o.id, { method: 'cash', mode: '' })
+      audit(user.id, user.username, 'CHECKOUT_LAYBY', 'order', o.number, `lay-by ${String(body?.note || '')}`)
+      persist()
+      return orderDTO(o) as T
     }
     if (method === 'account') {
       const c = tabCustomer!
@@ -2082,6 +2568,26 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     persist()
     return orderDTO(o) as T
   }
+  // v1.15: M-Pesa prompt for a tab from the customer screen. The demo has
+  // no phone to prompt, so the customer "pays" at once.
+  const settleStkMatch = p.match(/^\/orders\/(\d+)\/settle-stk$/)
+  if (m === 'POST' && settleStkMatch) {
+    requirePerm(perms, 'pos.sell')
+    const o = d.orders.find((x) => x.id === Number(settleStkMatch[1]))
+    if (!o) throw new ApiError(404, 'order not found')
+    if (o.status !== 'PENDING') throw new ApiError(409, `this tab is already ${o.status}`)
+    const tabPay = o.payments.find((pay) => pay.method === 'account' && pay.status === 'PENDING')
+    if (!tabPay || !o.customerId) throw new ApiError(409, 'order has no pending tab payment')
+    const norm = String(body?.phone || '').replace(/[\s-]/g, '').replace(/^\+/, '').replace(/^0/, '254')
+    if (!/^254[17]\d{8}$/.test(norm)) throw new ApiError(400, 'customer phone: a valid Safaricom number is required')
+    tabPay.mode = 'stk'
+    tabPay.phone = norm
+    completeOrder(o.id, { method: 'mpesa', mode: 'stk', receipt: 'DEMO' + Math.random().toString(36).slice(2, 8).toUpperCase() })
+    postLedger(o.customerId, o.id, 'payment', -tabPay.amountCents, 0, `tab settled ${o.number}`, user.id)
+    audit(user.id, user.username, 'TAB_SETTLED', 'order', o.number, 'mpesa prompt')
+    persist()
+    return orderDTO(o) as T
+  }
   const settleMatch = p.match(/^\/orders\/(\d+)\/settle$/)
   if (m === 'POST' && settleMatch) {
     requirePerm(perms, 'pos.sell')
@@ -2129,6 +2635,201 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
 
   // ---- parked (held) sales ----
+  // ---------- v1.15 add-on webhooks + assistant tokens (server: handlers/assistant.go) ----------
+  if (p === '/webhooks' || p.startsWith('/webhooks/') || p === '/api-tokens' || p.startsWith('/api-tokens/')) {
+    requirePerm(perms, 'settings.manage')
+    const x = d as DemoDBX
+    const hooks = (x.webhooks ||= [])
+    const toks = (x.apiTokens ||= [])
+    if (m === 'GET' && p === '/webhooks') return hooks.map((w) => demoWebhookDTO(w)) as T
+    if (m === 'POST' && p === '/webhooks') {
+      const urlErr = demoWebhookURLError(body?.url)
+      if (urlErr) throw new ApiError(400, urlErr)
+      const ev = demoWebhookEvents(body?.events)
+      if (typeof ev === 'string') throw new ApiError(400, ev)
+      if (hooks.length >= 10) throw new ApiError(400, 'a shop can have up to 10 webhooks')
+      const id = hooks.reduce((n, w) => Math.max(n, w.id), 0) + 1
+      const w: DemoWebhook = { id, url: String(body.url).trim(), secret: 'whsec_' + demoRandHex(32), events: ev, active: true, createdAt: nowIso() }
+      hooks.push(w)
+      audit(user.id, user.username, 'WEBHOOK_ADDED', 'webhook', String(id), w.url.slice(0, 120))
+      persist()
+      return demoWebhookDTO(w, w.secret) as T
+    }
+    const wm = p.match(/^\/webhooks\/(\d+)(\/(secret|test))?$/)
+    if (wm) {
+      const w = hooks.find((h) => h.id === Number(wm[1]))
+      if (!w) throw new ApiError(404, 'not found')
+      if (m === 'PUT' && !wm[2]) {
+        if (String(body?.url || '').trim()) {
+          const urlErr = demoWebhookURLError(body.url)
+          if (urlErr) throw new ApiError(400, urlErr)
+          w.url = String(body.url).trim()
+        }
+        if (body?.events) {
+          const ev = demoWebhookEvents(body.events)
+          if (typeof ev === 'string') throw new ApiError(400, ev)
+          w.events = ev
+        }
+        if (typeof body?.active === 'boolean') w.active = body.active
+        audit(user.id, user.username, 'WEBHOOK_CHANGED', 'webhook', String(w.id), w.url.slice(0, 120))
+        persist()
+        return demoWebhookDTO(w) as T
+      }
+      if (m === 'POST' && wm[3] === 'secret') {
+        w.secret = 'whsec_' + demoRandHex(32)
+        audit(user.id, user.username, 'WEBHOOK_SECRET_CHANGED', 'webhook', String(w.id), '')
+        persist()
+        return demoWebhookDTO(w, w.secret) as T
+      }
+      if (m === 'POST' && wm[3] === 'test') return { queued: true } as T
+      if (m === 'DELETE' && !wm[2]) {
+        x.webhooks = hooks.filter((h) => h.id !== w.id)
+        audit(user.id, user.username, 'WEBHOOK_REMOVED', 'webhook', String(w.id), '')
+        persist()
+        return { deleted: true } as T
+      }
+    }
+    if (m === 'GET' && p === '/api-tokens') return toks.filter((t) => !t.revoked).map((t) => demoTokenDTO(t)) as T
+    if (m === 'POST' && p === '/api-tokens') {
+      const name = String(body?.name || '').trim()
+      if (!name || name.length > 40) throw new ApiError(400, 'give the token a short name (up to 40 letters), like "Claude on my laptop"')
+      if (toks.filter((t) => !t.revoked).length >= 10) throw new ApiError(400, 'a shop can have up to 10 assistant tokens; remove one first')
+      const token = 'lpk_.' + demoRandHex(24)
+      const t: DemoApiToken = { id: toks.reduce((n, k) => Math.max(n, k.id), 0) + 1, name, prefix: token.slice(0, 12), createdBy: user.username, createdAt: nowIso(), lastUsedAt: '', revoked: false }
+      toks.push(t)
+      audit(user.id, user.username, 'API_TOKEN_CREATED', 'api_token', '', name)
+      persist()
+      return demoTokenDTO(t, token) as T
+    }
+    const tm = p.match(/^\/api-tokens\/(\d+)$/)
+    if (tm && m === 'DELETE') {
+      const t = toks.find((k) => k.id === Number(tm[1]) && !k.revoked)
+      if (!t) throw new ApiError(404, 'not found')
+      t.revoked = true
+      audit(user.id, user.username, 'API_TOKEN_REVOKED', 'api_token', String(t.id), '')
+      persist()
+      return { revoked: true } as T
+    }
+  }
+
+  // ---------- v1.15 lay-by (server: handlers/laybys.go) ----------
+  if (m === 'GET' && p === '/layby-config') {
+    requirePerm(perms, 'pos.sell')
+    return { minDepositPct: demoLaybyPct(d) } as T
+  }
+  if (m === 'GET' && p === '/laybys') {
+    requirePerm(perms, 'pos.sell')
+    const x = d as DemoDBX
+    const st = String(q.get('status') || '')
+    const cid = Number(q.get('customerId') || 0)
+    return (x.laybys || [])
+      .filter((l) => (!st || l.status === st) && (!cid || l.customerId === cid))
+      .sort((a, b) => b.id - a.id)
+      .map((l) => laybyDTO(d, l)) as T
+  }
+  if (m === 'POST' && p === '/laybys') {
+    requirePerm(perms, 'pos.sell')
+    const x = d as DemoDBX
+    const cust = d.customers.find((c) => c.id === Number(body?.customerId))
+    if (!cust) throw new ApiError(400, 'a lay-by needs a customer, so you know whose goods are on hold')
+    if (!cust.active) throw new ApiError(409, 'customer is inactive')
+    const raw: any[] = Array.isArray(body?.items) ? body.items : []
+    if (raw.length === 0) throw new ApiError(400, 'a lay-by needs at least one item')
+    const merged = new Map<number, number>()
+    for (const it of raw) {
+      const pid = Math.round(Number(it?.productId) || 0)
+      const qm = Math.round(Number(it?.qtyMilli) || 0)
+      if (pid <= 0 || qm <= 0) throw new ApiError(400, 'each lay-by item needs a product and a quantity')
+      merged.set(pid, (merged.get(pid) || 0) + qm)
+    }
+    const items: DemoLaybyItem[] = []
+    for (const [pid, qm] of merged) {
+      const prod = d.products.find((pp) => pp.id === pid)
+      if (!prod || !prod.active) throw new ApiError(400, 'product not found or inactive')
+      if (prod.isGiftCard) throw new ApiError(400, `${prod.name} is a gift card and can't go on lay-by`)
+      if (prod.trackBatches) throw new ApiError(400, `${prod.name} is tracked by batch and can't go on lay-by yet`)
+      if (qm > MAX_QTY_MILLI) throw new ApiError(422, 'quantity exceeds maximum')
+      if (!prod.allowFraction && qm % 1000 !== 0) throw new ApiError(422, `${prod.name} sells whole units only, ask for a whole quantity`)
+      if (prod.trackStock && qm > prod.stockQtyMilli) throw new ApiError(409, `insufficient stock for ${prod.name} (${fmtQty(prod.stockQtyMilli)} left)`)
+      items.push({
+        id: (d.seq as any).laybyRow++, productId: prod.id, name: prod.name, qtyMilli: qm,
+        unitPriceCents: prod.priceCents, lineTotalCents: lineTotalCents(prod.priceCents, qm),
+        heldMilli: prod.trackStock ? qm : 0,
+      })
+    }
+    const taxIncluded = (d.settings.tax_included ?? 'true') === 'true'
+    const total = computeLines(
+      items.map((it) => {
+        const prod = d.products.find((pp) => pp.id === it.productId)!
+        return { amountCents: it.lineTotalCents, rate: demoVat(prod).vatRate }
+      }), 0, 0, taxIncluded).totalCents
+    const deposit = Math.round(Number(body?.depositCents) || 0)
+    const minDep = Math.ceil((total * demoLaybyPct(d)) / 100)
+    if (deposit <= 0 || deposit < minDep) throw new ApiError(400, `the deposit must be at least ${minDep} (the shop asks for ${demoLaybyPct(d)}%)`)
+    if (deposit >= total) throw new ApiError(400, 'that covers the whole price, so ring it up as a normal sale')
+    const due = String(body?.dueDate || '')
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new ApiError(400, 'the due date must look like 2027-01-31')
+    const tender = demoLaybyTender(d, perms, body)
+    for (const it of items) if (it.heldMilli > 0) adjustStock(it.productId, -it.heldMilli)
+    const seqNo = (d.seq as any).layby++
+    const l: DemoLayby = {
+      id: seqNo, number: 'LB' + String(seqNo).padStart(5, '0'), customerId: cust.id, customerName: cust.name,
+      status: 'OPEN', totalCents: total, paidCents: deposit, dueDate: due, note: String(body?.note || '').slice(0, 300),
+      orderId: 0, createdByName: user.fullName || user.username, createdAt: nowIso(), closedAt: '', cancelReason: '', keptCents: 0,
+      items, payments: [{ id: (d.seq as any).laybyRow++, amountCents: deposit, ...tender, userName: user.fullName || user.username, createdAt: nowIso() }],
+    }
+    x.laybys = [...(x.laybys || []), l]
+    audit(user.id, user.username, 'LAYBY_CREATED', 'layby', l.number, `total ${total} deposit ${deposit}`)
+    persist()
+    return laybyDTO(d, l) as T
+  }
+  const laybyMatch = p.match(/^\/laybys\/(\d+)(\/(payments|complete|cancel))?$/)
+  if (laybyMatch) {
+    const x = d as DemoDBX
+    const l = (x.laybys || []).find((y) => y.id === Number(laybyMatch[1]))
+    const act = laybyMatch[3] || ''
+    if (m === 'GET' && !act) {
+      requirePerm(perms, 'pos.sell')
+      if (!l) throw new ApiError(404, 'lay-by not found')
+      return laybyDTO(d, l) as T
+    }
+    if (m === 'POST' && act) {
+      requirePerm(perms, act === 'cancel' ? 'pos.void' : 'pos.sell')
+      if (!l) throw new ApiError(404, 'lay-by not found')
+      if (l.status !== 'OPEN') throw new ApiError(409, `this lay-by is already ${l.status === 'COMPLETED' ? 'collected' : 'cancelled'}`)
+      if (act === 'payments') {
+        const amt = Math.round(Number(body?.amountCents) || 0)
+        if (amt <= 0) throw new ApiError(400, 'enter the amount the customer is paying')
+        if (amt > l.totalCents - l.paidCents) throw new ApiError(400, `that is more than the ${l.totalCents - l.paidCents} still owed`)
+        const tender = demoLaybyTender(d, perms, body)
+        l.paidCents += amt
+        l.payments.push({ id: (d.seq as any).laybyRow++, amountCents: amt, ...tender, userName: user.fullName || user.username, createdAt: nowIso() })
+        audit(user.id, user.username, 'LAYBY_PAYMENT', 'layby', l.number, `paid ${amt}`)
+        persist()
+        const completeError = l.paidCents >= l.totalCents ? await demoCompleteLayby(l) : ''
+        return { ...laybyDTO(d, l), ...(completeError ? { completeError } : {}) } as T
+      }
+      if (act === 'complete') {
+        if (l.paidCents < l.totalCents) throw new ApiError(409, `this lay-by still owes ${l.totalCents - l.paidCents}`)
+        const completeError = await demoCompleteLayby(l)
+        return { ...laybyDTO(d, l), ...(completeError ? { completeError } : {}) } as T
+      }
+      // cancel
+      const reason = String(body?.reason || '').trim()
+      if (!reason) throw new ApiError(400, 'give a reason for cancelling the lay-by')
+      const refund = Math.round(Number(body?.refundCents) || 0)
+      if (refund < 0 || refund > l.paidCents) throw new ApiError(400, `the refund must be from 0 to the ${l.paidCents} paid`)
+      for (const it of l.items) if (it.heldMilli > 0) { adjustStock(it.productId, it.heldMilli); it.heldMilli = 0 }
+      if (refund > 0) l.payments.push({ id: (d.seq as any).laybyRow++, amountCents: -refund, method: 'cash', reference: 'refund', userName: user.fullName || user.username, createdAt: nowIso() })
+      l.status = 'CANCELLED'
+      l.cancelReason = reason.slice(0, 200)
+      l.keptCents = l.paidCents - refund
+      l.closedAt = nowIso()
+      audit(user.id, user.username, 'LAYBY_CANCELLED', 'layby', l.number, `refund ${refund} kept ${l.keptCents}`)
+      persist()
+      return laybyDTO(d, l) as T
+    }
+  }
   if (m === 'GET' && p === '/held-sales') {
     requirePerm(perms, 'pos.hold')
     const x = d as DemoDBX
@@ -2392,9 +3093,34 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         if (prod && prod.trackStock && Number(it.qtyMilli) > prod.stockQtyMilli) short.push(`${prod.name} went below zero stock`)
       }
       try {
-        const o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        let reused = false
+        let o: DemoOrder
+        try {
+          o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        } catch (e: any) {
+          if (!(e instanceof ApiError && e.message === DEMO_ID_REUSED)) throw e
+          // The id belongs to a different sale: record this one under an
+          // id of its own (stable, so a resend lands on the same row).
+          reused = true
+          req.clientUuid = `${String(r.clientUuid).slice(0, 48)}~${demoFingerprint(req).slice(0, 12)}`
+          o = await demoRequest<DemoOrder>('POST', '/api/v1/orders/checkout', req)
+        }
         const res: (typeof results)[number] = { clientUuid: r.clientUuid, orderId: o.id, orderNumber: o.number, status: o.status }
         const live = load().orders.find((x) => x.id === o.id)
+        const review: string[] = []
+        if (reused) review.push('This offline sale arrived with the id of a different sale. It was recorded as its own sale; check it is not a double.')
+        if (req.paymentMethod === 'account' && r.offlineCapturedAt) {
+          const cap = demoOfflineTabCap(d)
+          const cust = d.customers.find((x) => x.id === Number(r.customerId))
+          if (cap === 0) review.push('tab sale was rung up offline while offline tabs are turned off')
+          else if (o.totalCents > cap) review.push(`offline tab sale of KES ${(o.totalCents / 100).toFixed(2)} is over the offline tab limit of KES ${(cap / 100).toFixed(2)}`)
+          if (cust && !cust.active) review.push(`${cust.name} was made inactive before this offline tab sale arrived`)
+        }
+        if (review.length && live) {
+          live.discrepancy = true
+          res.needsReview = true
+          res.reviewNote = 'Recorded, but check it in Sales: ' + review.join(', ')
+        }
         if (code && o.status === 'PENDING') {
           try {
             const done = await demoRequest<DemoOrder>('POST', `/api/v1/orders/${o.id}/manual`, { receiptCode: code })
@@ -2444,6 +3170,47 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     audit(user.id, user.username, 'CUSTOMER_CREATED', 'customer', String(c.id), name)
     persist()
     return customerDTO(c) as T
+  }
+  // v1.15 receivables (services/receivables.go)
+  if (m === 'GET' && p === '/receivables/ageing') {
+    requirePerm(perms, 'customers.view')
+    const rows = d.customers.filter((c) => c.balanceCents > 0).map((c) => demoAgeCustomer(d, c))
+    rows.sort((a, b) => b.buckets.over90 - a.buckets.over90 || b.oldestDays - a.oldestDays || b.balanceCents - a.balanceCents)
+    const totals = { current: 0, d31to60: 0, d61to90: 0, over90: 0 }
+    for (const r of rows) for (const k of Object.keys(totals) as (keyof typeof totals)[]) totals[k] += r.buckets[k]
+    return { asOf: nowIso(), totals, customers: rows } as T
+  }
+  const stmtMatch = p.match(/^\/customers\/(\d+)\/statement$/)
+  if (m === 'GET' && stmtMatch) {
+    requirePerm(perms, 'customers.view')
+    const c = d.customers.find((x) => x.id === Number(stmtMatch[1]))
+    if (!c) throw new ApiError(404, 'customer not found')
+    const to = q.get('to') || new Date().toISOString().slice(0, 10)
+    const from = q.get('from') || new Date(Date.parse(to) - 30 * 86400000).toISOString().slice(0, 10)
+    if (from > to) throw new ApiError(400, 'the start date is after the end date')
+    const rows = d.ledger.filter((e) => e.customerId === c.id && e.amountCents !== 0).sort((a, b) => a.id - b.id)
+    let opening = 0
+    for (const e of rows) if (e.createdAt.slice(0, 10) < from) opening += e.amountCents
+    let bal = opening, charges = 0, payments = 0
+    const lines = rows.filter((e) => e.createdAt.slice(0, 10) >= from && e.createdAt.slice(0, 10) <= to).map((e) => {
+      bal += e.amountCents
+      if (e.amountCents > 0) charges += e.amountCents
+      else payments -= e.amountCents
+      const num = e.orderId ? d.orders.find((o) => o.id === e.orderId)?.number : ''
+      const label = e.kind === 'charge' ? 'Sale on account' : e.kind === 'payment' ? 'Payment' : e.kind === 'opening' ? 'Opening balance' : 'Adjustment'
+      return {
+        at: e.createdAt, kind: e.kind, description: num ? `${label} ${num}` : label, orderId: e.orderId || undefined,
+        chargeCents: Math.max(e.amountCents, 0), paidCents: Math.max(-e.amountCents, 0), balanceCents: bal,
+      }
+    })
+    const openTabs = d.orders
+      .filter((o) => o.customerId === c.id && o.status === 'PENDING')
+      .flatMap((o) => o.payments.filter((pay) => pay.method === 'account' && pay.status === 'PENDING')
+        .map((pay) => ({ orderId: o.id, number: o.number, amountCents: pay.amountCents, createdAt: o.createdAt })))
+    return {
+      customer: customerDTO(c), from, to, openingCents: opening, chargesCents: charges, paymentsCents: payments,
+      closingCents: bal, lines, ageing: demoAgeCustomer(d, c).buckets, openTabs,
+    } as T
   }
   const custMatch = p.match(/^\/customers\/(\d+)(\/(ledger|payments|adjustments))?$/)
   if (custMatch) {
@@ -2610,16 +3377,29 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       const prod = d.products.find((x) => x.id === Number(it.productId))
       if (!prod || !prod.active) throw new ApiError(400, `product ${it.productId} not found or inactive`)
       // v1.8.0: milli quantities — any positive amount up to the cap.
-      const qtyMilli = Math.round(Number(it.qtyMilli) || 0)
+      let qtyMilli = Math.round(Number(it.qtyMilli) || 0)
       if (!(qtyMilli > 0) || qtyMilli > MAX_QTY_MILLI) throw new ApiError(400, 'quantity must be positive (max 100k units)')
-      const cost = Math.max(0, Math.round(Number(it.costCents)) || 0)
+      let cost = Math.max(0, Math.round(Number(it.costCents)) || 0)
       const expiryDate = String(it?.expiryDate || '')
       if (expiryDate !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) throw new ApiError(400, 'expiry date must be YYYY-MM-DD (or empty)')
+      // v1.15: bought by the pack — qty counts packs, cost is per pack;
+      // stored in base units with the exact pack total (server parity).
+      let lineTotal = lineTotalCents(cost, qtyMilli)
+      let pack: ProductUnit | undefined
+      if (it.unitId) {
+        pack = (d.productUnits ?? []).find((x) => x.id === Number(it.unitId))
+        if (!pack || pack.productId !== prod.id) throw new ApiError(400, 'that pack is not a pack of ' + prod.name)
+        if (qtyMilli % 1000 !== 0) throw new ApiError(422, `${pack.name} is bought in whole packs`)
+        lineTotal = (qtyMilli / 1000) * cost
+        qtyMilli = (qtyMilli / 1000) * pack.factorMilli
+        cost = Math.round((cost * 1000) / pack.factorMilli)
+      }
       o.items.push({
         id: d.seq.poItem++, poId: o.id, productId: prod.id, name: prod.name, sku: prod.sku,
-        qtyMilli, costCents: cost, lineTotalCents: lineTotalCents(cost, qtyMilli),
+        qtyMilli, costCents: cost, lineTotalCents: lineTotal,
         expiryDate: expiryDate || undefined,
         batchNo: String(it?.batchNo || '').trim().slice(0, 80) || undefined,
+        ...(pack ? { unitName: pack.name, unitFactorMilli: pack.factorMilli } : {}),
       })
     }
     o.subtotalCents = o.items.reduce((s, i) => s + i.lineTotalCents, 0)
@@ -2945,6 +3725,55 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     requirePerm(perms, 'settings.manage')
     throw new ApiError(422, 'this till is already connected to a business in LedgerPOS Cloud')
   }
+  // v1.15 eTIMS supplier invoices, imports and notices: sample lists held in
+  // memory (never sent anywhere); decisions last until the page reloads.
+  if (p.startsWith('/etims/supplier-invoices') || p.startsWith('/etims/imports')) {
+    const kra = demoKraLists(d)
+    const isInv = p.startsWith('/etims/supplier-invoices')
+    if (m === 'GET') {
+      requirePerm(perms, 'suppliers.view')
+      return (isInv ? kra.invoices : kra.imports) as T
+    }
+    requirePerm(perms, 'suppliers.manage')
+    if (p.endsWith('/refresh')) return { new: 0, total: isInv ? kra.invoices.length : kra.imports.length } as T
+    const dm = p.match(/^\/etims\/(supplier-invoices|imports)\/(\d+)\/decide$/)
+    if (m === 'POST' && dm) {
+      const req = body as { decision?: string; lines?: Record<string, number>; productId?: number }
+      if (req.decision !== 'accept' && req.decision !== 'reject') throw new ApiError(422, 'choose accept or reject')
+      const status = req.decision === 'accept' ? 'accepted' : 'rejected'
+      if (isInv) {
+        const inv = kra.invoices.find((v) => v.id === Number(dm[2]))
+        if (!inv) throw new ApiError(404, 'not found')
+        if (inv.status !== 'new') throw new ApiError(422, `this supplier invoice was already ${inv.status}`)
+        for (const l of inv.lines) {
+          const pid = Number(req.lines?.[String(l.seq)] || l.productId)
+          if (!pid) throw new ApiError(422, `match line ${l.seq} (${l.name}) to one of your products first`)
+          l.productId = pid
+        }
+        Object.assign(inv, { status, purchaseNo: 1, decidedBy: user.username, decidedAt: nowIso(), error: '' })
+        audit(user.id, user.username, `ETIMS_PURCHASE_${req.decision.toUpperCase()}`, 'etims_supplier_invoice', String(inv.id), 'demo')
+        return inv as T
+      }
+      const it = kra.imports.find((v) => v.id === Number(dm[2]))
+      if (!it) throw new ApiError(404, 'not found')
+      if (it.status !== 'new') throw new ApiError(422, `this import line was already ${it.status}`)
+      if (req.decision === 'accept' && !req.productId) throw new ApiError(422, 'match the import to one of your products first')
+      Object.assign(it, { status, productId: req.productId || 0, decidedBy: user.username, decidedAt: nowIso() })
+      return { ok: true } as T
+    }
+  }
+  if (p.startsWith('/etims/notices')) {
+    requirePerm(perms, 'settings.manage')
+    const kra = demoKraLists(d)
+    if (m === 'GET') return kra.notices as T
+    if (m === 'POST' && p === '/etims/notices/refresh') return { new: 0, total: kra.notices.length } as T
+    const rm = p.match(/^\/etims\/notices\/(\d+)\/read$/)
+    if (m === 'POST' && rm) {
+      const n = kra.notices.find((v) => v.id === Number(rm[1]))
+      if (n && !n.readAt) n.readAt = nowIso()
+      return { ok: true } as T
+    }
+  }
   // v1.10 KRA eTIMS — the demo pretends to be a connected TEST device; no
   // sale is ever sent anywhere.
   if (p.startsWith('/etims/')) {
@@ -2958,6 +3787,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
           mrcNo: 'WIS01000001', defaultClsCd: d.settings.etims_cls || '', nextInvoiceNo: 1,
         } : { connected: false },
         signed: 0, pending: 0, failed: 0, lastError: '',
+        readiness: demoKraReadiness(d, on),
       }
     }
     if (m === 'GET' && p === '/etims/classes') {
@@ -2992,6 +3822,43 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     if (m === 'POST' && p === '/etims/retry') return { requeued: 0 } as T
     if (m === 'POST' && p === '/etims/disable') { d.settings.etims_enabled = 'false'; persist(); return st() as T }
   }
+  // ---------- v1.15 Safaricom code check (server: services/mpesa_safaricom.go) ----------
+  // The demo keeps only the non-secret parts and never contacts Safaricom.
+  if (p === '/payments/code-check' && (m === 'GET' || m === 'PUT')) {
+    requirePerm(perms, 'settings.manage')
+    const st = d.settings as Record<string, string>
+    const view = () => {
+      const on = st.demo_sfc_enabled === 'true'
+      return {
+        linked: true, enabled: on, environment: st.demo_sfc_env === 'sandbox' ? 'sandbox' : 'production',
+        shortcode: on ? st.demo_sfc_short || '' : '', identifierType: st.demo_sfc_type === '2' ? 2 : 4,
+        initiator: on ? st.demo_sfc_initiator || '' : '', hasKeys: on, hasCredential: on, waiting: 0, lastProblem: '',
+      }
+    }
+    if (m === 'GET') return view() as T
+    const req = (body || {}) as { enabled?: boolean; environment?: string; shortcode?: string; identifierType?: number; initiator?: string; consumerKey?: string; consumerSecret?: string; securityCredential?: string }
+    if (!req.enabled) {
+      for (const k of ['demo_sfc_enabled', 'demo_sfc_short', 'demo_sfc_initiator', 'demo_sfc_env', 'demo_sfc_type']) delete st[k]
+      persist()
+      return view() as T
+    }
+    const short = String(req.shortcode || '').replace(/\s/g, '')
+    const initiator = String(req.initiator || '').trim()
+    const env = req.environment || 'production'
+    const it = req.identifierType || 4
+    if (!/^\d{5,10}$/.test(short)) throw new ApiError(422, 'enter the short code or till number the keys belong to')
+    if (env !== 'production' && env !== 'sandbox') throw new ApiError(422, 'unknown Safaricom environment')
+    if (it !== 2 && it !== 4) throw new ApiError(422, 'unknown number type')
+    if (!initiator || initiator.length > 60) throw new ApiError(422, 'enter the initiator name from the M-Pesa portal')
+    const had = st.demo_sfc_enabled === 'true'
+    if (!had && !(req.consumerKey?.trim() && req.consumerSecret?.trim() && req.securityCredential?.trim())) {
+      throw new ApiError(422, 'enter the consumer key, consumer secret and security credential')
+    }
+    Object.assign(st, { demo_sfc_enabled: 'true', demo_sfc_short: short, demo_sfc_initiator: initiator, demo_sfc_env: env, demo_sfc_type: String(it) })
+    audit(user.id, user.username, 'SAFARICOM_CODE_CHECK_SAVED', 'settings', '', 'on for ' + short)
+    persist()
+    return view() as T
+  }
   if (m === 'GET' && p === '/payments/profile') {
     requirePerm(perms, 'settings.manage')
     return {
@@ -3003,19 +3870,24 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
   if (m === 'PUT' && p === '/payments/profile') {
     requirePerm(perms, 'settings.manage')
-    const req = body as { stkMode?: string; tillNumber?: string; paybillNumber?: string; displayName?: string; orgShortcode?: string }
+    const req = body as { stkMode?: string; tillNumber?: string; paybillNumber?: string; displayName?: string; orgShortcode?: string; tumaEmail?: string; tumaApiKey?: string }
     const digits = (v?: string) => (v || '').replace(/\s/g, '')
     for (const v of [req.tillNumber, req.paybillNumber, req.orgShortcode]) {
       if (!/^\d{0,10}$/.test(digits(v))) throw new ApiError(422, 'till, paybill and short code are digits only (up to 10)')
     }
     if (req.stkMode === 'own' && !digits(req.orgShortcode)) throw new ApiError(422, 'enter the short code M-Pesa prompts should pay')
+    const tumaEmail = (req.tumaEmail || '').trim().toLowerCase()
+    if (req.stkMode === 'tuma' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(tumaEmail)) throw new ApiError(422, 'enter the email of your Tuma account')
+    if ((req.tumaApiKey || '').trim().length > 200) throw new ApiError(422, 'that Tuma API key is too long')
     d.settings.till_number = digits(req.tillNumber)
     d.settings.paybill_number = digits(req.paybillNumber)
     audit(user.id, user.username, 'PAYMENT_PROFILE_SAVED', 'settings', '', req.stkMode || 'manual')
     persist()
     const own = req.stkMode === 'own'
+    const tuma = req.stkMode === 'tuma'
     return {
-      stkMode: own ? 'own' : 'manual', stkAvailable: false,
+      stkMode: own ? 'own' : tuma ? 'tuma' : 'manual', stkAvailable: false,
+      tumaEmail: tuma ? tumaEmail : '', hasTumaKey: tuma && !!(req.tumaApiKey || '').trim(),
       tillNumber: d.settings.till_number, paybillNumber: d.settings.paybill_number,
       displayName: (req.displayName || '').slice(0, 40), orgShortcode: own ? digits(req.orgShortcode) : '',
       ownRequested: own, ownVerified: false, hasPasskey: false, linked: true,
@@ -3251,13 +4123,31 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const cash = d.orders
       .filter((o) => o.status === 'PAID' && o.payments[0].method === 'cash' && o.paidAt >= shift.openedAt)
       .reduce((s, o) => s + o.totalCents, 0)
-    shift.expectedCents = shift.openingFloatCents + cash
-    shift.countedCents = Math.max(0, Number(body?.countedCents) || 0)
-    shift.varianceCents = shift.countedCents - shift.expectedCents
+    const counts = (body?.counts || null) as Record<string, number> | null
+    const counted = counts && Object.keys(counts).length ? countTotalCents(counts) : Math.max(0, Number(body?.countedCents) || 0)
+    const expected = shift.openingFloatCents + cash
+    const variance = counted - expected
+    const limit = Number(d.settings.cashup_variance_limit_cents) || 0
+    let signoff = ''
+    if (limit > 0 && Math.abs(variance) > limit) {
+      signoff = demoApprove(d, user, perms, 'shifts.signoff', body,
+        `The drawer is ${variance > 0 ? 'over' : 'short'} by KES ${(Math.abs(variance) / 100).toLocaleString()}, more than the KES ${(limit / 100).toLocaleString()} allowed. A supervisor needs to sign off.`)
+    }
+    shift.expectedCents = expected
+    shift.countedCents = counted
+    shift.varianceCents = variance
+    ;(shift as any).countDetail = counts ? cleanCounts(counts) : undefined
+    ;(shift as any).signoffBy = signoff || undefined
+    ;(shift as any).closeNote = String(body?.note || '').slice(0, 300) || undefined
     shift.closedAt = nowIso()
     audit(user.id, user.username, 'SHIFT_CLOSED', 'shift', String(shift.id), `variance ${(shift.varianceCents / 100).toFixed(2)}`)
     persist()
     return shift as T
+  }
+  if (m === 'GET' && p === '/approvers') {
+    const perm = q.get('perm') || ''
+    return d.users.filter((u) => u.active && u.pin && (d.roles.find((r) => r.id === u.roleId)?.permissions || []).includes(perm))
+      .map((u) => ({ id: u.id, username: u.username, fullName: u.fullName || u.username, roleName: d.roles.find((r) => r.id === u.roleId)?.name || '' })) as T
   }
   if (m === 'GET' && p === '/shifts/current') {
     const shift = d.shifts.find((s) => s.userId === user.id && !s.closedAt)
@@ -3474,7 +4364,10 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     for (const k of body?.permissions || []) {
       if (!FULL_PERMS.some((pc) => pc.key === k)) throw new ApiError(400, 'unknown permission: ' + k)
     }
-    const role = { id: d.seq.role++, name, description: String(body?.description || ''), permissions: [...(body?.permissions || [])], system: false }
+    const role = {
+      id: d.seq.role++, name, description: String(body?.description || ''), permissions: [...(body?.permissions || [])], system: false,
+      ...demoRoleCaps(body),
+    }
     d.roles.push(role)
     audit(user.id, user.username, 'ROLE_CREATED', 'role', String(role.id), name)
     persist()
@@ -3492,6 +4385,9 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!role.system && body?.name) role.name = String(body.name)
       if (body?.description !== undefined) role.description = String(body.description)
       role.permissions = [...(body?.permissions || role.permissions)]
+      const caps = demoRoleCaps(body)
+      if (body?.maxDiscountPct !== undefined) role.maxDiscountPct = caps.maxDiscountPct
+      if (body?.maxWriteoffCents !== undefined) role.maxWriteoffCents = caps.maxWriteoffCents
       audit(user.id, user.username, 'ROLE_UPDATED', 'role', String(role.id), `${role.permissions.length} permissions`)
       persist()
       return roleDTO(role) as T
@@ -3520,6 +4416,10 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         throw new ApiError(400, 'unknown setting key: ' + k)
       }
       if (String(v).length > 500) throw new ApiError(400, 'value too long for key: ' + k)
+    }
+    for (const [k, v] of Object.entries(values)) {
+      const bad = demoScaleSettingError(k, String(v))
+      if (bad) throw new ApiError(400, bad)
     }
     const changed: string[] = []
     for (const [k, v] of Object.entries(values)) {

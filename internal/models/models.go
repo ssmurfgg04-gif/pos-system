@@ -33,6 +33,7 @@ const (
 	MethodAccount  = "account"  // charge to a customer tab (customer credit)
 	MethodCredit   = "credit"   // pay from prepaid store credit balance
 	MethodPaystack = "paystack" // card / mobile money via Paystack checkout
+	MethodLayby    = "layby"    // v1.15: a finished lay-by, paid earlier in instalments
 
 	// Store-credit ledger kinds (customer_ledger.kind). Store credit is
 	// money the shop OWES the customer (prepaid) — the mirror of the
@@ -101,13 +102,18 @@ type TokenResponse struct {
 }
 
 type Role struct {
-	ID          int64            `json:"id"`
-	Name        string           `json:"name"`
-	Description string           `json:"description"`
-	Permissions []string         `json:"permissions"`
-	System      bool             `json:"system"`
-	HomePage    string           `json:"homePage"`            // landing route after login ("" = permission cascade)
-	Dashboard   *DashboardConfig `json:"dashboard,omitempty"` // per-role dashboard tailoring
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions"`
+	System      bool     `json:"system"`
+	HomePage    string   `json:"homePage"` // landing route after login ("" = permission cascade)
+	// v1.15 caps (0 = no cap from this role): the biggest order discount
+	// in whole percent, and the biggest write-off value in cents, that
+	// someone with this role may give without a supervisor's PIN.
+	MaxDiscountPct   int64            `json:"maxDiscountPct"`
+	MaxWriteoffCents int64            `json:"maxWriteoffCents"`
+	Dashboard        *DashboardConfig `json:"dashboard,omitempty"` // per-role dashboard tailoring
 }
 
 // DashboardConfig lets an admin tailor what each role sees: which nav
@@ -165,6 +171,9 @@ type CheckoutItem struct {
 	// whole-unit line is qtyMilli=2000; 250 g of a kilo-sold product is 250.
 	QtyMilli       int64 `json:"qtyMilli" binding:"required,min=1"`
 	UnitPriceCents int64 `json:"unitPriceCents"` // optional override (permission-gated)
+	// v1.15: sell as a pack. QtyMilli then counts packs (2000 = 2 crates)
+	// and the price is the pack's; no override on a pack line.
+	UnitID int64 `json:"unitId,omitempty"`
 }
 
 type CheckoutRequest struct {
@@ -192,6 +201,16 @@ type CheckoutRequest struct {
 	OfflineCashierID  int64  `json:"offlineCashierId,omitempty"`  // who rang it up
 	// Replay is set by Service.Sync only — never from JSON.
 	Replay bool `json:"-"`
+
+	// v1.15: a supervisor's PIN when the discount is over this role's or
+	// this till's cap.
+	ApproverID  int64  `json:"approverId,omitempty"`
+	ApproverPIN string `json:"approverPin,omitempty"`
+
+	// LaybyID is set by Service.CompleteLayby only — never from JSON. The
+	// sale is a lay-by being collected: its prices were locked when it
+	// opened and the money was paid in instalments.
+	LaybyID int64 `json:"-"`
 }
 
 // SplitLeg is one tender in a mixed payment. Loyalty redemption is NOT a
@@ -217,6 +236,11 @@ type OrderItem struct {
 	TaxRate   float64 `json:"taxRate"`   // VAT percent
 	TaxCents  int64   `json:"taxCents"`  // the line's share of the order VAT
 	PaidCents int64   `json:"paidCents"` // paid for the line, VAT incl., after discount + points
+	// v1.15 packs: the pack the line was sold as. QtyMilli stays in base
+	// units (stock, returns, KRA); UnitQtyMilli is the pack count.
+	UnitName        string `json:"unitName,omitempty"`
+	UnitFactorMilli int64  `json:"unitFactorMilli,omitempty"`
+	UnitQtyMilli    int64  `json:"unitQtyMilli,omitempty"`
 }
 
 // QtyDisplay renders a milli-unit quantity for receipts/documents: whole
@@ -439,6 +463,9 @@ type POItem struct {
 	// products (a received line BECOMES a lot).
 	ExpiryDate string `json:"expiryDate"`
 	BatchNo    string `json:"batchNo"`
+	// v1.15: the pack it was bought as (QtyMilli/CostCents are per base unit).
+	UnitName        string `json:"unitName,omitempty"`
+	UnitFactorMilli int64  `json:"unitFactorMilli,omitempty"`
 }
 
 type PurchaseOrder struct {
@@ -568,6 +595,11 @@ type Shift struct {
 	VarianceCents     int64  `json:"varianceCents"`
 	OpenedAt          string `json:"openedAt"`
 	ClosedAt          string `json:"closedAt"`
+	// v1.15.0 cash-up: notes and coins counted (shillings -> how many),
+	// who signed off a variance over the limit, and the cashier's note.
+	CountDetail map[string]int64 `json:"countDetail,omitempty"`
+	SignoffBy   string           `json:"signoffBy,omitempty"`
+	CloseNote   string           `json:"closeNote,omitempty"`
 }
 
 // ---- Design board ----
@@ -933,6 +965,9 @@ type PaymentConfig struct {
 	// (M7) — the same values Checkout caps redemption with.
 	LoyaltyPointCents int `json:"loyaltyPointCents"`
 	LoyaltyMaxPercent int `json:"loyaltyMaxPercent"`
+	// v1.15: most one customer may take on their tab while the till is
+	// offline (0 = offline tab sales are off).
+	OfflineTabCapCents int64 `json:"offlineTabCapCents"`
 }
 
 func FmtTime(t time.Time) string {
@@ -1026,6 +1061,8 @@ const (
 	MoveTransferOut    = "TRANSFER_OUT"    // v1.12.0: sent to another shop of the business
 	MoveTransferIn     = "TRANSFER_IN"     // v1.12.0: received from another shop
 	MoveTransferReturn = "TRANSFER_RETURN" // v1.12.0: a cancelled/refused transfer back on the shelf
+	MoveLaybyHold      = "LAYBY_HOLD"      // v1.15: set aside for a customer's lay-by
+	MoveLaybyRelease   = "LAYBY_RELEASE"   // v1.15: lay-by goods back (cancelled, or collected and sold)
 )
 
 // StockMovement is one audited stock change.

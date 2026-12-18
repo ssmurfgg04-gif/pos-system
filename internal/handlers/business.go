@@ -54,6 +54,34 @@ func (h *H) PaymentProfileSet(c *gin.Context) {
 	h.ok(c, out)
 }
 
+// SafaricomCheckGet (settings.manage) — v1.15: whether typed M-Pesa codes
+// are checked with Safaricom (the shop's own Daraja app).
+func (h *H) SafaricomCheckGet(c *gin.Context) {
+	h.ok(c, h.svc(c).SafaricomCheckGet())
+}
+
+// SafaricomCheckSet (settings.manage) — the owner saves the Daraja keys
+// (kept in the cloud, never on the till) or turns the check off.
+func (h *H) SafaricomCheckSet(c *gin.Context) {
+	p := h.principal(c)
+	var body services.SafaricomCheckUpdate
+	if err := c.ShouldBindJSON(&body); err != nil {
+		h.fail(c, 400, err.Error())
+		return
+	}
+	out, err := h.svc(c).SafaricomCheckSet(body)
+	if err != nil {
+		h.fail(c, 422, err.Error())
+		return
+	}
+	what := "off"
+	if out.Enabled {
+		what = "on for " + out.Shortcode
+	}
+	h.svc(c).Audit(p.ID, p.Username, "SAFARICOM_CODE_CHECK_SAVED", "settings", "", what)
+	h.ok(c, out)
+}
+
 // joinRefusal maps the fresh-till guard to 409 (state conflict, not bad input).
 func joinRefusal(err error) int {
 	if errors.Is(err, services.ErrTillHasShopData) {

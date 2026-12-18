@@ -55,6 +55,7 @@ var accountingKeys = []struct {
 	{"receivable", "Customer tabs (accounts receivable)", AccountRef{"Accounts Receivable (A/R)", "610"}},
 	{"store_credit", "Store credit owed to customers", AccountRef{"Customer deposits", "CREDIT"}},
 	{"gift_cards", "Gift cards not yet spent", AccountRef{"Gift cards outstanding", "GIFT"}},
+	{"layby_deposits", "Lay-by money held for customers", AccountRef{"Customer deposits", "CREDIT"}},
 	{"sales", "Sales", AccountRef{"Sales", "200"}},
 	{"vat", "VAT output", AccountRef{"VAT Payable", "820"}},
 	{"cogs", "Cost of goods sold", AccountRef{"Cost of Goods Sold", "310"}},
@@ -250,6 +251,8 @@ func (s *Service) journalDay(date string, acc map[string]AccountRef) (*JournalDa
 				b.dr("receivable", v, "Sales on customer tabs")
 			case "credit":
 				b.dr("store_credit", v, "Sales paid from store credit")
+			case "layby":
+				b.dr("layby_deposits", v, "Lay-by goods collected")
 			default:
 				b.dr("cash", v, "Sales paid in cash")
 			}
@@ -380,6 +383,41 @@ func (s *Service) journalDay(date string, acc map[string]AccountRef) (*JournalDa
 	b.cr("receivable", writeOffs, "Tab corrections / write-offs")
 	b.dr("receivable", opening, "Opening tab balances")
 	b.cr("opening", opening, "Opening tab balances")
+
+	// ---- lay-by money (v1.15) ----
+	// Instalments are money held for the customer until the goods are
+	// collected (the sale then draws on it above); a refund on cancel
+	// hands it back, and what the shop keeps on cancel is income.
+	var lbCashIn, lbMpesaIn, lbCashOut int64
+	lbrows, err := s.db.Query(s.db.Rebind(`SELECT method, amount_cents FROM layby_payments WHERE created_at >= ? AND created_at < ?`), from, to)
+	if err != nil {
+		return nil, err
+	}
+	for lbrows.Next() {
+		var m string
+		var amt int64
+		if lbrows.Scan(&m, &amt) != nil {
+			continue
+		}
+		switch {
+		case amt < 0:
+			lbCashOut += -amt
+		case m == "mpesa":
+			lbMpesaIn += amt
+		default:
+			lbCashIn += amt
+		}
+	}
+	lbrows.Close()
+	lbKept := q1(`SELECT COALESCE(SUM(kept_cents),0) FROM laybys WHERE status = 'CANCELLED' AND closed_at >= ? AND closed_at < ?`, from, to)
+	b.dr("cash", lbCashIn, "Lay-by payments in cash")
+	b.cr("layby_deposits", lbCashIn, "Lay-by payments in cash")
+	b.dr("mpesa", lbMpesaIn, "Lay-by payments by M-Pesa")
+	b.cr("layby_deposits", lbMpesaIn, "Lay-by payments by M-Pesa")
+	b.dr("layby_deposits", lbCashOut, "Lay-by money handed back")
+	b.cr("cash", lbCashOut, "Lay-by money handed back")
+	b.dr("layby_deposits", lbKept, "Lay-by money kept on cancel")
+	b.cr("sales", lbKept, "Lay-by money kept on cancel")
 
 	day := &JournalDay{Date: date, Number: "POS-" + strings.ReplaceAll(date, "-", ""), Lines: b.lines}
 	if day.Lines == nil {

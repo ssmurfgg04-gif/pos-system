@@ -67,6 +67,8 @@ func paymentWord(pm models.Payment) string {
 			return "Paid M-Pesa"
 		}
 		return "M-Pesa (pending)"
+	case "layby":
+		return "Paid by lay-by"
 	case "credit":
 		if !done {
 			return "Store credit (pending)"

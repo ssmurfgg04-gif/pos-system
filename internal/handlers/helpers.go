@@ -181,6 +181,12 @@ func (h *H) mapErr(c *gin.Context, err error) {
 	if err == nil {
 		return
 	}
+	// v1.15: a step over a limit asks for a supervisor's PIN.
+	var ae *services.ApprovalError
+	if errors.As(err, &ae) {
+		h.failWith(c, 403, gin.H{"error": ae.Error(), "needsApproval": true, "permission": ae.Perm})
+		return
+	}
 	msg := strings.ToLower(err.Error())
 	switch {
 	case errors.Is(err, services.ErrNotFound), errors.Is(err, sql.ErrNoRows):
@@ -197,15 +203,17 @@ func (h *H) mapErr(c *gin.Context, err error) {
 		errors.Is(err, services.ErrLoyaltyPoints),
 		errors.Is(err, services.ErrOverpayment),
 		errors.Is(err, services.ErrShiftOpen),
-		errors.Is(err, services.ErrSTKPromptBusy):
+		errors.Is(err, services.ErrSTKPromptBusy),
+		errors.Is(err, services.ErrClientUUIDReused),
+		errors.Is(err, services.ErrLaybyClosed):
 		h.fail(c, 409, err.Error())
 	case strings.Contains(msg, "phone"), strings.Contains(msg, "receipt code"),
 		strings.Contains(msg, "invalid payment"), strings.Contains(msg, "quantity"),
 		strings.Contains(msg, "invalid design status"), strings.Contains(msg, "invalid payment mode"),
 		strings.Contains(msg, "out of range"), strings.Contains(msg, "must be positive"),
 		strings.Contains(msg, "exceeds maximum"),
-		strings.Contains(msg, "whole units"),
-		strings.Contains(msg, "too many lines"):
+		strings.Contains(msg, "whole units"), strings.Contains(msg, "whole packs"),
+		strings.Contains(msg, "too many lines"), strings.Contains(msg, "scale label"):
 		h.fail(c, 422, err.Error())
 	case strings.Contains(msg, "needs a customer"):
 		h.fail(c, 400, err.Error())

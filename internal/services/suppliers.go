@@ -113,6 +113,9 @@ type POItemInput struct {
 	CostCents  int64
 	ExpiryDate string
 	BatchNo    string
+	// v1.15: bought by the pack. QtyMilli then counts packs and CostCents
+	// is the cost of one pack; the line is stored in base units.
+	UnitID int64
 }
 
 // CreatePO drafts a PENDING purchase order (no stock movement until receive).
@@ -173,18 +176,45 @@ func (s *Service) CreatePO(supplierID int64, items []POItemInput, note string, p
 		if active != 1 {
 			return nil, fmt.Errorf("product %d is inactive", it.ProductID)
 		}
-		if it.CostCents > 0 && it.QtyMilli > math.MaxInt64/it.CostCents {
-			return nil, fmt.Errorf("line total overflow")
+		var unitName string
+		var unitFactor int64
+		line := int64(0)
+		if it.UnitID > 0 {
+			u, err := s.productUnit(it.UnitID)
+			if err != nil {
+				return nil, err
+			}
+			if u.ProductID != it.ProductID {
+				return nil, fmt.Errorf("pack %d is not a pack of %s: %w", it.UnitID, name, ErrInvalidInput)
+			}
+			if it.QtyMilli%models.MilliPerUnit != 0 {
+				return nil, fmt.Errorf("%s is bought in whole packs", u.Name)
+			}
+			packs := it.QtyMilli / models.MilliPerUnit
+			if packs > models.MaxOrderQtyMilli/u.FactorMilli {
+				return nil, fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
+			}
+			if it.CostCents > 0 && packs > math.MaxInt64/it.CostCents {
+				return nil, fmt.Errorf("line total overflow")
+			}
+			line = packs * it.CostCents
+			unitName, unitFactor = u.Name, u.FactorMilli
+			it.QtyMilli = packs * u.FactorMilli
+			it.CostCents = (it.CostCents*models.MilliPerUnit + u.FactorMilli/2) / u.FactorMilli
+		} else {
+			if it.CostCents > 0 && it.QtyMilli > math.MaxInt64/it.CostCents {
+				return nil, fmt.Errorf("line total overflow")
+			}
+			line = milliLineTotal(it.CostCents, it.QtyMilli)
 		}
-		line := milliLineTotal(it.CostCents, it.QtyMilli)
 		subtotal += line
 		if subtotal < 0 {
 			return nil, fmt.Errorf("order total overflow")
 		}
 		if _, err := tx.Exec(s.db.Rebind(`
-                        INSERT INTO purchase_order_items (po_id, product_id, name, sku, qty_milli, qty, cost_cents, line_total_cents, expiry_date, batch_no)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			poID, it.ProductID, name, sku, it.QtyMilli, it.QtyMilli/1000, it.CostCents, line, it.ExpiryDate, truncStr(strings.TrimSpace(it.BatchNo), 80)); err != nil {
+                        INSERT INTO purchase_order_items (po_id, product_id, name, sku, qty_milli, qty, cost_cents, line_total_cents, expiry_date, batch_no, unit_name, unit_factor_milli)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			poID, it.ProductID, name, sku, it.QtyMilli, it.QtyMilli/1000, it.CostCents, line, it.ExpiryDate, truncStr(strings.TrimSpace(it.BatchNo), 80), unitName, unitFactor); err != nil {
 			return nil, err
 		}
 	}
@@ -214,7 +244,8 @@ func (s *Service) GetPO(poID int64) (*models.PurchaseOrder, error) {
 	}
 	o.SupplierName = supplierName
 	rows, err := s.db.Query(s.db.Rebind(`
-                SELECT id, po_id, product_id, name, sku, qty_milli, cost_cents, line_total_cents, COALESCE(expiry_date,''), COALESCE(batch_no,'')
+                SELECT id, po_id, product_id, name, sku, qty_milli, cost_cents, line_total_cents, COALESCE(expiry_date,''), COALESCE(batch_no,''),
+                        COALESCE(unit_name,''), COALESCE(unit_factor_milli,0)
                 FROM purchase_order_items WHERE po_id = ? ORDER BY id`), poID)
 	if err != nil {
 		return nil, err
@@ -224,7 +255,7 @@ func (s *Service) GetPO(poID int64) (*models.PurchaseOrder, error) {
 	for rows.Next() {
 		var it models.POItem
 		if err := rows.Scan(&it.ID, &it.POID, &it.ProductID, &it.Name,
-			&it.SKU, &it.QtyMilli, &it.CostCents, &it.LineTotalCents, &it.ExpiryDate, &it.BatchNo); err != nil {
+			&it.SKU, &it.QtyMilli, &it.CostCents, &it.LineTotalCents, &it.ExpiryDate, &it.BatchNo, &it.UnitName, &it.UnitFactorMilli); err != nil {
 			return nil, err
 		}
 		o.Items = append(o.Items, it)
@@ -270,7 +301,8 @@ func (s *Service) ListPOs() ([]models.PurchaseOrder, error) {
 		args[i] = id
 	}
 	irows, err := s.db.Query(s.db.Rebind(`
-                SELECT id, po_id, product_id, name, sku, qty_milli, cost_cents, line_total_cents, COALESCE(expiry_date,''), COALESCE(batch_no,'')
+                SELECT id, po_id, product_id, name, sku, qty_milli, cost_cents, line_total_cents, COALESCE(expiry_date,''), COALESCE(batch_no,''),
+                        COALESCE(unit_name,''), COALESCE(unit_factor_milli,0)
                 FROM purchase_order_items WHERE po_id IN (`+strings.Join(holders, ",")+`) ORDER BY id`), args...)
 	if err != nil {
 		return nil, err
@@ -279,7 +311,7 @@ func (s *Service) ListPOs() ([]models.PurchaseOrder, error) {
 	for irows.Next() {
 		var it models.POItem
 		if err := irows.Scan(&it.ID, &it.POID, &it.ProductID, &it.Name,
-			&it.SKU, &it.QtyMilli, &it.CostCents, &it.LineTotalCents, &it.ExpiryDate, &it.BatchNo); err != nil {
+			&it.SKU, &it.QtyMilli, &it.CostCents, &it.LineTotalCents, &it.ExpiryDate, &it.BatchNo, &it.UnitName, &it.UnitFactorMilli); err != nil {
 			return nil, err
 		}
 		if o, ok := byID[it.POID]; ok {

@@ -130,8 +130,17 @@ func scanMovements(rows *sql.Rows) ([]models.StockMovement, error) {
 // write-off across ACTIVE lots, nearest expiry first; non-batch products
 // take the plain projection path.
 func (s *Service) DisposeProduct(productID, qtyMilli int64, reason, note string, batchID int64, p *auth.Principal) (map[string]any, error) {
+	return s.DisposeProductApproved(productID, qtyMilli, reason, note, batchID, p, Approval{})
+}
+
+// DisposeProductApproved is DisposeProduct with a supervisor's PIN for a
+// write-off worth more than the cap (v1.15).
+func (s *Service) DisposeProductApproved(productID, qtyMilli int64, reason, note string, batchID int64, p *auth.Principal, a Approval) (map[string]any, error) {
 	if qtyMilli <= 0 {
 		return nil, fmt.Errorf("%w: disposal quantity must be positive", ErrInvalidInput)
+	}
+	if err := s.checkWriteoffCap(p, productID, qtyMilli, batchID, a); err != nil {
+		return nil, err
 	}
 	switch reason {
 	case "expired", "spoilt", "lost", "damaged", "other":

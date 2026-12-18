@@ -231,6 +231,8 @@ type EtimsStatus struct {
 	CloudError string         `json:"cloudError,omitempty"`
 	// BranchWarning (v1.14.1): this team looks like more than one branch.
 	BranchWarning string `json:"branchWarning,omitempty"`
+	// Readiness (v1.15.0): the owner's "ready for KRA" score.
+	Readiness *KraReadiness `json:"readiness,omitempty"`
 }
 
 func (s *Service) EtimsStatusNow() EtimsStatus {
@@ -250,6 +252,8 @@ func (s *Service) EtimsStatusNow() EtimsStatus {
 		st.Device, _ = out["device"].(map[string]any)
 		s.cacheEtimsDevice(st.Device)
 	}
+	r := s.KraReadinessFor(st)
+	st.Readiness = &r
 	return st
 }
 

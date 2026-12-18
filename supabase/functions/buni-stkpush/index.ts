@@ -35,7 +35,14 @@
 //   manual / anything else → 409 stk_not_available: the till falls back to
 //            "pay to our till number + enter the code", so another business's
 //            money can never land on the platform's till.
+//   tuma   → v1.15: the shop's own Tuma account (tuma.co.ke), once the
+//            platform has verified it live (own_verified). Tuma also takes
+//            Airtel Money and bank paybills on its side. The result comes
+//            back through tuma-callback into the same event table, so the
+//            till claims it exactly like a Buni result.
 // A failed lookup fails CLOSED (503): no route, no push.
+import { tumaStkPush } from "../_shared/tuma.ts";
+
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
@@ -74,7 +81,23 @@ type StkRoute = {
   org_passkey: string;
   display_name: string;
   is_platform: boolean;
+  tuma_email?: string;
+  tuma_api_key?: string;
 };
+
+async function saveMapping(row: Record<string, unknown>): Promise<boolean> {
+  const ins = await fetch(`${SB_URL}/rest/v1/buni_pushes`, {
+    method: "POST",
+    headers: {
+      apikey: SB_KEY,
+      Authorization: `Bearer ${SB_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify(row),
+  });
+  return ins.ok;
+}
 
 async function routeFor(team: string): Promise<StkRoute | null> {
   const r = await fetch(`${SB_URL}/rest/v1/rpc/stk_route_for_team`, {
@@ -135,6 +158,49 @@ Deno.serve(async (req) => {
 
   const route = await routeFor(team);
   if (!route) return json({ ok: false, error: "payment route unavailable, try again" }, 503);
+  if (route.stk_mode === "tuma") {
+    // The shop's own Tuma account; only after the platform verified it.
+    if (route.own_verified !== true || !route.tuma_email || !route.tuma_api_key) {
+      return json({
+        ok: false,
+        error: "stk_not_available",
+        message: "Tuma prompts are waiting for verification. Ask the customer to pay your till number and enter the M-Pesa code.",
+      }, 409);
+    }
+    const callbackUrl = (Deno.env.get("TUMA_CALLBACK_URL") ?? "").trim();
+    const cents = Number(b.amount ?? 0);
+    const res = await tumaStkPush(fetch as any, {
+      base: (Deno.env.get("TUMA_API_BASE") ?? "").trim(),
+      email: route.tuma_email,
+      apiKey: route.tuma_api_key,
+      phone: String(b.phone ?? ""),
+      cents,
+      callbackUrl,
+      description: route.display_name ?? "",
+    });
+    if (!res.ok) {
+      const bad = res.error.startsWith("invalid phone") || res.error.startsWith("amount must");
+      return json({ ok: false, error: res.error }, bad ? 400 : callbackUrl ? 502 : 503);
+    }
+    const saved = await saveMapping({
+      checkout_request_id: res.checkoutRequestId,
+      reference: String(b.client_uuid ?? "").slice(0, 64),
+      order_number: String(b.order_number ?? "").slice(0, 40),
+      team_code: team,
+      device_id: String(b.p_device_id ?? ""),
+      amount_cents: Math.round(cents),
+      provider: "tuma",
+    });
+    if (!saved) return json({ ok: false, error: "push mapping unavailable" }, 503);
+    return json({
+      ok: true,
+      merchant_request_id: res.merchantRequestId,
+      checkout_request_id: res.checkoutRequestId,
+      customer_message: res.customerMessage,
+      invoice_number: "",
+    });
+  }
+
   const shared = route.stk_mode === "shared" && route.is_platform === true;
   const own = route.stk_mode === "own" && route.own_verified === true &&
     /^[0-9]{5,10}$/.test(route.org_shortcode ?? "");
@@ -206,24 +272,17 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: "kcb returned no checkout id" }, 502);
   }
   // Push mapping: the callback route back to the pushing team.
-  const ins = await fetch(`${SB_URL}/rest/v1/buni_pushes`, {
-    method: "POST",
-    headers: {
-      apikey: SB_KEY,
-      Authorization: `Bearer ${SB_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal",
-    },
-    body: JSON.stringify({
-      checkout_request_id: checkoutID,
-      reference: clientUUID,
-      order_number: orderNumber,
-      team_code: team,
-      device_id: String(b.p_device_id ?? ""),
-      amount_cents: Math.round(cents),
-    }),
+  const saved = await saveMapping({
+    checkout_request_id: checkoutID,
+    reference: clientUUID,
+    order_number: orderNumber,
+    team_code: team,
+    device_id: String(b.p_device_id ?? ""),
+    amount_cents: Math.round(cents),
+    // provider defaults to 'buni' in the table, so this push still works
+    // on a project that has not run the v1.15 Tuma SQL yet
   });
-  if (!ins.ok) {
+  if (!saved) {
     // Without the mapping the event can't be claimed — fail loudly so the
     // till marks the leg FAILED and the cashier re-pushes.
     return json({ ok: false, error: "push mapping unavailable" }, 503);

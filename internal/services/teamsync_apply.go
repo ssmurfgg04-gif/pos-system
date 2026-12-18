@@ -99,7 +99,13 @@ var configSyncWhitelist = map[string]bool{
 	"loyalty_enabled": true, "loyalty_earn_per_cents": true,
 	"loyalty_point_cents": true, "loyalty_max_percent": true,
 	"credit_enabled": true, "low_stock_threshold": true,
-	"paystack_enabled": true, "paystack_public_key": true,
+	"cashup_variance_limit_cents": true, // v1.15: one limit for every till
+	"offline_tab_cap_cents":       true,
+	"discount_cap_pct":            true, "writeoff_cap_cents": true,
+	// v1.15: scale label formats are the shop's; scale_port is per till.
+	"scale_labels_enabled": true, "scale_label_formats": true, "scale_label_price_decimals": true,
+	"layby_min_deposit_pct": true,
+	"paystack_enabled":      true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
 	brandLogoDataKey: true, // synced logo — applyBrandLogoData materialises the file
 	// v1.14: KRA eTIMS is one connection per store (the cloud signs for
@@ -125,6 +131,9 @@ var configOwnerOnly = map[string]bool{
 	"paystack_enabled": true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
 	"etims_enabled": true, "etims_enabled_at": true, "kra_pin": true, "etims_default_tax": true,
+	// v1.15 controls: a cashier's till must not raise every till's limits.
+	"cashup_variance_limit_cents": true, "discount_cap_pct": true, "writeoff_cap_cents": true,
+	"offline_tab_cap_cents": true,
 }
 
 // configActorTrusted reports whether a config event's author may change
@@ -360,6 +369,8 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		// v1.11 (pointers: an older till's event without them keeps ours)
 		EtimsTaxType *string `json:"etimsTaxType"`
 		EtimsClsCd   *string `json:"etimsClsCd"`
+		// v1.15 (nil from an older till: keep ours)
+		Units *[]syncedUnit `json:"units"`
 	}
 	if err := json.Unmarshal(payload, &pr); err != nil {
 		return err
@@ -408,6 +419,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 			return err
 		}
 		s.applyEtimsFields(localID, pr.EtimsTaxType, pr.EtimsClsCd)
+		if pr.Units != nil {
+			s.applySyncedUnits(localID, *pr.Units)
+		}
 		if pr.StockSet {
 			_, err = s.db.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = ?, stock_qty = ? / 1000 WHERE id = ?`), pr.StockQtyMilli, pr.StockQtyMilli, localID)
 		}
@@ -428,6 +442,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		var id int64
 		if s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), sku).Scan(&id) == nil {
 			s.applyEtimsFields(id, pr.EtimsTaxType, pr.EtimsClsCd)
+			if pr.Units != nil {
+				s.applySyncedUnits(id, *pr.Units)
+			}
 		}
 	}
 	return err
@@ -664,6 +681,10 @@ type orderEventItem struct {
 	TaxRate   float64 `json:"taxRate,omitempty"`
 	TaxCents  int64   `json:"taxCents,omitempty"`
 	PaidCents int64   `json:"paidCents,omitempty"`
+	// v1.15: the pack the line was sold as (empty for a plain line).
+	UnitName        string `json:"unitName,omitempty"`
+	UnitFactorMilli int64  `json:"unitFactorMilli,omitempty"`
+	UnitQtyMilli    int64  `json:"unitQtyMilli,omitempty"`
 }
 
 type orderEvent struct {
@@ -805,9 +826,11 @@ func (s *Service) applyOrder(payload json.RawMessage) error {
 			s.db.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), it.SKU).Scan(&pid)
 		}
 		if _, err := tx.Exec(s.db.Rebind(`
-                        INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			orderID, pid, it.Name, it.SKU, it.QtyMilli, it.QtyMilli/1000, it.UnitPrice, it.LineTotal, it.CostCents, it.TaxType, it.TaxRate, it.TaxCents, it.PaidCents); err != nil {
+                        INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents,
+                                unit_name, unit_factor_milli, unit_qty_milli)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			orderID, pid, it.Name, it.SKU, it.QtyMilli, it.QtyMilli/1000, it.UnitPrice, it.LineTotal, it.CostCents, it.TaxType, it.TaxRate, it.TaxCents, it.PaidCents,
+			it.UnitName, it.UnitFactorMilli, it.UnitQtyMilli); err != nil {
 			return err
 		}
 	}
@@ -1101,6 +1124,9 @@ func (s *Service) applyShift(payload json.RawMessage) error {
 		Variance     int64  `json:"varianceCents"`
 		OpenedAt     string `json:"openedAt"`
 		ClosedAt     string `json:"closedAt"`
+		CountDetail  string `json:"countDetail"` // v1.15 ("" from older tills)
+		SignoffBy    string `json:"signoffBy"`
+		CloseNote    string `json:"closeNote"`
 	}
 	if err := json.Unmarshal(payload, &ev); err != nil {
 		return err
@@ -1115,9 +1141,10 @@ func (s *Service) applyShift(payload json.RawMessage) error {
 	if err == nil {
 		// Known shift: the only meaningful replay is the remote close.
 		if localClosed == "" && ev.ClosedAt != "" {
-			_, err = s.db.Exec(s.db.Rebind(`UPDATE shifts SET expected_cents = ?, counted_cents = ?, variance_cents = ?, closed_at = ?
+			_, err = s.db.Exec(s.db.Rebind(`UPDATE shifts SET expected_cents = ?, counted_cents = ?, variance_cents = ?, closed_at = ?,
+                                count_detail = ?, signoff_by = ?, close_note = ?
                                 WHERE id = ? AND closed_at = ''`),
-				ev.Expected, ev.Counted, ev.Variance, ev.ClosedAt, existing)
+				ev.Expected, ev.Counted, ev.Variance, ev.ClosedAt, ev.CountDetail, ev.SignoffBy, ev.CloseNote, existing)
 			if err != nil {
 				return err
 			}
@@ -1144,9 +1171,11 @@ func (s *Service) applyShift(payload json.RawMessage) error {
 		return fmt.Errorf("shift %s: no local user to attribute to", ev.ClientUUID)
 	}
 	if _, err := tx.Exec(s.db.Rebind(`
-                INSERT INTO shifts (user_id, opening_float_cents, expected_cents, counted_cents, variance_cents, opened_at, closed_at, client_uuid)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-		uid, ev.OpeningFloat, ev.Expected, ev.Counted, ev.Variance, ev.OpenedAt, ev.ClosedAt, ev.ClientUUID); err != nil {
+                INSERT INTO shifts (user_id, opening_float_cents, expected_cents, counted_cents, variance_cents, opened_at, closed_at, client_uuid,
+                        count_detail, signoff_by, close_note)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		uid, ev.OpeningFloat, ev.Expected, ev.Counted, ev.Variance, ev.OpenedAt, ev.ClosedAt, ev.ClientUUID,
+		ev.CountDetail, ev.SignoffBy, ev.CloseNote); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

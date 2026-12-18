@@ -455,12 +455,17 @@ export interface OrderItem {
   taxRate?: number
   taxCents?: number
   paidCents?: number
+  /** v1.15 packs: the pack the line was sold as. qtyMilli stays in base
+   *  units; unitQtyMilli counts packs (2000 = 2 crates). */
+  unitName?: string
+  unitFactorMilli?: number
+  unitQtyMilli?: number
 }
 
 export interface Payment {
   id: number
   orderId: number
-  method: 'cash' | 'mpesa' | 'account' | 'credit' | 'paystack'
+  method: 'cash' | 'mpesa' | 'account' | 'credit' | 'paystack' | 'layby'
   mode: string
   amountCents: number
   status: string
@@ -549,7 +554,12 @@ export interface EtimsStatus {
   cloudError?: string
   /** v1.14.1: another till of this team calls itself another shop. */
   branchWarning?: string
+  /** v1.15: the owner's "ready for KRA" score out of 100. */
+  readiness?: KraReadiness
 }
+
+export interface ReadinessCheck { key: string; label: string; ok: boolean; points: number; max: number; detail: string }
+export interface KraReadiness { score: number; checks: ReadinessCheck[] }
 
 export interface EtimsClass { code: string; name: string; level: number; taxType: string }
 
@@ -586,7 +596,8 @@ export interface SplitLeg {
 }
 
 export interface CheckoutRequest {
-  items: { productId: number; qtyMilli: number; unitPriceCents?: number }[]
+  /** v1.15: unitId sells the line as that pack (qtyMilli then counts packs). */
+  items: { productId: number; qtyMilli: number; unitPriceCents?: number; unitId?: number }[]
   paymentMethod: 'cash' | 'mpesa' | 'account' | 'credit'
   paymentMode?: 'auto' | 'stk' | 'manual'
   customerPhone?: string
@@ -640,7 +651,15 @@ export interface Shift {
   varianceCents: number
   openedAt: string
   closedAt: string
+  /** v1.15 cash-up: notes and coins counted (shillings -> how many). */
+  countDetail?: Record<string, number>
+  signoffBy?: string
+  closeNote?: string
 }
+
+/** v1.15: a supervisor's PIN for a step over a limit. */
+export interface Approval { approverId: number; approverPin: string }
+export interface Approver { id: number; username: string; fullName: string; roleName: string }
 
 /** X/Z cash-session report (P6): X = live for an open shift, Z = frozen at
  *  close with the counted drawer and signed-off variance. */
@@ -844,6 +863,8 @@ export interface Role {
   permissions: string[]
   system: boolean
   userCount?: number
+  maxDiscountPct?: number
+  maxWriteoffCents?: number
 }
 
 export interface PermissionDef { key: string; group: string; label: string }
@@ -950,6 +971,9 @@ export interface POItem {
   /** v1.8.0: goods-in lot metadata for batch-tracked products. */
   expiryDate?: string
   batchNo?: string
+  /** v1.15: the pack it was bought as (qty and cost are per base unit). */
+  unitName?: string
+  unitFactorMilli?: number
 }
 
 export interface PurchaseOrder {
@@ -1051,7 +1075,7 @@ export interface LedgerEntry {
 export interface HeldSale {
   id: number
   refName: string
-  items: { productId: number; qtyMilli: number; unitPriceCents?: number }[]
+  items: { productId: number; qtyMilli: number; unitPriceCents?: number; unitId?: number }[]
   customerId: number
   customerName: string
   note: string
@@ -1258,4 +1282,168 @@ export interface PaymentConfig {
   /** Shop loyalty rules (M7) — absent on older servers (defaults 100 / 50). */
   loyaltyPointCents?: number
   loyaltyMaxPercent?: number
+  /** v1.15: most one customer may take on their tab while offline (0 = off). */
+  offlineTabCapCents?: number
+}
+
+// ---- v1.15 receivables: debt ageing, statements, M-Pesa tab prompt ----
+export interface AgeingBuckets { current: number; d31to60: number; d61to90: number; over90: number }
+export interface CustomerAgeing {
+  customerId: number
+  name: string
+  phone: string
+  balanceCents: number
+  creditLimitCents: number
+  buckets: AgeingBuckets
+  oldestDays: number
+  lastPaymentAt?: string
+}
+export interface AgeingReport { asOf: string; totals: AgeingBuckets; customers: CustomerAgeing[] }
+export interface StatementLine {
+  at: string
+  kind: string
+  description: string
+  orderId?: number
+  chargeCents: number
+  paidCents: number
+  balanceCents: number
+}
+export interface OpenTab { orderId: number; number: string; amountCents: number; createdAt: string }
+export interface CustomerStatement {
+  customer: Customer
+  from: string
+  to: string
+  openingCents: number
+  chargesCents: number
+  paymentsCents: number
+  closingCents: number
+  lines: StatementLine[]
+  ageing: AgeingBuckets
+  openTabs: OpenTab[]
+}
+
+// v1.15: eTIMS supplier invoices, customs imports and KRA notices.
+export interface SupplierInvoiceLine {
+  seq: number
+  itemCode: string
+  name: string
+  barcode: string
+  qty: number
+  unit: string
+  priceCents: number
+  totalCents: number
+  taxCents: number
+  taxType: string
+  productId: number
+}
+
+export interface SupplierInvoice {
+  id: number
+  supplierTin: string
+  supplierBranch: string
+  supplierInvoiceNo: number
+  supplierName: string
+  salesDate: string
+  totalCents: number
+  taxCents: number
+  status: 'new' | 'accepted' | 'rejected'
+  purchaseNo: number
+  error: string
+  decidedBy: string
+  decidedAt: string
+  lines: SupplierInvoiceLine[]
+}
+
+export interface ImportItem {
+  id: number
+  taskCode: string
+  declarationDate: string
+  declarationNo: string
+  itemSeq: number
+  hsCode: string
+  name: string
+  supplier: string
+  agent: string
+  origin: string
+  qty: number
+  unit: string
+  amount: number
+  currency: string
+  status: 'new' | 'accepted' | 'rejected'
+  productId: number
+  error: string
+  decidedBy: string
+  decidedAt: string
+  kraStatus: string
+}
+
+export interface EtimsNotice {
+  id: number
+  noticeNo: number
+  title: string
+  body: string
+  url: string
+  date: string
+  readAt: string
+}
+
+export interface EtimsRefreshResult {
+  new: number
+  total: number
+}
+
+/** v1.15 packs and pieces: one pack size of a product. */
+export interface ProductUnit {
+  id: number
+  productId: number
+  name: string
+  /** base milli-units in one pack: a crate of 24 = 24000 */
+  factorMilli: number
+  barcode: string
+  /** 0 = bought this way only, not sold */
+  priceCents: number
+  active: boolean
+}
+
+// ---- v1.15 lay-by ----
+export type LaybyStatus = 'OPEN' | 'COMPLETED' | 'CANCELLED'
+export interface LaybyItem {
+  id: number
+  productId: number
+  name: string
+  qtyMilli: number
+  unitPriceCents: number
+  lineTotalCents: number
+  heldMilli: number
+}
+export interface LaybyPayment {
+  id: number
+  amountCents: number
+  method: 'cash' | 'mpesa'
+  reference: string
+  userName: string
+  createdAt: string
+}
+export interface Layby {
+  id: number
+  number: string
+  customerId: number
+  customerName: string
+  status: LaybyStatus
+  totalCents: number
+  paidCents: number
+  balanceCents: number
+  dueDate: string
+  note: string
+  orderId: number
+  orderNumber: string
+  createdByName: string
+  createdAt: string
+  closedAt: string
+  cancelReason: string
+  keptCents: number
+  overdue: boolean
+  items: LaybyItem[]
+  payments: LaybyPayment[]
+  completeError?: string
 }

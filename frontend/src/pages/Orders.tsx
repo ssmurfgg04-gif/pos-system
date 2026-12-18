@@ -14,6 +14,7 @@ import { ReceiptModal } from '../components/Receipt'
 import { useBranding } from '../stores/branding'
 import { centsToAmount, formatMoney, spread } from '../lib/money'
 import { fmtQty } from '../lib/qty'
+import { itemQtyLabel } from '../lib/packs'
 import { toast } from '../stores/toasts'
 import { saleProfit } from '../lib/profit'
 import { ReceiptText, Banknote, Smartphone, AlertTriangle, Printer, BookUser, CreditCard, Wallet, MessageCircle, Briefcase, History, Undo2 } from 'lucide-react'
@@ -38,6 +39,8 @@ export function PaymentLabel({ method }: { method?: string }) {
     <span className="inline-flex items-center gap-1.5"><CreditCard size={14} strokeWidth={2.25} aria-hidden />Card / M-Money</span>
   ) : method === 'credit' ? (
     <span className="inline-flex items-center gap-1.5"><Wallet size={14} strokeWidth={2.25} aria-hidden />Store credit</span>
+  ) : method === 'layby' ? (
+    <span className="inline-flex items-center gap-1.5"><Wallet size={14} strokeWidth={2.25} aria-hidden />Lay-by</span>
   ) : (
     <span>,</span>
   )
@@ -464,7 +467,7 @@ function OrderDrawer({
               <p className="font-semibold text-ink text-[13px]">{i.name}</p>
               <p className="text-[11px] text-ink-subtle">{i.sku}</p>
             </td>
-            <td className="px-3 py-2 tabular">{fmtQty(i.qtyMilli)}</td>
+            <td className="px-3 py-2 tabular">{itemQtyLabel(i)}</td>
             <td className="px-3 py-2 tabular text-ink-muted">{centsToAmount(i.unitPriceCents)}</td>
             <td className="px-3 py-2 tabular font-semibold">{centsToAmount(i.lineTotalCents)}</td>
           </tr>
@@ -1034,7 +1037,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
                   <p className="font-semibold text-ink text-[13px]">{i.name}</p>
                   <p className="text-[11px] text-ink-subtle">{i.sku}</p>
                 </td>
-                <td className="px-3 py-2 tabular text-ink-muted">{fmtQty(i.qtyMilli)}</td>
+                <td className="px-3 py-2 tabular text-ink-muted">{itemQtyLabel(i)}{i.unitName ? ` = ${fmtQty(i.qtyMilli)}` : ''}</td>
                 <td className="px-3 py-2 tabular text-ink-muted">{centsToAmount(i.unitPriceCents)}</td>
                 <td className="px-3 py-2">
                   <Input

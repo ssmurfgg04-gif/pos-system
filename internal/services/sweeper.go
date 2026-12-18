@@ -42,6 +42,10 @@ func (sw *Sweeper) tick(ctx context.Context) {
 	// cloud events for pending/recently-failed legs; the relay funnels
 	// them through the same fail-closed completion guard.
 	s.SweepBuni()
+	// v1.15 add-on webhooks: send what is due, off the sale path.
+	go s.DeliverWebhooks(ctx)
+	// v1.15 typed M-Pesa codes checked with Safaricom (own Daraja app only).
+	go s.SweepSafaricomChecks(ctx)
 	// Collect pending STK payments (rows closed before any provider
 	// calls). Method-filtered to plain mpesa legs: Buni legs
 	// ("BUNI-" prefixed checkouts) are owned by the claim sweep above

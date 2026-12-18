@@ -13,7 +13,9 @@
 // component — one checkout experience everywhere.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, Category, Product } from '../lib/api'
+import { api, Category, Product, ProductUnit } from '../lib/api'
+import { findByBarcode, packBaseMilli } from '../lib/packs'
+import { findScaleLabel, useScale, type ScaleConfig } from '../lib/scaleLabels'
 import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
@@ -25,15 +27,19 @@ import { tierPriceCents } from '../lib/pricing'
 import { lowStockAt } from '../lib/stock'
 import { Button, EmptyState, Input, Modal, Spinner, ErrorBoundary } from '../components/ui'
 import { ProductPhoto } from '../components/ProductPhoto'
+import { CameraScanner } from '../components/CameraScanner'
+import { cameraScanSupported } from '../lib/cameraScan'
 import { CheckoutRail } from '../components/CheckoutRail'
 import { HeldSalesDrawer } from '../components/HeldSalesDrawer'
+import { holdLocally, isNetworkError, localHeldSales, pushLocalHeld } from '../offline/held'
+import { useNet } from '../offline/heartbeat'
 import { ReceiptModal } from '../components/Receipt'
 import { toast } from '../stores/toasts'
 import { onWsEvent, onWsReconnect } from '../ws/client'
 import type { WsEvent } from '../ws/client'
 import { Order } from '../lib/api'
 import {
-  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown,
+  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown, Scale, Camera,
 } from 'lucide-react'
 
 type SortKey = 'featured' | 'name' | 'price-asc' | 'price-desc'
@@ -41,8 +47,12 @@ type SortKey = 'featured' | 'name' | 'price-asc' | 'price-desc'
 export function Pos() {
   const { user } = useAuth()
   const cart = useCart()
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const canCamera = useMemo(() => cameraScanSupported(), [])
   const branding = useBranding((s) => s.branding)
   const [products, setProducts] = useState<Product[] | null>(null)
+  // v1.15 pack sizes on sale (a crate, a bale): their barcodes and prices.
+  const [units, setUnits] = useState<ProductUnit[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const search = usePosSearch((s) => s.query)
   const setSearch = usePosSearch((s) => s.setQuery)
@@ -77,6 +87,14 @@ export function Pos() {
       ])
       setProducts(p)
       setCategories(c)
+      // An older server has no packs; the till still sells pieces.
+      api.get<ProductUnit[]>('/api/v1/product-units')
+        .then((u) => setUnits(Array.isArray(u) ? u : []))
+        .catch(() => setUnits([]))
+      // v1.15 scale labels; an older server has none (keep what we had).
+      api.get<ScaleConfig>('/api/v1/scale/config')
+        .then((c) => useScale.getState().set(c && Array.isArray(c.formats) ? c : null))
+        .catch(() => {})
     } catch (e: any) {
       // Offline is an expected, non-alarming state (banner handles it).
       if (navigator.onLine) toast.error('Could not load products', e?.message)
@@ -110,18 +128,24 @@ export function Pos() {
       .catch(() => setPayConfig(null))
   }, [])
 
+  const online = useNet((s) => s.online)
   // Parked-sale count — refreshes on WS pushes and local park/resume.
   useEffect(() => {
     if (!canHold) return
     const refreshHeld = () => {
-      api.get<import('../lib/api').HeldSale[]>('/api/v1/held-sales')
-        .then((l) => setHeldCount(Array.isArray(l) ? l.length : 0))
-        .catch(() => {}) // offline — the banner already explains
+      // v1.15: sales parked on this till while offline count too; send
+      // them to the server first whenever it answers.
+      pushLocalHeld((body) => api.post('/api/v1/held-sales', body))
+        .catch(() => 0)
+        .then(() => api.get<import('../lib/api').HeldSale[]>('/api/v1/held-sales'))
+        .then((l) => setHeldCount((Array.isArray(l) ? l.length : 0) + localHeldSales().length))
+        .catch(() => setHeldCount(localHeldSales().length)) // offline — the banner already explains
     }
     refreshHeld()
     // Static demo builds have no socket; count refreshes on local actions.
     return onWsEvent('HELD_SALES_UPDATED' as WsEvent, refreshHeld)
-  }, [canHold])
+    // `online` re-runs this on reconnect so sales parked here get sent.
+  }, [canHold, online])
 
   // Global HID barcode scanner listener — no input focus required.
   useEffect(() => {
@@ -139,11 +163,12 @@ export function Pos() {
         const code = buf
         buf = ''
         if (burst && products) {
-          const hit = products.find((p) => p.active && p.barcode && p.barcode === code)
+          const hit = findByBarcode(products, units, code)
           if (hit) {
-            addToCart(hit)
+            if (hit.unit) addPack(hit.product, hit.unit)
+            else addToCart(hit.product)
             if (navigator.vibrate) navigator.vibrate(15)
-          } else {
+          } else if (!addScaleLabel(code)) {
             toast.error('Unknown barcode', code)
           }
           e.preventDefault()
@@ -161,7 +186,7 @@ export function Pos() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products])
+  }, [products, units])
 
   const filtered = useMemo(() => {
     if (!products) return []
@@ -184,21 +209,24 @@ export function Pos() {
   useEffect(() => {
     const q = search.trim()
     if (!q || !products) return
-    const hit = products.find((p) => p.barcode && p.barcode === q)
+    const hit = findByBarcode(products, units, q)
     if (hit) {
-      addWithTier(hit)
+      if (hit.unit) addPack(hit.product, hit.unit)
+      else addWithTier(hit.product)
       setSearch('')
-      toast.success(hit.name, 'Added to cart')
+      toast.success(hit.unit ? `${hit.product.name}, ${hit.unit.name}` : hit.product.name, 'Added to cart')
+    } else if (addScaleLabel(q)) {
+      setSearch('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, products])
+  }, [search, products, units])
 
   const totals = cart.totals()
 
   /** Live quantity of a product in the shared cart in MILLI (0 when absent) —
    *  drives the quantity-aware product card controls. */
   const cartQty = (productId: number) =>
-    cart.lines.find((l) => l.productId === productId)?.qtyMilli ?? 0
+    cart.lines.find((l) => l.productId === productId && !l.unitId)?.qtyMilli ?? 0
 
   // v1.6.3 wholesale tier: every cart add goes through here so a wholesale
   // customer on the sale starts new lines at the product's wholesale price
@@ -209,8 +237,20 @@ export function Pos() {
     cart.add(p, qtyMilli)
     const target = tierPriceCents(p, useCart.getState().priceTier)
     if (target === p.priceCents) return
-    const line = useCart.getState().lines.find((l) => l.productId === p.id)
+    const line = useCart.getState().lines.find((l) => l.productId === p.id && !l.unitId)
     if (line && line.unitPriceCents === p.priceCents) cart.setUnitPrice(p.id, target)
+  }
+
+  /** v1.15: one more pack (a crate, a bale) at the pack price. */
+  const addPack = (p: Product, u: ProductUnit) => {
+    const inCart = useCart.getState().lines
+      .filter((l) => l.productId === p.id)
+      .reduce((n, l) => n + (l.unitFactorMilli ? packBaseMilli(l.qtyMilli, l.unitFactorMilli) : l.qtyMilli), 0)
+    if (p.trackStock && inCart + u.factorMilli > p.stockQtyMilli) {
+      toast.error('Not enough stock', `${p.name}: ${fmtQty(p.stockQtyMilli)} ${unitLabel(p.unit)} on the shelf`)
+      return
+    }
+    cart.add(p, 1000, u)
   }
 
   const addToCart = (p: Product) => {
@@ -220,6 +260,39 @@ export function Pos() {
     }
     addWithTier(p, 1000)
     if (navigator.vibrate) navigator.vibrate(10)
+  }
+
+  /** v1.15: a shop-scale label (weight or price in the barcode). True when
+   *  the code was a scale label, whether or not it could be sold. */
+  const addScaleLabel = (code: string): boolean => {
+    if (!products) return false
+    const sh = findScaleLabel(products, useScale.getState().config, code)
+    if (!sh) return false
+    if ('error' in sh) {
+      toast.error('Scale label', sh.error)
+      return true
+    }
+    addToCartMilli(sh.product, sh.qtyMilli)
+    toast.success(`${sh.product.name}, ${fmtQty(sh.qtyMilli)} ${unitLabel(sh.product.unit)}`, 'Added from the scale label')
+    return true
+  }
+
+  /** A scanned code from the phone camera (v1.15): the same lookup as a
+   *  handheld scanner. Returns a short line for the camera screen. */
+  const scanCode = (code: string): string => {
+    if (!products) return 'Products are still loading'
+    const hit = findByBarcode(products, units, code)
+    if (hit) {
+      if (hit.unit) {
+        addPack(hit.product, hit.unit)
+        return `Added ${hit.product.name}, ${hit.unit.name}`
+      }
+      addToCart(hit.product)
+      return `Added ${hit.product.name}`
+    }
+    if (addScaleLabel(code)) return 'Read a scale label'
+    toast.error('Unknown barcode', code)
+    return `Unknown barcode ${code}`
   }
 
   /** Fraction-aware add: the cashier typed "0.5" on a weighed product. */
@@ -241,20 +314,28 @@ export function Pos() {
     // merging (two merged baskets under one customer is a money bug, not a
     // convenience). The replaced basket is auto-held so nothing is lost.
     if (useCart.getState().lines.length > 0) {
-      const replaced = useCart.getState().lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli }))
+      const replaced = useCart.getState().lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitId: l.unitId }))
       const name = useCart.getState().customerName || 'Replaced basket'
+      const hold = { refName: name, cart: { items: replaced, paymentMethod: 'cash' as const } }
       try {
-        await api.post('/api/v1/held-sales', {
-          refName: name,
-          cart: {
-            items: replaced,
-            paymentMethod: 'cash' as const,
-          },
-        })
+        await api.post('/api/v1/held-sales', hold)
         toast.info('Previous cart held', 'It moved to Held sales, resume or discard it there')
-      } catch {
-        toast.error('Cart not empty', 'Clear or hold the current cart before resuming a held sale')
-        return
+      } catch (e) {
+        // v1.15: offline, keep it on this till instead.
+        let kept = false
+        if (isNetworkError(e)) {
+          try {
+            holdLocally(hold, useAuth.getState().user?.username || '')
+            kept = true
+            toast.info('Previous cart held on this till', 'It moved to Held sales, resume or discard it there')
+          } catch {
+            /* storage full */
+          }
+        }
+        if (!kept) {
+          toast.error('Cart not empty', 'Clear or hold the current cart before resuming a held sale')
+          return
+        }
       }
     }
     useCart.getState().clear()
@@ -268,7 +349,12 @@ export function Pos() {
       // Held items carry no prices — they come back at catalog retail
       // (the tier was reset with the clear above; re-picking the customer
       // re-applies it via the rail's picker).
-      cart.add(p, it.qtyMilli)
+      const u = it.unitId ? units.find((x) => x.id === it.unitId && x.active && x.priceCents > 0) : undefined
+      if (it.unitId && !u) {
+        missing++ // the pack was removed since the sale was held
+        continue
+      }
+      cart.add(p, it.qtyMilli, u)
     }
     if (sale.customerName) cart.setCustomerName(sale.customerName)
     if (sale.note) cart.setNote(sale.note)
@@ -281,6 +367,7 @@ export function Pos() {
     <ErrorBoundary label="checkout-rail" compact>
       <CheckoutRail
         products={products}
+        units={units}
         payConfig={payConfig}
         onOrderPaid={(o) => {
           if (!o) { cart.clear(); setSheetOpen(false); return } // offline-queued sale — start fresh
@@ -327,6 +414,11 @@ export function Pos() {
               autoFocus
             />
           </div>
+          {canCamera && (
+            <Button variant="ghost" onClick={() => setCameraOpen(true)} className="h-11 shrink-0" aria-label="Scan with camera" title="Scan with camera">
+              <Camera size={17} strokeWidth={2.25} aria-hidden />
+            </Button>
+          )}
           <div className="hidden md:block lg:hidden shrink-0">
             <Button variant="primary" onClick={() => setSheetOpen(true)} disabled={cart.lines.length === 0} className="h-11 relative">
               <ShoppingCart size={17} strokeWidth={2.25} aria-hidden />
@@ -476,14 +568,15 @@ export function Pos() {
         </div>
       </Modal>
 
+      <CameraScanner open={cameraOpen} onClose={() => setCameraOpen(false)} onCode={scanCode} />
       <HeldSalesDrawer
         open={heldOpen}
         onClose={() => setHeldOpen(false)}
         onResume={resumeHeld}
         onChanged={() => {
           api.get<import('../lib/api').HeldSale[]>('/api/v1/held-sales')
-            .then((l) => setHeldCount(Array.isArray(l) ? l.length : 0))
-            .catch(() => {})
+            .then((l) => setHeldCount((Array.isArray(l) ? l.length : 0) + localHeldSales().length))
+            .catch(() => setHeldCount(localHeldSales().length))
         }}
       />
 
@@ -533,6 +626,26 @@ function StockBadge({ p }: { p: Product }) {
  *  types "0.5" and the parsed MILLI quantity rides into the cart. */
 function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: number) => void }) {
   const [val, setVal] = useState('')
+  // v1.15: a scale wired to this till fills the weight in.
+  const scaleSet = useScale((s) => !!s.config?.scaleSet)
+  const [weighing, setWeighing] = useState(false)
+  const weigh = async () => {
+    setWeighing(true)
+    try {
+      const r = await api.get<{ weightMilli: number; stable: boolean }>('/api/v1/scale/read')
+      const q = p.unit === 'g' || p.unit === 'ml' ? r.weightMilli * 1000 : r.weightMilli
+      if (!(q > 0)) {
+        toast.error('Nothing on the scale', 'Put the item on the scale and press Weigh again')
+        return
+      }
+      setVal(fmtQty(q))
+      if (!r.stable) toast.error('The scale is still moving', 'Check the weight, or press Weigh again once it settles')
+    } catch (e: any) {
+      toast.error('Couldn’t read the scale', e?.message)
+    } finally {
+      setWeighing(false)
+    }
+  }
   const submit = () => {
     const m = parseQtyInput(val)
     if (m === null) {
@@ -555,6 +668,17 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         className="w-14 min-w-0 bg-transparent text-center font-bold text-[13px] tabular text-ink placeholder:text-ink-subtle/50 outline-none"
       />
       <span className="text-[12px] md:text-[10px] font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
+      {scaleSet && (
+        <button
+          onClick={weigh}
+          disabled={weighing}
+          aria-label={`Weigh ${p.name} on the scale`}
+          title="Weigh on the scale"
+          className="w-11 h-11 md:w-7 md:h-7 rounded-full border border-line-strong text-ink flex items-center justify-center shrink-0 hover:bg-surface-muted disabled:opacity-50"
+        >
+          <Scale size={13} strokeWidth={2.5} aria-hidden />
+        </button>
+      )}
       <button
         onClick={submit}
         aria-label={`Add ${p.name} by weight`}

@@ -70,6 +70,32 @@ type checkoutLine struct {
 	taxRate        float64 // v1.11: VAT percent frozen on the line
 	taxCents       int64   // v1.11: the line's share of the order VAT
 	paidCents      int64   // v1.11: what the customer pays for the line, VAT incl., after discount + points
+	// v1.15 packs: set when the line was sold as a pack. qtyMilli is then
+	// the base quantity (packs × factor) and the line total is exactly
+	// packs × pack price.
+	unitID          int64
+	unitName        string
+	unitFactorMilli int64
+	unitQtyMilli    int64 // packs, in milli (2000 = 2 crates)
+	packPriceCents  int64
+}
+
+// lineKey merges repeated cart lines: the same product sold as pieces and
+// as crates stays two lines.
+type lineKey struct{ productID, unitID int64 }
+
+// setPackQty sets a pack line's pack count and its base quantity.
+func (l *checkoutLine) setPackQty(packsMilli int64) error {
+	if packsMilli%models.MilliPerUnit != 0 {
+		return fmt.Errorf("%s is sold in whole packs", l.unitName)
+	}
+	packs := packsMilli / models.MilliPerUnit
+	if packs > models.MaxOrderQtyMilli/l.unitFactorMilli {
+		return fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
+	}
+	l.unitQtyMilli = packsMilli
+	l.qtyMilli = packs * l.unitFactorMilli
+	return nil
 }
 
 // roundToShilling rounds cents to the nearest whole shilling (M-Pesa STK
@@ -103,9 +129,16 @@ func recordRoundingTx(s *Service, tx *sql.Tx, p *auth.Principal, orderNumber str
 // M-Pesa orders start PENDING and (in auto/stk mode) receive an STK push
 // AFTER commit — network calls never run inside the transaction.
 func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.CheckoutRequest) (*models.Order, error) {
-	// Idempotent replay (offline sync double-submits are the norm).
+	// Idempotent replay (offline sync double-submits are the norm). v1.15:
+	// the same id with a different basket is a different sale, never a
+	// double send — refuse it instead of answering with the old sale.
+	fingerprint := ""
 	if req.ClientUUID != "" {
+		fingerprint = checkoutFingerprint(req)
 		if existing, err := s.GetOrderByClientUUID(req.ClientUUID); err == nil {
+			if s.fingerprintClash(existing.ID, fingerprint) {
+				return nil, ErrClientUUIDReused
+			}
 			return existing, nil
 		}
 	}
@@ -136,7 +169,19 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		default:
 			return nil, fmt.Errorf("invalid payment mode %q", mode)
 		}
+	} else if method == models.MethodLayby {
+		// v1.15: only CompleteLayby rings up a lay-by sale (LaybyID is
+		// never read from JSON); the money was paid in instalments.
+		if req.LaybyID == 0 || replay {
+			return nil, fmt.Errorf("invalid payment method %q", method)
+		}
+		if len(req.SplitPayments) > 0 || req.RedeemPoints > 0 || req.DiscountCents != 0 {
+			return nil, fmt.Errorf("a lay-by sale takes no split, points or discount")
+		}
 	} else if method != models.MethodCash && method != models.MethodAccount && method != models.MethodCredit {
+		return nil, fmt.Errorf("invalid payment method %q", method)
+	}
+	if req.LaybyID != 0 && method != models.MethodLayby {
 		return nil, fmt.Errorf("invalid payment method %q", method)
 	}
 	if method == models.MethodCredit && !s.settings.GetBool("credit_enabled", true) {
@@ -158,7 +203,12 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, err
 		}
 		if !tabCustomer.Active {
-			return nil, fmt.Errorf("customer is inactive")
+			if !replay || method != models.MethodAccount {
+				return nil, fmt.Errorf("customer is inactive")
+			}
+			// v1.15: the goods went home on the tab while the till was
+			// offline; record the debt and let the owner see why.
+			replayNotes = append(replayNotes, fmt.Sprintf("%s was made inactive before this offline tab sale arrived", tabCustomer.Name))
 		}
 	}
 	// Loyalty redemption spends points as payment: always tied to a
@@ -221,21 +271,29 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	if len(req.Items) > models.MaxOrderLines {
 		return nil, fmt.Errorf("too many lines (max %d)", models.MaxOrderLines)
 	}
-	acc := map[int64]checkoutLine{}
-	var orderIdx []int64
+	acc := map[lineKey]checkoutLine{}
+	var orderIdx []lineKey
 	for _, it := range req.Items {
+		key := lineKey{it.ProductID, it.UnitID}
 		if it.QtyMilli <= 0 {
 			return nil, errors.New("quantity must be positive")
 		}
 		if it.QtyMilli > models.MaxOrderQtyMilli {
 			return nil, fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
 		}
-		if prev, ok := acc[it.ProductID]; ok {
+		if prev, ok := acc[key]; ok {
+			if prev.unitID > 0 {
+				if err := prev.setPackQty(prev.unitQtyMilli + it.QtyMilli); err != nil {
+					return nil, err
+				}
+				acc[key] = prev
+				continue
+			}
 			prev.qtyMilli += it.QtyMilli
 			if prev.qtyMilli > models.MaxOrderQtyMilli {
 				return nil, fmt.Errorf("quantity exceeds maximum (%d milli)", models.MaxOrderQtyMilli)
 			}
-			acc[it.ProductID] = prev
+			acc[key] = prev
 			continue
 		}
 		var l checkoutLine
@@ -261,6 +319,34 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		l.trackBatches = batches == 1
 		l.allowFraction = fraction == 1
 		l.isGiftCard = gift == 1
+		if it.UnitID > 0 {
+			// v1.15 pack line: the pack's price, whole packs, no override.
+			// An offline sale already happened, so replay takes a pack
+			// that was switched off since.
+			u, err := s.productUnit(it.UnitID)
+			if err != nil {
+				return nil, err
+			}
+			if u.ProductID != it.ProductID {
+				return nil, fmt.Errorf("pack %d is not a pack of %s: %w", it.UnitID, l.name, ErrInvalidInput)
+			}
+			if u.PriceCents <= 0 || (!u.Active && !replay) {
+				return nil, fmt.Errorf("%s is not sold as a %s: %w", l.name, u.Name, ErrInvalidInput)
+			}
+			if it.UnitPriceCents != 0 && it.UnitPriceCents != u.PriceCents {
+				return nil, fmt.Errorf("a pack's price cannot be changed at the till: %w", ErrInvalidInput)
+			}
+			if l.isGiftCard {
+				return nil, fmt.Errorf("gift cards are not sold in packs: %w", ErrInvalidInput)
+			}
+			l.unitID, l.unitName, l.unitFactorMilli, l.packPriceCents = u.ID, u.Name, u.FactorMilli, u.PriceCents
+			if err := l.setPackQty(it.QtyMilli); err != nil {
+				return nil, err
+			}
+			acc[key] = l
+			orderIdx = append(orderIdx, key)
+			continue
+		}
 		// Price override is a permission-gated feature.
 		if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents && replay && s.productChangedSince(it.ProductID, rc.capturedAt) &&
 			it.UnitPriceCents > 0 && it.UnitPriceCents <= models.MaxPriceCents &&
@@ -273,7 +359,8 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			replayNotes = append(replayNotes, fmt.Sprintf("%s kept its offline price %d (shelf price now %d)", l.name, it.UnitPriceCents, l.unitPriceCents))
 			l.unitPriceCents = it.UnitPriceCents
 		} else if it.UnitPriceCents != 0 && it.UnitPriceCents != l.unitPriceCents {
-			if !p.Can("payments.override_price") {
+			// A lay-by keeps the price it was opened at.
+			if !p.Can("payments.override_price") && req.LaybyID == 0 {
 				return nil, fmt.Errorf("price override requires payments.override_price permission")
 			}
 			if it.UnitPriceCents < 0 || it.UnitPriceCents > models.MaxPriceCents {
@@ -291,12 +378,18 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, fmt.Errorf("%s is sold in whole units", l.name)
 		}
 		l.qtyMilli = it.QtyMilli
-		acc[it.ProductID] = l
-		orderIdx = append(orderIdx, it.ProductID)
+		acc[key] = l
+		orderIdx = append(orderIdx, key)
 	}
 	lines := make([]checkoutLine, 0, len(orderIdx))
-	for _, pid := range orderIdx {
-		lines = append(lines, acc[pid])
+	for _, k := range orderIdx {
+		l := acc[k]
+		if l.unitID > 0 {
+			// The per-base-unit price is for reports and KRA; the line
+			// total below is the exact pack total.
+			l.unitPriceCents = (l.packPriceCents*models.MilliPerUnit + l.unitFactorMilli/2) / l.unitFactorMilli
+		}
+		lines = append(lines, l)
 	}
 
 	// Totals with configurable, VAT-inclusive-by-default math (integer
@@ -314,6 +407,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, errors.New("line total overflow")
 		}
 		l.lineTotalCents = milliLineTotal(l.unitPriceCents, l.qtyMilli)
+		if l.unitID > 0 {
+			packs := l.unitQtyMilli / models.MilliPerUnit
+			if l.packPriceCents > 0 && packs > math.MaxInt64/l.packPriceCents {
+				return nil, errors.New("line total overflow")
+			}
+			l.lineTotalCents = packs * l.packPriceCents
+		}
 		subtotal += l.lineTotalCents
 		if subtotal < 0 {
 			return nil, errors.New("order total overflow")
@@ -331,6 +431,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	}
 	if discount > 0 && !p.Can("payments.apply_discount") {
 		return nil, fmt.Errorf("applying a discount requires payments.apply_discount permission")
+	}
+	// v1.15 discount cap: over this role's or this till's limit needs a
+	// supervisor. An offline sale already happened, so replay records it.
+	if discount > 0 && !replay {
+		if err := s.checkDiscountCap(p, discount, subtotal, Approval{ApproverID: req.ApproverID, ApproverPIN: req.ApproverPIN}); err != nil {
+			return nil, err
+		}
 	}
 	// v1.11 per-line VAT: each line sells at its product's rate (exempt,
 	// zero-rated, 8%, gift cards outside VAT); a sale where every line has
@@ -377,6 +484,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	}
 	// Payable is what changes hands (discount + points already applied).
 	payable := total - redeemCents
+	// v1.15: a tab sale rung up offline is checked against the offline
+	// tab limit; it is recorded either way, flagged when over.
+	if replay && method == models.MethodAccount && tabCustomer != nil && req.OfflineCapturedAt != "" {
+		replayNotes = append(replayNotes, s.offlineTabNotes(payable, tabCustomer.Name)...)
+	}
 	// VAT is the VAT INSIDE what is paid: points reduce it like a discount
 	// (receipt and KRA eTIMS then show the same VAT).
 	if redeemCents > 0 {
@@ -390,6 +502,9 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 
 	immediateCash := method == models.MethodCash
 	immediateCredit := method == models.MethodCredit
+	immediateLayby := method == models.MethodLayby
+	var laybyReleased []laybyRelease
+	laybyNote := ""
 	isManual := method == models.MethodMpesa && mode == models.ModeManual
 
 	// ---- Split / mixed tender (optional multi-leg payment) ----
@@ -491,7 +606,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		// All-instant = single cash/credit OR a split with no async
 		// leg. A split's paymentMethod is only the primary display
 		// method — the legs decide, so ignore the flags when splitting.
-		allInstant := (!isSplit && (immediateCash || immediateCredit)) ||
+		allInstant := (!isSplit && (immediateCash || immediateCredit || immediateLayby)) ||
 			(isSplit && splitAllInstant)
 		status := models.OrderPending
 		paidAt := ""
@@ -504,9 +619,9 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			taxIncludedInt = 1
 		}
 		res, err := tx.Exec(s.db.Rebind(`
-                        INSERT INTO orders (number, status, subtotal_cents, tax_cents, total_cents, tax_percent, tax_included, discount_cents, discount_label, points_redeemed, cashier_id, cashier_name, customer_name, note, client_uuid, created_at, paid_at, customer_id, buyer_pin, invoice_number, device_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, rc.cashierID, rc.cashierName, req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin)
+                        INSERT INTO orders (number, status, subtotal_cents, tax_cents, total_cents, tax_percent, tax_included, discount_cents, discount_label, points_redeemed, cashier_id, cashier_name, customer_name, note, client_uuid, created_at, paid_at, customer_id, buyer_pin, invoice_number, device_id, client_fingerprint)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			number, status, subtotal, tax, payable, pct, taxIncludedInt, discount, truncStr(req.DiscountLabel, 120), redeemSpent, rc.cashierID, rc.cashierName, req.CustomerName, req.Note, req.ClientUUID, now, paidAt, req.CustomerID, strings.ToUpper(strings.TrimSpace(req.BuyerPIN)), number, origin, fingerprint)
 		if err != nil {
 			tx.Rollback()
 			if isUniqueViolation(err) {
@@ -534,9 +649,11 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		itemIDs := make([]int64, len(lines))
 		for li, l := range lines {
 			res, err := tx.Exec(s.db.Rebind(`
-                                INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-				id, l.productID, l.name, l.sku, l.qtyMilli, l.qtyMilli/1000, l.unitPriceCents, l.lineTotalCents, l.costCents, l.taxType, l.taxRate, l.taxCents, l.paidCents)
+                                INSERT INTO order_items (order_id, product_id, name, sku, qty_milli, qty, unit_price_cents, line_total_cents, cost_cents, tax_type, tax_rate, tax_cents, paid_cents,
+                                        unit_name, unit_factor_milli, unit_qty_milli)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+				id, l.productID, l.name, l.sku, l.qtyMilli, l.qtyMilli/1000, l.unitPriceCents, l.lineTotalCents, l.costCents, l.taxType, l.taxRate, l.taxCents, l.paidCents,
+				l.unitName, l.unitFactorMilli, l.unitQtyMilli)
 			if err != nil {
 				tx.Rollback()
 				return nil, err
@@ -690,7 +807,23 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 					return nil, err
 				}
 			}
-		} else if immediateCash || immediateCredit {
+		} else if immediateCash || immediateCredit || immediateLayby {
+			if immediateLayby {
+				// The held goods go back on the shelf and this sale
+				// takes them off again, as an ordinary sale.
+				rel, note, err := s.closeLaybyForSaleTx(tx, p, req.LaybyID, id, payable, now)
+				if err != nil {
+					tx.Rollback()
+					return nil, err
+				}
+				laybyReleased, laybyNote = rel, note
+				if note != "" {
+					if _, err := tx.Exec(s.db.Rebind(`UPDATE orders SET discrepancy = 1 WHERE id = ?`), id); err != nil {
+						tx.Rollback()
+						return nil, err
+					}
+				}
+			}
 			// Fail fast on stock BEFORE taking money.
 			for _, l := range lines {
 				if l.trackStock {
@@ -708,6 +841,9 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			payMethod := "cash"
 			if immediateCredit {
 				payMethod = "credit"
+			}
+			if immediateLayby {
+				payMethod = models.MethodLayby
 			}
 			if _, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, created_at, completed_at)
                                 VALUES (?, ?, '', ?, 'COMPLETED', ?, ?)`), id, payMethod, payable, now, now); err != nil {
@@ -939,10 +1075,18 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	// once, so emitting them here — regardless of when the money lands —
 	// is the canonical move; a later void restores them (see applyVoid).
 	s.EmitOrder(orderID)
+	for _, r := range laybyReleased {
+		if r.sku != "" {
+			s.EmitStockDelta(r.sku, r.milli) // the lay-by's hold, given back
+		}
+	}
 	for _, l := range lines {
 		if l.trackStock {
 			s.emitStockDelta(l.sku, -l.qtyMilli, req.ClientUUID)
 		}
+	}
+	if laybyNote != "" {
+		s.AddOrderEvent(orderID, "needs_review", laybyNote, p)
 	}
 	// Money movements recorded at checkout (tab charge, credit/loyalty
 	// redemptions) follow the team as ledger events — without this, a
@@ -979,6 +1123,13 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		if order, err := s.GetOrder(orderID); err == nil {
 			s.printer.Enqueue(order)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
+			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
+		}
+	} else if immediateLayby {
+		s.Audit(p.ID, p.Username, "CHECKOUT_LAYBY", "order", orderNumber, fmt.Sprintf("total %d, paid by lay-by instalments", payable))
+		if order, err := s.GetOrder(orderID); err == nil {
+			s.printer.Enqueue(order)
+			s.QueueWhatsappReceipt(order)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
 	} else if immediateCash {
@@ -1451,8 +1602,23 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 			return nil, err
 		}
 	}
+	// v1.15: an M-Pesa prompt sent from the customer screen to settle a tab
+	// completes here. The tab's own leg is closed and the payment goes on
+	// the customer's account in this same transaction, so the debt can
+	// never be paid by M-Pesa and still show as owed.
+	tabSettled := false
+	if won == 1 && payMethod == models.MethodMpesa {
+		var err error
+		if tabSettled, err = s.settleTabLegTx(tx, orderID); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+	if tabSettled {
+		s.emitLedgerForOrder(orderID)
+		s.Audit(0, "system", "TAB_SETTLED", "order", fmt.Sprint(orderID), "mpesa prompt")
 	}
 
 	order, err := s.GetOrder(orderID)
@@ -1560,7 +1726,7 @@ func (s *Service) manualConfirm(orderID int64, rawCode string, p *auth.Principal
 		id, _ := res.LastInsertId()
 		pay = &models.Payment{ID: id, AmountCents: amount}
 	}
-	result, err := s.completePayment(pay.ID, code, pay.AmountCents, "Manual receipt entry")
+	result, err := s.completePayment(pay.ID, code, pay.AmountCents, typedCodeDesc)
 	if err != nil {
 		return nil, err
 	}
@@ -1663,7 +1829,7 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	collectedOnline := 0
 	if status == models.OrderPaid {
 		tx.QueryRow(`SELECT COUNT(*) FROM payments WHERE order_id = ? AND status = 'COMPLETED'
-                        AND method IN ('paystack','mpesa') AND amount_cents > 0`, orderID).Scan(&collectedOnline)
+                        AND method IN ('paystack','mpesa','layby') AND amount_cents > 0`, orderID).Scan(&collectedOnline)
 	}
 	if _, err := tx.Exec(`UPDATE payments SET status = 'VOIDED', result_desc = ? WHERE order_id = ? AND status IN ('PENDING','COMPLETED')`,
 		"voided: "+truncStr(reason, 180), orderID); err != nil {
@@ -1674,6 +1840,11 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 			return nil, err
 		}
 		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', refund owed via provider' WHERE order_id = ? AND status = 'VOIDED' AND method IN ('paystack','mpesa')`), orderID); err != nil {
+			return nil, err
+		}
+		// v1.15: a collected lay-by's money was paid in instalments; the
+		// customer is owed it back by hand.
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE payments SET result_desc = result_desc || ', lay-by money to refund' WHERE order_id = ? AND status = 'VOIDED' AND method = 'layby'`), orderID); err != nil {
 			return nil, err
 		}
 	}

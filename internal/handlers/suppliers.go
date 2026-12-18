@@ -104,6 +104,7 @@ func (h *H) CreatePO(c *gin.Context) {
 			ExpiryDate string `json:"expiryDate"`
 			BatchNo    string `json:"batchNo"`
 			CostCents  int64  `json:"costCents"`
+			UnitID     int64  `json:"unitId"` // v1.15: bought by the pack (qty = packs, cost = per pack)
 		} `json:"items" binding:"required,min=1"`
 		Note string `json:"note"`
 	}
@@ -113,7 +114,7 @@ func (h *H) CreatePO(c *gin.Context) {
 	}
 	items := make([]services.POItemInput, 0, len(body.Items))
 	for _, it := range body.Items {
-		items = append(items, services.POItemInput{ProductID: it.ProductID, QtyMilli: it.QtyMilli, CostCents: it.CostCents, ExpiryDate: it.ExpiryDate, BatchNo: it.BatchNo})
+		items = append(items, services.POItemInput{ProductID: it.ProductID, QtyMilli: it.QtyMilli, CostCents: it.CostCents, ExpiryDate: it.ExpiryDate, BatchNo: it.BatchNo, UnitID: it.UnitID})
 	}
 	po, err := h.svc(c).CreatePO(body.SupplierID, items, body.Note, p)
 	if err != nil {
