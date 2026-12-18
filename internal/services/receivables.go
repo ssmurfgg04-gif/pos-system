@@ -76,7 +76,7 @@ func balanceKind(kind string) bool {
 	return true
 }
 
-func parseStamp(s string) time.Time {
+func ledgerStampTime(s string) time.Time {
 	for _, layout := range []string{nowStampLayout, "2006-01-02 15:04:05", time.RFC3339, "2006-01-02T15:04:05", "2006-01-02"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t.UTC()
@@ -188,7 +188,7 @@ func (s *Service) customerMoves(customerID int64, before string) ([]ledgerMove, 
 		if kind == models.LedgerPayment && amt < 0 {
 			lastPay = at
 		}
-		out = append(out, ledgerMove{at: parseStamp(at), amount: amt})
+		out = append(out, ledgerMove{at: ledgerStampTime(at), amount: amt})
 	}
 	return out, lastPay, rows.Err()
 }
