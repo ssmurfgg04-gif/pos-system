@@ -11,10 +11,11 @@ import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusP
 import { toast } from '../stores/toasts'
 import { Truck, X } from 'lucide-react'
 import { fmtDate } from '../lib/when'
+import { ImportsTab, SupplierInvoicesTab } from '../components/EtimsPurchases'
 
 export function Suppliers() {
   const manage = useAuth((s) => !!s.user?.permissions.includes('suppliers.manage'))
-  const [tab, setTab] = useState<'suppliers' | 'orders' | 'takes'>('suppliers')
+  const [tab, setTab] = useState<'suppliers' | 'orders' | 'takes' | 'kra' | 'imports'>('suppliers')
 
   return (
     <div className="space-y-4">
@@ -23,6 +24,8 @@ export function Suppliers() {
           { key: 'suppliers' as const, label: 'Suppliers', icon: <Truck size={15} strokeWidth={2.25} aria-hidden /> },
           { key: 'orders' as const, label: 'Purchase orders' },
           { key: 'takes' as const, label: 'Stock takes' },
+          { key: 'kra' as const, label: 'KRA invoices' },
+          { key: 'imports' as const, label: 'Imports' },
         ]}
         value={tab}
         onChange={setTab}
@@ -30,6 +33,8 @@ export function Suppliers() {
       {tab === 'suppliers' && <SupplierList manage={manage} />}
       {tab === 'orders' && <POList manage={manage} />}
       {tab === 'takes' && <TakeList manage={manage} />}
+      {tab === 'kra' && <SupplierInvoicesTab manage={manage} />}
+      {tab === 'imports' && <ImportsTab manage={manage} />}
     </div>
   )
 }

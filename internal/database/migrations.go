@@ -2190,6 +2190,115 @@ ALTER TABLE roles ADD COLUMN IF NOT EXISTS max_writeoff_cents BIGINT NOT NULL DE
 		Go: func(d *DB, tx *sql.Tx) error {
 			return grantPermToRolesTx(d, tx, "limits.override", "owner", "admin", "front desk")
 		},
+	}, {
+		// v46 (v1.15.0) — eTIMS supplier invoices, customs imports and KRA
+		// notices: the till's copy of KRA's lists, what the shop decided,
+		// and where each list was last read up to (KRA's lastReqDt).
+		Version: 46,
+		SQLite: `
+CREATE TABLE IF NOT EXISTS etims_supplier_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        spplr_tin TEXT NOT NULL DEFAULT '',
+        spplr_bhf_id TEXT NOT NULL DEFAULT '',
+        spplr_invc_no INTEGER NOT NULL DEFAULT 0,
+        spplr_nm TEXT NOT NULL DEFAULT '',
+        sales_dt TEXT NOT NULL DEFAULT '',
+        tot_amt_cents INTEGER NOT NULL DEFAULT 0,
+        tot_tax_cents INTEGER NOT NULL DEFAULT 0,
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        line_map TEXT NOT NULL DEFAULT '{}',
+        pchs_no INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (spplr_tin, spplr_bhf_id, spplr_invc_no)
+);
+CREATE TABLE IF NOT EXISTS etims_import_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_cd TEXT NOT NULL,
+        dcl_de TEXT NOT NULL DEFAULT '',
+        item_seq INTEGER NOT NULL DEFAULT 0,
+        hs_cd TEXT NOT NULL DEFAULT '',
+        item_nm TEXT NOT NULL DEFAULT '',
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        product_id INTEGER NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (task_cd, item_seq)
+);
+CREATE TABLE IF NOT EXISTS etims_notices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        notice_no INTEGER NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        reg_dt TEXT NOT NULL DEFAULT '',
+        read_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (notice_no)
+);
+CREATE TABLE IF NOT EXISTS etims_cursors (
+        kind TEXT PRIMARY KEY,
+        last_req_dt TEXT NOT NULL DEFAULT ''
+);
+`,
+		Pg: `
+CREATE TABLE IF NOT EXISTS etims_supplier_invoices (
+        id SERIAL PRIMARY KEY,
+        spplr_tin TEXT NOT NULL DEFAULT '',
+        spplr_bhf_id TEXT NOT NULL DEFAULT '',
+        spplr_invc_no BIGINT NOT NULL DEFAULT 0,
+        spplr_nm TEXT NOT NULL DEFAULT '',
+        sales_dt TEXT NOT NULL DEFAULT '',
+        tot_amt_cents BIGINT NOT NULL DEFAULT 0,
+        tot_tax_cents BIGINT NOT NULL DEFAULT 0,
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        line_map TEXT NOT NULL DEFAULT '{}',
+        pchs_no BIGINT NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (spplr_tin, spplr_bhf_id, spplr_invc_no)
+);
+CREATE TABLE IF NOT EXISTS etims_import_items (
+        id SERIAL PRIMARY KEY,
+        task_cd TEXT NOT NULL,
+        dcl_de TEXT NOT NULL DEFAULT '',
+        item_seq BIGINT NOT NULL DEFAULT 0,
+        hs_cd TEXT NOT NULL DEFAULT '',
+        item_nm TEXT NOT NULL DEFAULT '',
+        raw TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'new',
+        product_id BIGINT NOT NULL DEFAULT 0,
+        error TEXT NOT NULL DEFAULT '',
+        decided_by TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (task_cd, item_seq)
+);
+CREATE TABLE IF NOT EXISTS etims_notices (
+        id SERIAL PRIMARY KEY,
+        notice_no BIGINT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        reg_dt TEXT NOT NULL DEFAULT '',
+        read_at TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (notice_no)
+);
+CREATE TABLE IF NOT EXISTS etims_cursors (
+        kind TEXT PRIMARY KEY,
+        last_req_dt TEXT NOT NULL DEFAULT ''
+);
+`,
 	},
 }
 

@@ -7,6 +7,7 @@ import { api, EtimsClass, EtimsStatus, KraReadiness } from '../lib/api'
 import { Button, Field, Input, Select, Spinner, StatusPill } from './ui'
 import { toast } from '../stores/toasts'
 import { ReceiptText, RotateCcw, Search } from 'lucide-react'
+import { EtimsNotices } from './EtimsPurchases'
 
 export const TAX_TYPES: { code: string; label: string }[] = [
   { code: 'B', label: 'B · Standard VAT 16%' },
@@ -166,6 +167,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
               </Button>
             </div>
           </section>
+          <EtimsNotices />
         </>
       )}
     </div>

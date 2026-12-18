@@ -12,6 +12,7 @@ function isDefaultPassword(pw: string) {
 // localStorage; "Reset demo data" in Settings rebuilds the seed.
 
 import { ApiError, token } from '../lib/api'
+import type { EtimsNotice, ImportItem, SupplierInvoice } from '../lib/api'
 import { cartTotals, computeLines } from '../lib/money'
 import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
@@ -775,6 +776,33 @@ function demoApprove(d: DemoDB, user: DemoUser, perms: string[], perm: string, b
 }
 
 // v1.15 FIFO debt ageing (services/receivables.go ageMoves)
+// v1.15: the demo's sample KRA lists (supplier invoice, import, notice).
+let demoKra: { invoices: SupplierInvoice[]; imports: ImportItem[]; notices: EtimsNotice[] } | null = null
+function demoKraLists(d: DemoDB) {
+  if (demoKra) return demoKra
+  const first = d.products.find((p) => (p as { isActive?: boolean }).isActive !== false)
+  demoKra = {
+    invoices: [{
+      id: 1, supplierTin: 'P051234567Z', supplierBranch: '00', supplierInvoiceNo: 311, supplierName: 'Demo Wholesalers Ltd',
+      salesDate: '20261215', totalCents: 116000, taxCents: 16000, status: 'new', purchaseNo: 0, error: '', decidedBy: '', decidedAt: '',
+      lines: [
+        { seq: 1, itemCode: 'KE2NTU0000001', name: first?.name ?? 'Sample item', barcode: '', qty: 10, unit: 'U', priceCents: 5800, totalCents: 58000, taxCents: 8000, taxType: 'B', productId: first?.id ?? 0 },
+        { seq: 2, itemCode: 'KE2NTU0000002', name: 'Carton tape 48mm', barcode: '', qty: 5, unit: 'U', priceCents: 11600, totalCents: 58000, taxCents: 8000, taxType: 'B', productId: 0 },
+      ],
+    }],
+    imports: [{
+      id: 1, taskCode: '2231943', declarationDate: '20261210', declarationNo: 'C3333-2026', itemSeq: 1, hsCode: '8471300000',
+      name: 'Receipt printers', supplier: 'Shenzhen Demo Co', agent: 'Demo Clearing Agent', origin: 'CN', qty: 4, unit: 'U',
+      amount: 520, currency: 'USD', status: 'new', productId: 0, error: '', decidedBy: '', decidedAt: '', kraStatus: '2',
+    }],
+    notices: [{
+      id: 1, noticeNo: 17, title: 'Sample notice: planned eTIMS maintenance', body: 'This is a demo notice. Real notices from KRA show here once eTIMS is connected.',
+      url: '', date: '20261217090000', readAt: '',
+    }],
+  }
+  return demoKra
+}
+
 function demoAgeCustomer(d: DemoDB, c: DemoDB['customers'][number]) {
   const now = Date.now()
   const days = (at: string) => Math.max(0, Math.floor((now - Date.parse(at.endsWith('Z') ? at : at + 'Z')) / 86400000))
@@ -3124,6 +3152,55 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   if (m === 'POST' && p === '/team-sync/register-business') {
     requirePerm(perms, 'settings.manage')
     throw new ApiError(422, 'this till is already connected to a business in LedgerPOS Cloud')
+  }
+  // v1.15 eTIMS supplier invoices, imports and notices: sample lists held in
+  // memory (never sent anywhere); decisions last until the page reloads.
+  if (p.startsWith('/etims/supplier-invoices') || p.startsWith('/etims/imports')) {
+    const kra = demoKraLists(d)
+    const isInv = p.startsWith('/etims/supplier-invoices')
+    if (m === 'GET') {
+      requirePerm(perms, 'suppliers.view')
+      return (isInv ? kra.invoices : kra.imports) as T
+    }
+    requirePerm(perms, 'suppliers.manage')
+    if (p.endsWith('/refresh')) return { new: 0, total: isInv ? kra.invoices.length : kra.imports.length } as T
+    const dm = p.match(/^\/etims\/(supplier-invoices|imports)\/(\d+)\/decide$/)
+    if (m === 'POST' && dm) {
+      const req = body as { decision?: string; lines?: Record<string, number>; productId?: number }
+      if (req.decision !== 'accept' && req.decision !== 'reject') throw new ApiError(422, 'choose accept or reject')
+      const status = req.decision === 'accept' ? 'accepted' : 'rejected'
+      if (isInv) {
+        const inv = kra.invoices.find((v) => v.id === Number(dm[2]))
+        if (!inv) throw new ApiError(404, 'not found')
+        if (inv.status !== 'new') throw new ApiError(422, `this supplier invoice was already ${inv.status}`)
+        for (const l of inv.lines) {
+          const pid = Number(req.lines?.[String(l.seq)] || l.productId)
+          if (!pid) throw new ApiError(422, `match line ${l.seq} (${l.name}) to one of your products first`)
+          l.productId = pid
+        }
+        Object.assign(inv, { status, purchaseNo: 1, decidedBy: user.username, decidedAt: nowIso(), error: '' })
+        audit(user.id, user.username, `ETIMS_PURCHASE_${req.decision.toUpperCase()}`, 'etims_supplier_invoice', String(inv.id), 'demo')
+        return inv as T
+      }
+      const it = kra.imports.find((v) => v.id === Number(dm[2]))
+      if (!it) throw new ApiError(404, 'not found')
+      if (it.status !== 'new') throw new ApiError(422, `this import line was already ${it.status}`)
+      if (req.decision === 'accept' && !req.productId) throw new ApiError(422, 'match the import to one of your products first')
+      Object.assign(it, { status, productId: req.productId || 0, decidedBy: user.username, decidedAt: nowIso() })
+      return { ok: true } as T
+    }
+  }
+  if (p.startsWith('/etims/notices')) {
+    requirePerm(perms, 'settings.manage')
+    const kra = demoKraLists(d)
+    if (m === 'GET') return kra.notices as T
+    if (m === 'POST' && p === '/etims/notices/refresh') return { new: 0, total: kra.notices.length } as T
+    const rm = p.match(/^\/etims\/notices\/(\d+)\/read$/)
+    if (m === 'POST' && rm) {
+      const n = kra.notices.find((v) => v.id === Number(rm[1]))
+      if (n && !n.readAt) n.readAt = nowIso()
+      return { ok: true } as T
+    }
   }
   // v1.10 KRA eTIMS — the demo pretends to be a connected TEST device; no
   // sale is ever sent anywhere.

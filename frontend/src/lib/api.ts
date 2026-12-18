@@ -1310,3 +1310,73 @@ export interface CustomerStatement {
   ageing: AgeingBuckets
   openTabs: OpenTab[]
 }
+
+// v1.15: eTIMS supplier invoices, customs imports and KRA notices.
+export interface SupplierInvoiceLine {
+  seq: number
+  itemCode: string
+  name: string
+  barcode: string
+  qty: number
+  unit: string
+  priceCents: number
+  totalCents: number
+  taxCents: number
+  taxType: string
+  productId: number
+}
+
+export interface SupplierInvoice {
+  id: number
+  supplierTin: string
+  supplierBranch: string
+  supplierInvoiceNo: number
+  supplierName: string
+  salesDate: string
+  totalCents: number
+  taxCents: number
+  status: 'new' | 'accepted' | 'rejected'
+  purchaseNo: number
+  error: string
+  decidedBy: string
+  decidedAt: string
+  lines: SupplierInvoiceLine[]
+}
+
+export interface ImportItem {
+  id: number
+  taskCode: string
+  declarationDate: string
+  declarationNo: string
+  itemSeq: number
+  hsCode: string
+  name: string
+  supplier: string
+  agent: string
+  origin: string
+  qty: number
+  unit: string
+  amount: number
+  currency: string
+  status: 'new' | 'accepted' | 'rejected'
+  productId: number
+  error: string
+  decidedBy: string
+  decidedAt: string
+  kraStatus: string
+}
+
+export interface EtimsNotice {
+  id: number
+  noticeNo: number
+  title: string
+  body: string
+  url: string
+  date: string
+  readAt: string
+}
+
+export interface EtimsRefreshResult {
+  new: number
+  total: number
+}

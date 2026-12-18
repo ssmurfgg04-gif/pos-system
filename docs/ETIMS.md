@@ -110,12 +110,31 @@ Settings → eTIMS → *Send queue* shows KRA's message. Fix the cause
 (usually the item class or tax type), then **Send again now**. Network
 problems are retried automatically with backoff.
 
+## Supplier invoices, imports and KRA notices (v1.15)
+
+- **Suppliers → KRA invoices.** *Check KRA* reads every eTIMS invoice a
+  supplier issued to the shop's PIN (`selectTrnsPurchaseSalesList`). Open
+  one, match each line to a product (barcode or exact name match is done
+  for you), then **Accept** or **Reject**. That goes to KRA as
+  `insertTrnsPurchase` with the shop's own purchase number (one sequence per
+  store, reused on retry), so accepted invoices count as input VAT.
+  Accepting does not add stock: receive a purchase order as before.
+- **Suppliers → Imports.** Customs import lines declared for the PIN
+  (`selectImportItemList`). Match each to a product and accept, or reject
+  (`updateImportItem`).
+- **Settings → eTIMS → Notices from KRA** (`selectNoticeList`): maintenance
+  windows and rule changes, with a count of unread ones.
+
+Each list is read from where the till last stopped (KRA's `lastReqDt`).
+Needs the v1.15 cloud SQL (`db/deploy-v1150-etims-purchases.sql`) and a
+redeploy of the `etims` function.
+
 ## Not covered yet
 
-- Supplier purchases and imports (`insertTrnsPurchase`, `selectImportItemList`)
-  are not sent. Goods received are reported as stock movements.
 - Not yet run against the KRA sandbox: that needs the shop's PIN and a
-  sandbox OSCU device from the eTIMS portal.
+  sandbox OSCU device from the eTIMS portal. Purchase status codes (02
+  accept, 04 reject) and import status codes (3 accept, 4 reject) follow the
+  OSCU spec and should be confirmed in the sandbox first.
 
 Spec: KRA OSCU Specification v2.0. Cloud: `supabase/functions/etims`,
-`db/deploy-v1100-etims.sql`, `db/deploy-v1110-etims-order.sql`. Till: `internal/services/etims.go`.
+`db/deploy-v1100-etims.sql`, `db/deploy-v1110-etims-order.sql`, `db/deploy-v1150-etims-purchases.sql`. Till: `internal/services/etims.go`.
