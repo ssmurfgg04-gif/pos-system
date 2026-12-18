@@ -31,6 +31,7 @@ import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Ta
 import { toast } from '../stores/toasts'
 import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
+import { AddonsPanel } from '../components/AddonsPanel'
 import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
@@ -98,7 +99,7 @@ function SecretField({
 
 export function Settings() {
   const reloadBranding = useBranding((s) => s.load)
-  const [tab, setTab] = useState<'store' | 'payments' | 'etims' | 'printer' | 'whatsapp' | 'team' | 'system' | 'audit'>('store')
+  const [tab, setTab] = useState<'store' | 'payments' | 'etims' | 'printer' | 'whatsapp' | 'team' | 'addons' | 'system' | 'audit'>('store')
   const [values, setValues] = useState<SettingsMap | null>(null)
   const [busy, setBusy] = useState(false)
   const [payConfig, setPayConfig] = useState<PaymentConfig | null>(null)
@@ -196,13 +197,14 @@ export function Settings() {
               { key: 'printer' as const, label: 'Printer' },
               { key: 'whatsapp' as const, label: 'WhatsApp' },
               { key: 'team' as const, label: 'Team' },
+              { key: 'addons' as const, label: 'Add-ons' },
               { key: 'system' as const, label: 'System' },
               { key: 'audit' as const, label: 'Audit log' },
             ]}
             value={tab}
             onChange={setTab}
           />
-          {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && (
+          {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && tab !== 'addons' && (
             <Button variant="primary" size="sm" onClick={save} disabled={busy}>
               {busy ? <Spinner className="border-t-brand-ink" /> : 'Save changes'}
             </Button>
@@ -416,6 +418,7 @@ export function Settings() {
         {tab === 'whatsapp' && <WhatsappPanel values={values} set={set} />}
 
         {tab === 'team' && <TeamSyncPanel />}
+        {tab === 'addons' && <div className="px-4 pb-5"><AddonsPanel /></div>}
         {tab === 'etims' && <div className="px-4 pb-5"><EtimsPanel kraPin={values.kra_pin} /></div>}
 
         {tab === 'system' && (

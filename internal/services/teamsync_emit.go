@@ -71,6 +71,7 @@ func (s *Service) EmitOrder(orderID int64) {
 		}{pm.Method, pm.AmountCents, pm.Status, pm.MpesaReceipt, pm.Phone, pm.CreatedAt, pm.CompletedAt})
 	}
 	s.Emit("order", "upsert", oe)
+	s.webhookSale(orderID) // v1.15 add-on webhooks (a PAID sale only)
 }
 
 // EmitVoid queues a void event for cross-device cancellation.
@@ -84,6 +85,7 @@ func (s *Service) EmitVoid(orderID int64, reason string) {
 		"voidedAt":        nowStamp(),
 		"reason":          reason,
 	})
+	s.webhookVoid(orderID, reason)
 }
 
 // EmitProduct queues the full catalog row (admin edits; stock_set marks
@@ -161,6 +163,7 @@ func (s *Service) emitStockDelta(sku string, delta int64, orderUUID string) {
 		ev["orderClientUuid"] = orderUUID
 	}
 	s.Emit("stock", "upsert", ev)
+	s.webhookStockAfter(sku, delta)
 }
 
 // EmitCustomer queues the identity row (balances ride on ledger events).
@@ -388,6 +391,7 @@ func (s *Service) EmitReturn(doc *models.ReturnDoc) {
 		"createdByName": doc.CreatedByName, "createdAt": doc.CreatedAt,
 		"items": items,
 	})
+	s.webhookReturn(doc)
 }
 
 // EmitExpense queues one recorded expense.

@@ -131,6 +131,58 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// to the token's shop.
 	api.GET("/ws", gin.WrapH(h.Hub))
 
+	// v1.15 (item 15): the read-only assistant endpoint. It takes an owner
+	// token made in Settings (lpk_…), never a staff session, and only
+	// reads. Browsers are refused (an Origin header from another site),
+	// so a web page on the shop network cannot use a token it finds.
+	mcpRL := auth.NewRateLimiter(time.Minute, 120)
+	mcpAuth := func(c *gin.Context) {
+		header := c.GetHeader("Authorization")
+		tok := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
+		if o := c.GetHeader("Origin"); o != "" && !sameOrigin(o, c.Request.Host) {
+			c.AbortWithStatusJSON(403, gin.H{"error": "origin not allowed"})
+			return
+		}
+		shop, ok := services.APITokenShop(tok)
+		if !ok || header == tok {
+			c.Header("WWW-Authenticate", `Bearer realm="ledgerpos"`)
+			c.AbortWithStatusJSON(401, gin.H{"error": "an assistant token from Settings is required"})
+			return
+		}
+		if !mcpRL.Allow(c.ClientIP() + "|" + tok[:min(len(tok), 16)]) {
+			c.AbortWithStatusJSON(429, gin.H{"error": "too many requests, slow down"})
+			return
+		}
+		if shop == "" {
+			shop = h.DefaultShop
+		}
+		var svc *services.Service
+		if h.Shops != nil {
+			s, err := h.Shops.Service(shop)
+			if err != nil {
+				c.AbortWithStatusJSON(401, gin.H{"error": "invalid token"})
+				return
+			}
+			svc = s
+		} else {
+			svc = h.Svc
+		}
+		_, name, live := svc.CheckAPIToken(tok)
+		if !live {
+			c.Header("WWW-Authenticate", `Bearer realm="ledgerpos"`)
+			c.AbortWithStatusJSON(401, gin.H{"error": "invalid or removed token"})
+			return
+		}
+		handlers.WithShopService(c, svc)
+		c.Set(handlers.MCPTokenName, name)
+		c.Next()
+	}
+	r.POST("/api/mcp", mcpAuth, h.MCP)
+	r.GET("/api/mcp", func(c *gin.Context) {
+		c.Header("Allow", "POST")
+		c.AbortWithStatusJSON(405, gin.H{"error": "use POST"})
+	})
+
 	// ---- Authenticated ----
 	authd := api.Group("", authRequired)
 	authd.GET("/me", h.Me)
@@ -186,6 +238,16 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/laybys/:id/payments", perm("pos.sell"), h.PayLayby)
 	authd.POST("/laybys/:id/complete", perm("pos.sell"), h.CompleteLayby)
 	authd.POST("/laybys/:id/cancel", perm("pos.void"), h.CancelLayby)
+	// v1.15 (item 15): add-on webhooks and assistant tokens (owner).
+	authd.GET("/webhooks", perm("settings.manage"), h.ListWebhooks)
+	authd.POST("/webhooks", perm("settings.manage"), h.CreateWebhook)
+	authd.PUT("/webhooks/:id", perm("settings.manage"), h.UpdateWebhook)
+	authd.POST("/webhooks/:id/secret", perm("settings.manage"), h.RotateWebhookSecret)
+	authd.POST("/webhooks/:id/test", perm("settings.manage"), h.TestWebhook)
+	authd.DELETE("/webhooks/:id", perm("settings.manage"), h.DeleteWebhook)
+	authd.GET("/api-tokens", perm("settings.manage"), h.ListAPITokens)
+	authd.POST("/api-tokens", perm("settings.manage"), h.CreateAPIToken)
+	authd.DELETE("/api-tokens/:id", perm("settings.manage"), h.RevokeAPIToken)
 	authd.POST("/orders/:id/void", perm("pos.void"), h.VoidOrder)
 	authd.POST("/orders/:id/settle", perm("pos.sell"), h.SettleTab)
 	authd.POST("/orders/:id/settle-stk", perm("pos.sell"), h.SettleTabSTK) // v1.15
@@ -617,7 +679,9 @@ func secureHeaders() gin.HandlerFunc {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "SAMEORIGIN")
 		c.Header("Referrer-Policy", "no-referrer")
-		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// camera=(self): the till may scan barcodes with the device camera
+		// (v1.15); other sites framed in can never use it.
+		c.Header("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
 		c.Next()
 	}
 }
@@ -682,4 +746,11 @@ func serveIndex(frontend fs.FS) gin.HandlerFunc {
 		}
 		c.Data(200, "text/html; charset=utf-8", data)
 	}
+}
+
+// sameOrigin reports whether an Origin header names this server (a
+// browser page the till itself served).
+func sameOrigin(origin, host string) bool {
+	o := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
+	return o != "" && strings.EqualFold(o, host)
 }

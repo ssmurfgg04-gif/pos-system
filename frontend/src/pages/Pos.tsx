@@ -27,6 +27,8 @@ import { tierPriceCents } from '../lib/pricing'
 import { lowStockAt } from '../lib/stock'
 import { Button, EmptyState, Input, Modal, Spinner, ErrorBoundary } from '../components/ui'
 import { ProductPhoto } from '../components/ProductPhoto'
+import { CameraScanner } from '../components/CameraScanner'
+import { cameraScanSupported } from '../lib/cameraScan'
 import { CheckoutRail } from '../components/CheckoutRail'
 import { HeldSalesDrawer } from '../components/HeldSalesDrawer'
 import { holdLocally, isNetworkError, localHeldSales, pushLocalHeld } from '../offline/held'
@@ -37,7 +39,7 @@ import { onWsEvent, onWsReconnect } from '../ws/client'
 import type { WsEvent } from '../ws/client'
 import { Order } from '../lib/api'
 import {
-  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown, Scale,
+  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown, Scale, Camera,
 } from 'lucide-react'
 
 type SortKey = 'featured' | 'name' | 'price-asc' | 'price-desc'
@@ -45,6 +47,8 @@ type SortKey = 'featured' | 'name' | 'price-asc' | 'price-desc'
 export function Pos() {
   const { user } = useAuth()
   const cart = useCart()
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const canCamera = useMemo(() => cameraScanSupported(), [])
   const branding = useBranding((s) => s.branding)
   const [products, setProducts] = useState<Product[] | null>(null)
   // v1.15 pack sizes on sale (a crate, a bale): their barcodes and prices.
@@ -273,6 +277,24 @@ export function Pos() {
     return true
   }
 
+  /** A scanned code from the phone camera (v1.15): the same lookup as a
+   *  handheld scanner. Returns a short line for the camera screen. */
+  const scanCode = (code: string): string => {
+    if (!products) return 'Products are still loading'
+    const hit = findByBarcode(products, units, code)
+    if (hit) {
+      if (hit.unit) {
+        addPack(hit.product, hit.unit)
+        return `Added ${hit.product.name}, ${hit.unit.name}`
+      }
+      addToCart(hit.product)
+      return `Added ${hit.product.name}`
+    }
+    if (addScaleLabel(code)) return 'Read a scale label'
+    toast.error('Unknown barcode', code)
+    return `Unknown barcode ${code}`
+  }
+
   /** Fraction-aware add: the cashier typed "0.5" on a weighed product. */
   const addToCartMilli = (p: Product, qtyMilli: number) => {
     if (p.trackStock && qtyMilli > p.stockQtyMilli) {
@@ -392,6 +414,11 @@ export function Pos() {
               autoFocus
             />
           </div>
+          {canCamera && (
+            <Button variant="ghost" onClick={() => setCameraOpen(true)} className="h-11 shrink-0" aria-label="Scan with camera" title="Scan with camera">
+              <Camera size={17} strokeWidth={2.25} aria-hidden />
+            </Button>
+          )}
           <div className="hidden md:block lg:hidden shrink-0">
             <Button variant="primary" onClick={() => setSheetOpen(true)} disabled={cart.lines.length === 0} className="h-11 relative">
               <ShoppingCart size={17} strokeWidth={2.25} aria-hidden />
@@ -541,6 +568,7 @@ export function Pos() {
         </div>
       </Modal>
 
+      <CameraScanner open={cameraOpen} onClose={() => setCameraOpen(false)} onCode={scanCode} />
       <HeldSalesDrawer
         open={heldOpen}
         onClose={() => setHeldOpen(false)}

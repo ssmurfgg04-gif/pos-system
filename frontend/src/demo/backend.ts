@@ -97,7 +97,49 @@ type DemoDBX = DemoDB & {
   expenses?: DemoExpense[]
   returns?: DemoReturn[]
   laybys?: DemoLayby[]
+  webhooks?: DemoWebhook[]
+  apiTokens?: DemoApiToken[]
 }
+
+/** v1.15 add-on webhooks and assistant tokens (server: services/webhooks.go,
+ *  services/assistant.go). The demo stores them; it never sends anything. */
+interface DemoWebhook {
+  id: number; url: string; secret: string; events: string[]; active: boolean; createdAt: string
+}
+interface DemoApiToken {
+  id: number; name: string; prefix: string; createdBy: string; createdAt: string; lastUsedAt: string; revoked: boolean
+}
+const DEMO_WEBHOOK_EVENTS = ['sale.completed', 'sale.voided', 'sale.refunded', 'stock.low']
+function demoRandHex(n: number): string {
+  const b = new Uint8Array(n)
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(b)
+  else for (let i = 0; i < n; i++) b[i] = Math.floor(Math.random() * 256)
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}
+function demoWebhookURLError(raw: string): string {
+  let u: URL
+  try { u = new URL(String(raw || '').trim()) } catch { return 'enter a full web address, like https://addon.example.com/hook' }
+  if (u.username || u.password) return 'enter a full web address, like https://addon.example.com/hook'
+  if (u.protocol === 'https:') return ''
+  if (u.protocol !== 'http:') return 'the address must start with https://'
+  const h = u.hostname
+  const priv = h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  return priv ? '' : "use https, or http only for an add-on on the shop's own network"
+}
+function demoWebhookEvents(list: unknown): string[] | string {
+  const out = Array.from(new Set((Array.isArray(list) ? list : []).map((e) => String(e).trim()))).sort()
+  const bad = out.find((e) => !DEMO_WEBHOOK_EVENTS.includes(e))
+  if (bad) return `unknown event "${bad}"`
+  if (out.length === 0) return 'pick at least one event'
+  return out
+}
+const demoWebhookDTO = (w: DemoWebhook, secret?: string) => ({
+  id: w.id, url: w.url, events: w.events, active: w.active, createdAt: w.createdAt,
+  lastStatus: '', lastError: '', lastAt: '', pending: 0, ...(secret ? { secret } : {}),
+})
+const demoTokenDTO = (t: DemoApiToken, token?: string) => ({
+  id: t.id, name: t.name, prefix: t.prefix, createdBy: t.createdBy, createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, ...(token ? { token } : {}),
+})
 
 /** v1.15 lay-by (server: services/laybys.go). Goods are held off the
  *  shelf from the deposit until the last payment sells them. */
@@ -377,6 +419,14 @@ function migrateDemo(d: DemoDB) {
   }
   if (!Array.isArray(x.laybys)) {
     x.laybys = []
+    dirty = true
+  }
+  if (!Array.isArray(x.webhooks)) {
+    x.webhooks = []
+    dirty = true
+  }
+  if (!Array.isArray(x.apiTokens)) {
+    x.apiTokens = []
     dirty = true
   }
   if ((d.seq as any).layby === undefined) {
@@ -2585,6 +2635,83 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
 
   // ---- parked (held) sales ----
+  // ---------- v1.15 add-on webhooks + assistant tokens (server: handlers/assistant.go) ----------
+  if (p === '/webhooks' || p.startsWith('/webhooks/') || p === '/api-tokens' || p.startsWith('/api-tokens/')) {
+    requirePerm(perms, 'settings.manage')
+    const x = d as DemoDBX
+    const hooks = (x.webhooks ||= [])
+    const toks = (x.apiTokens ||= [])
+    if (m === 'GET' && p === '/webhooks') return hooks.map((w) => demoWebhookDTO(w)) as T
+    if (m === 'POST' && p === '/webhooks') {
+      const urlErr = demoWebhookURLError(body?.url)
+      if (urlErr) throw new ApiError(400, urlErr)
+      const ev = demoWebhookEvents(body?.events)
+      if (typeof ev === 'string') throw new ApiError(400, ev)
+      if (hooks.length >= 10) throw new ApiError(400, 'a shop can have up to 10 webhooks')
+      const id = hooks.reduce((n, w) => Math.max(n, w.id), 0) + 1
+      const w: DemoWebhook = { id, url: String(body.url).trim(), secret: 'whsec_' + demoRandHex(32), events: ev, active: true, createdAt: nowIso() }
+      hooks.push(w)
+      audit(user.id, user.username, 'WEBHOOK_ADDED', 'webhook', String(id), w.url.slice(0, 120))
+      persist()
+      return demoWebhookDTO(w, w.secret) as T
+    }
+    const wm = p.match(/^\/webhooks\/(\d+)(\/(secret|test))?$/)
+    if (wm) {
+      const w = hooks.find((h) => h.id === Number(wm[1]))
+      if (!w) throw new ApiError(404, 'not found')
+      if (m === 'PUT' && !wm[2]) {
+        if (String(body?.url || '').trim()) {
+          const urlErr = demoWebhookURLError(body.url)
+          if (urlErr) throw new ApiError(400, urlErr)
+          w.url = String(body.url).trim()
+        }
+        if (body?.events) {
+          const ev = demoWebhookEvents(body.events)
+          if (typeof ev === 'string') throw new ApiError(400, ev)
+          w.events = ev
+        }
+        if (typeof body?.active === 'boolean') w.active = body.active
+        audit(user.id, user.username, 'WEBHOOK_CHANGED', 'webhook', String(w.id), w.url.slice(0, 120))
+        persist()
+        return demoWebhookDTO(w) as T
+      }
+      if (m === 'POST' && wm[3] === 'secret') {
+        w.secret = 'whsec_' + demoRandHex(32)
+        audit(user.id, user.username, 'WEBHOOK_SECRET_CHANGED', 'webhook', String(w.id), '')
+        persist()
+        return demoWebhookDTO(w, w.secret) as T
+      }
+      if (m === 'POST' && wm[3] === 'test') return { queued: true } as T
+      if (m === 'DELETE' && !wm[2]) {
+        x.webhooks = hooks.filter((h) => h.id !== w.id)
+        audit(user.id, user.username, 'WEBHOOK_REMOVED', 'webhook', String(w.id), '')
+        persist()
+        return { deleted: true } as T
+      }
+    }
+    if (m === 'GET' && p === '/api-tokens') return toks.filter((t) => !t.revoked).map((t) => demoTokenDTO(t)) as T
+    if (m === 'POST' && p === '/api-tokens') {
+      const name = String(body?.name || '').trim()
+      if (!name || name.length > 40) throw new ApiError(400, 'give the token a short name (up to 40 letters), like "Claude on my laptop"')
+      if (toks.filter((t) => !t.revoked).length >= 10) throw new ApiError(400, 'a shop can have up to 10 assistant tokens; remove one first')
+      const token = 'lpk_.' + demoRandHex(24)
+      const t: DemoApiToken = { id: toks.reduce((n, k) => Math.max(n, k.id), 0) + 1, name, prefix: token.slice(0, 12), createdBy: user.username, createdAt: nowIso(), lastUsedAt: '', revoked: false }
+      toks.push(t)
+      audit(user.id, user.username, 'API_TOKEN_CREATED', 'api_token', '', name)
+      persist()
+      return demoTokenDTO(t, token) as T
+    }
+    const tm = p.match(/^\/api-tokens\/(\d+)$/)
+    if (tm && m === 'DELETE') {
+      const t = toks.find((k) => k.id === Number(tm[1]) && !k.revoked)
+      if (!t) throw new ApiError(404, 'not found')
+      t.revoked = true
+      audit(user.id, user.username, 'API_TOKEN_REVOKED', 'api_token', String(t.id), '')
+      persist()
+      return { revoked: true } as T
+    }
+  }
+
   // ---------- v1.15 lay-by (server: handlers/laybys.go) ----------
   if (m === 'GET' && p === '/layby-config') {
     requirePerm(perms, 'pos.sell')
