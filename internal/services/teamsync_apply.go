@@ -128,9 +128,19 @@ var configOwnerOnly = map[string]bool{
 }
 
 // configActorTrusted reports whether a config event's author may change
-// configOwnerOnly keys. Events from tills older than v34 carry no role and
-// are refused for those keys (set them on each till, or upgrade first).
-func configActorTrusted(role string) bool {
+// configOwnerOnly keys. Events from v1.14.1+ tills say so themselves
+// (actorCanMoney: the author's role has settings.money on the sending
+// till); older events are trusted only from roles named Owner or Admin,
+// and events from tills older than v34 carry no role and are refused for
+// those keys (set them on each till, or upgrade first).
+func configActorTrusted(role string, canMoney *bool) bool {
+	if canMoney != nil {
+		return *canMoney
+	}
+	return configRoleNameTrusted(role)
+}
+
+func configRoleNameTrusted(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case "owner", "admin":
 		return true
@@ -155,7 +165,27 @@ func (s *Service) EmitConfigAs(keys []string, role, username string) {
 		return
 	}
 	s.Emit("config", "upsert", map[string]any{"values": values, "updatedAt": nowStamp(),
-		"actorRole": role, "actorUsername": username})
+		"actorRole": role, "actorUsername": username, "actorCanMoney": s.roleCanMoney(role)})
+}
+
+// roleCanMoney reports whether the named role on this till holds
+// settings.money ("Manage eTIMS and payment settings for every till").
+func (s *Service) roleCanMoney(role string) bool {
+	if strings.TrimSpace(role) == "" || role == "system" {
+		return false
+	}
+	var raw string
+	if err := s.db.QueryRow(s.db.Rebind(`SELECT COALESCE(permissions,'') FROM roles WHERE LOWER(name) = LOWER(?)`), role).Scan(&raw); err != nil {
+		return false
+	}
+	var perms []string
+	_ = json.Unmarshal([]byte(raw), &perms)
+	for _, p := range perms {
+		if p == "settings.money" {
+			return true
+		}
+	}
+	return false
 }
 
 // applyConfig merges a remote config delta. Only whitelisted keys apply;
@@ -166,6 +196,7 @@ func (s *Service) applyConfig(payload json.RawMessage) error {
 		Values        map[string]string `json:"values"`
 		ActorRole     string            `json:"actorRole"`
 		ActorUsername string            `json:"actorUsername"`
+		ActorCanMoney *bool             `json:"actorCanMoney"`
 	}
 	if err := json.Unmarshal(payload, &cfg); err != nil {
 		return err
@@ -175,11 +206,14 @@ func (s *Service) applyConfig(payload json.RawMessage) error {
 		if !configSyncWhitelist[k] {
 			continue
 		}
-		if configOwnerOnly[k] && !configActorTrusted(cfg.ActorRole) {
+		if configOwnerOnly[k] && !configActorTrusted(cfg.ActorRole, cfg.ActorCanMoney) {
 			if s.settings.Get(k) != v {
 				refused = append(refused, k)
 			}
 			continue
+		}
+		if k == "store_name" || k == "store_address" {
+			s.checkBranchIdentity(k, v, cfg.ActorUsername)
 		}
 		if k == "tax_percent" {
 			var f float64
@@ -206,7 +240,7 @@ func (s *Service) applyConfig(payload json.RawMessage) error {
 		if role == "" {
 			role = "none"
 		}
-		msg := fmt.Sprintf("Another till changed %s (author %s, role %s) but this till did not apply it: payment and tax settings sync only from an Owner/Admin on an updated till. Check the value and set it here if it is right.",
+		msg := fmt.Sprintf("Another till changed %s (author %s, role %s) but this till did not apply it: payment, tax and eTIMS settings sync only from someone whose role has the permission Manage eTIMS and payment settings for every till (Owner and Admin have it), on an updated till. Check the value and set it here if it is right.",
 			strings.Join(refused, ", "), who, role)
 		s.Audit(0, "sync", "SYNC_CONFIG_REFUSED", "settings", strings.Join(refused, ","), truncStr(msg, 300))
 		s.settings.Set(syncNoticeKey, truncStr(msg, 400)) // shown in Settings → Team

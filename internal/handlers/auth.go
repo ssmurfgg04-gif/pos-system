@@ -59,7 +59,6 @@ func (h *H) Login(c *gin.Context) {
 			h.fail(c, 403, "not a member of that shop")
 			return
 		}
-		shopIDs = []string{body.ShopID}
 	}
 	type shopMatch struct {
 		sid   string
@@ -91,6 +90,23 @@ func (h *H) Login(c *gin.Context) {
 		}
 		p.ShopID = sid
 		matches = append(matches, shopMatch{sid: sid, id: id, hash: pwHash, princ: p})
+	}
+	// Every shop whose account takes this password is linked to the
+	// session: Switch shop moves between them without asking again, and
+	// the switcher lists only them (a shop that merely shares the
+	// username is never shown).
+	linked := make([]string, 0, len(matches))
+	for _, m := range matches {
+		linked = append(linked, m.sid)
+	}
+	if body.ShopID != "" {
+		var picked []shopMatch
+		for _, m := range matches {
+			if m.sid == body.ShopID {
+				picked = append(picked, m)
+			}
+		}
+		matches = picked
 	}
 	if len(matches) == 0 {
 		h.fail(c, 401, "invalid credentials")
@@ -130,7 +146,7 @@ func (h *H) Login(c *gin.Context) {
 	if uname, isOwner := userIsOwnerLevel(svc.DB(), matchedPrincipal.ID); isOwner {
 		go svc.PortalPublishCredentials(uname, body.Password)
 	}
-	token, err := auth.IssueToken(h.MasterSecret, matchedPrincipal.ID, matchedPrincipal.Username, matchedShop)
+	token, err := auth.IssueTokenLinked(h.MasterSecret, matchedPrincipal.ID, matchedPrincipal.Username, matchedShop, linked, time.Now())
 	if err != nil {
 		h.fail(c, 500, "token error")
 		return
@@ -542,7 +558,7 @@ func (h *H) MyShops(c *gin.Context) {
 		h.fail(c, 500, "tenancy not configured")
 		return
 	}
-	ids := h.Tenants.ShopsForUser(p.Username)
+	ids := h.sessionShops(p)
 	out := []map[string]string{}
 	for _, sid := range ids {
 		if shop, ok := h.Tenants.Find(sid); ok {
@@ -550,6 +566,19 @@ func (h *H) MyShops(c *gin.Context) {
 		}
 	}
 	h.ok(c, out)
+}
+
+// sessionShops is the current shop plus every other shop this session
+// proved with a password. Another shop's account with the same username
+// belongs to someone else as far as we know, so it is never included.
+func (h *H) sessionShops(p *auth.Principal) []string {
+	ids := []string{p.ShopID}
+	for _, sid := range h.Tenants.ShopsForUser(p.Username) {
+		if sid != p.ShopID && containsID(p.LinkedShops, sid) {
+			ids = append(ids, sid)
+		}
+	}
+	return ids
 }
 
 // SwitchShop issues a new token for the same user in a different shop
@@ -567,10 +596,6 @@ func (h *H) SwitchShop(c *gin.Context) {
 		h.fail(c, 400, "shopId required")
 		return
 	}
-	if !h.LoginRL.Allow("login:" + strings.ToLower(p.Username)) {
-		h.fail(c, 429, "too many attempts, wait a minute")
-		return
-	}
 	allowed := false
 	for _, sid := range h.Tenants.ShopsForUser(p.Username) {
 		if sid == body.ShopID {
@@ -582,8 +607,15 @@ func (h *H) SwitchShop(c *gin.Context) {
 		h.fail(c, 403, "not a member of that shop")
 		return
 	}
-	if body.Password == "" {
+	// A shop proved with a password at sign-in needs no password again
+	// this session (unless its password changed since).
+	remembered := body.Password == "" && containsID(p.LinkedShops, body.ShopID)
+	if body.Password == "" && !remembered {
 		h.fail(c, 401, "enter your password for that shop")
+		return
+	}
+	if !remembered && !h.LoginRL.Allow("login:"+strings.ToLower(p.Username)) {
+		h.fail(c, 429, "too many attempts, wait a minute")
 		return
 	}
 	svc, err := h.Shops.Service(body.ShopID)
@@ -593,12 +625,16 @@ func (h *H) SwitchShop(c *gin.Context) {
 	}
 	db := svc.DB()
 	var id int64
-	var pwHash string
-	if err := db.QueryRow(db.Rebind(`SELECT id, COALESCE(password_hash,'') FROM users WHERE LOWER(username)=LOWER(?) AND is_active=1`), p.Username).Scan(&id, &pwHash); err != nil {
+	var pwHash, changedAt string
+	if err := db.QueryRow(db.Rebind(`SELECT id, COALESCE(password_hash,''), COALESCE(password_changed_at,'') FROM users WHERE LOWER(username)=LOWER(?) AND is_active=1`), p.Username).Scan(&id, &pwHash, &changedAt); err != nil {
 		h.fail(c, 404, "user not found in target shop")
 		return
 	}
-	if !auth.VerifyPassword(pwHash, body.Password) {
+	if remembered && changedAt != "" && p.LinkedAt.Before(auth.ParseChangedAt(changedAt)) {
+		h.fail(c, 401, "enter your password for that shop")
+		return
+	}
+	if !remembered && !auth.VerifyPassword(pwHash, body.Password) {
 		svc.Audit(id, p.Username, "SHOP_SWITCH_DENIED", "shop", body.ShopID, "wrong password from shop "+p.ShopID)
 		h.fail(c, 401, "wrong password for that shop")
 		return
@@ -609,11 +645,28 @@ func (h *H) SwitchShop(c *gin.Context) {
 		return
 	}
 	np.ShopID = body.ShopID
-	token, err := auth.IssueToken(h.MasterSecret, np.ID, np.Username, body.ShopID)
+	linked, linkedAt := p.LinkedShops, p.LinkedAt
+	if !remembered {
+		// Proved just now: keep it for the rest of the session. The
+		// older stamp stays (a password changed since then asks again).
+		if !containsID(linked, body.ShopID) {
+			linked = append(append([]string{}, linked...), body.ShopID)
+		}
+		if linkedAt.IsZero() {
+			linkedAt = time.Now()
+		}
+	}
+	// The shop being left was open in this session, so the way back
+	// stays open too (same rule: a password change there asks again).
+	if !containsID(linked, p.ShopID) {
+		linked = append(append([]string{}, linked...), p.ShopID)
+	}
+	token, err := auth.IssueTokenLinked(h.MasterSecret, np.ID, np.Username, body.ShopID, linked, linkedAt)
 	if err != nil {
 		h.fail(c, 500, "token error")
 		return
 	}
+	svc.Audit(id, p.Username, "SHOP_SWITCH", "shop", body.ShopID, "from shop "+p.ShopID)
 	h.ok(c, gin.H{"token": token, "user": np.User()})
 }
 

@@ -19,12 +19,16 @@ import (
 // Principal is the authenticated caller, reloaded from the DB on every
 // request so role/permission edits apply immediately (no stale JWT perms).
 type Principal struct {
-	ID                int64
-	Username          string
-	FullName          string
-	RoleID            int64
-	RoleName          string
-	ShopID            string
+	ID       int64
+	Username string
+	FullName string
+	RoleID   int64
+	RoleName string
+	ShopID   string
+	// Shops proved by password this session and when (from the token,
+	// set by the router; never serialized to the client).
+	LinkedShops       []string
+	LinkedAt          time.Time
 	Active            bool
 	MustRotate        bool
 	PasswordChangedAt string

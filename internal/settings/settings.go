@@ -279,6 +279,8 @@ func (s *Store) Update(kv map[string]string) ([]string, error) {
 // store-name report-as-failed bug). Genuinely mistyped keys still fail
 // loudly; only these runtime keys are hidden.
 var internalKeys = map[string]bool{
+	"store_identity_local":     true, // v1.14.1 name/address typed on THIS till
+	"etims_branch_warning":     true, // v1.14.1 "this team looks like two branches"
 	"device_id":                true,
 	"sync_source":              true,
 	"sync_bootstrap_at":        true,

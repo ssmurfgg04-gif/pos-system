@@ -2144,7 +2144,58 @@ CREATE TABLE IF NOT EXISTS product_price_history (
 CREATE INDEX IF NOT EXISTS idx_price_history_product_time ON product_price_history(product_id, changed_at);
 `,
 		Go: priceHistoryTriggerV42,
+	}, {
+		// v43 (v1.14.1) — "Manage eTIMS and payment settings for every
+		// till" (settings.money). Other tills accept synced payment, tax
+		// and eTIMS settings from anyone whose role has it, instead of
+		// only from roles named Owner or Admin, so an owner can give it
+		// to a branch manager. Owner and Admin get it here, so existing
+		// shops behave exactly as before. Roles only, no data touched.
+		Version: 43,
+		Go:      grantMoneyToOwnerAdminV43,
 	},
+}
+
+// grantMoneyToOwnerAdminV43 adds settings.money to every role named Owner
+// or Admin (any case, system or custom), the exact set the old role-name
+// check trusted, so no shop loses a trusted author on upgrade.
+func grantMoneyToOwnerAdminV43(d *DB, tx *sql.Tx) error {
+	rows, err := tx.Query(`SELECT id, COALESCE(permissions,'') FROM roles WHERE LOWER(TRIM(name)) IN ('owner','admin')`)
+	if err != nil {
+		return err
+	}
+	type roleRow struct {
+		id    int64
+		perms string
+	}
+	var list []roleRow
+	for rows.Next() {
+		var r roleRow
+		if err := rows.Scan(&r.id, &r.perms); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	for _, r := range list {
+		var have []string
+		_ = json.Unmarshal([]byte(r.perms), &have)
+		found := false
+		for _, p := range have {
+			if p == "settings.money" {
+				found = true
+			}
+		}
+		if found {
+			continue
+		}
+		b, _ := json.Marshal(append(have, "settings.money"))
+		if _, err := tx.Exec(d.Rebind(`UPDATE roles SET permissions = ? WHERE id = ?`), string(b), r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // priceHistoryTriggerV42 installs the trigger that records every shelf

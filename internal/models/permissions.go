@@ -46,6 +46,7 @@ var PermissionCatalog = []PermissionDef{
 	{Key: "users.manage", Group: "Administration", Label: "Manage users"},
 	{Key: "roles.manage", Group: "Administration", Label: "Manage roles and dashboards"},
 	{Key: "settings.manage", Group: "Administration", Label: "Manage settings"},
+	{Key: "settings.money", Group: "Administration", Label: "Manage eTIMS and payment settings for every till"},
 	{Key: "audit.view", Group: "Administration", Label: "View audit log"},
 	{Key: "printer.test", Group: "Administration", Label: "Test receipt printer"},
 }

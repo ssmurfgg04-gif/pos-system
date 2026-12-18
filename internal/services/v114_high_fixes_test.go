@@ -233,7 +233,9 @@ func TestV114EtimsReachesEveryTill(t *testing.T) {
 	useFakeEtims(t, fake)
 	// A shop that connected before this release: on, with the audit row
 	// of the owner who pressed Connect.
-	a.db.Exec(`INSERT INTO roles (name) VALUES ('Owner')`)
+	// (Owner holds "Manage eTIMS and payment settings for every till",
+	// as migration v43 gives every Owner and Admin role.)
+	a.db.Exec(`INSERT INTO roles (name, permissions) VALUES ('Owner', '["settings.money"]')`)
 	a.db.Exec(`INSERT INTO users (username, role_id) SELECT 'boss', id FROM roles WHERE name = 'Owner'`)
 	var boss int64
 	a.db.QueryRow(`SELECT id FROM users WHERE username = 'boss'`).Scan(&boss)

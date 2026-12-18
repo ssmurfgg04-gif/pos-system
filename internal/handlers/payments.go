@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"posapp/internal/auth"
 	"posapp/internal/models"
 	"posapp/internal/services"
 )
@@ -137,7 +138,15 @@ func (h *H) ConsolidatedDailyReport(c *gin.Context) {
 		return
 	}
 	p := h.principal(c)
-	ids := h.Tenants.ShopsForUser(p.Username)
+	// Only shops this session signed in to, and only where the person's
+	// role there may see reports: a cashier at one branch who manages
+	// another does not see the first branch's takings.
+	var ids []string
+	for _, sid := range h.sessionShops(p) {
+		if sid == p.ShopID || h.canInShop(sid, p.Username, "reports.view") {
+			ids = append(ids, sid)
+		}
+	}
 	date := c.Query("date")
 	out := gin.H{"date": date, "consolidated": true, "shops": []gin.H{}}
 	var totalSales, cash, mpesa, paystack, credit, avg int64
@@ -267,4 +276,24 @@ func (h *H) ListAudit(c *gin.Context) {
 		entries = []models.AuditEntry{}
 	}
 	h.ok(c, entries)
+}
+
+// canInShop reports whether the account with this username in another
+// shop is active and its role there has the permission.
+func (h *H) canInShop(shopID, username, perm string) bool {
+	svc, err := h.Shops.Service(shopID)
+	if err != nil {
+		return false
+	}
+	db := svc.DB()
+	var id int64
+	if err := db.QueryRow(db.Rebind(
+		`SELECT id FROM users WHERE LOWER(username) = LOWER(?)`), username).Scan(&id); err != nil {
+		return false
+	}
+	op, err := auth.LoadPrincipal(db, id)
+	if err != nil || !op.Active {
+		return false
+	}
+	return op.Can(perm)
 }

@@ -73,6 +73,15 @@ func (h *H) EtimsDefaults(c *gin.Context) {
 	h.ok(c, h.svc(c).EtimsStatusNow())
 }
 
+// EtimsDismissBranchWarning (settings.manage): the tills of this team
+// are one branch after all (v1.14.1).
+func (h *H) EtimsDismissBranchWarning(c *gin.Context) {
+	p := h.principal(c)
+	h.svc(c).DismissBranchWarning()
+	h.svc(c).Audit(p.ID, p.Username, "BRANCH_WARNING_DISMISSED", "settings", "", "")
+	h.ok(c, h.svc(c).EtimsStatusNow())
+}
+
 // EtimsRetry (settings.manage): send failed invoices again now.
 func (h *H) EtimsRetry(c *gin.Context) {
 	n := h.svc(c).EtimsRetryFailed()
