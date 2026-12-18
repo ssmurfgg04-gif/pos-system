@@ -53,7 +53,7 @@ func codeStatus(t *testing.T, s *Service, orderID int64) (string, string) {
 	t.Helper()
 	var st, note string
 	s.db.QueryRow(`SELECT c.status, c.note FROM mpesa_code_checks c JOIN payments p ON p.id = c.payment_id
-		WHERE p.order_id = ? AND p.mode = 'manual'`, orderID).Scan(&st, &note)
+		WHERE p.order_id = ? AND p.mpesa_receipt != ''`, orderID).Scan(&st, &note)
 	return st, note
 }
 
