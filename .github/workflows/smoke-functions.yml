@@ -1,0 +1,28 @@
+name: Smoke test v1.15 edge functions (throwaway, not for merge)
+on:
+  push:
+    branches: [ci/smoke-v115-functions]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Each function boots and refuses a call with no device
+        run: |
+          set -u
+          BASE=https://ixxiqrobcwkvyjtxdkvh.supabase.co/functions/v1
+          KEY=$(grep -o 'AnonKey = "[^"]*"' internal/cloudmeta/cloudmeta.go | cut -d'"' -f2)
+          fail=0
+          check() { # name, auth(yes/no), expected status, expected text
+            if [ "$2" = yes ]; then H=(-H "apikey: $KEY" -H "Authorization: Bearer $KEY"); else H=(); fi
+            out=$(curl -s -o /tmp/b -w '%{http_code}' -X POST "${H[@]}" -H 'Content-Type: application/json' -d '{}' "$BASE/$1")
+            body=$(head -c 300 /tmp/b)
+            echo "$1 -> $out $body"
+            if [ "$out" != "$3" ] || ! grep -q "$4" /tmp/b; then echo "::error::$1 answered $out $body"; fail=1; fi
+          }
+          check etims yes 401 "device not recognized"
+          check buni-stkpush yes 401 "device not recognized"
+          check mpesa-code-check yes 401 "device not recognized"
+          check tuma-callback no 503 "not configured"
+          check daraja-result no 503 "not configured"
+          exit $fail
