@@ -106,13 +106,14 @@ func (h *H) scanProducts(rows *sql.Rows) []models.Product {
 	out := []models.Product{}
 	for rows.Next() {
 		var pr models.Product
-		var track, active, gift, fraction, batches int
+		var track, active, gift, fraction, batches, img int
 		var catName, unit string
 		if err := rows.Scan(&pr.ID, &pr.SKU, &pr.Barcode, &pr.Name, &pr.CategoryID, &catName,
 			&pr.PriceCents, &pr.CostCents, &pr.StockQtyMilli, &track, &active, &pr.UpdatedAt, &gift,
-			&pr.WholesalePriceCents, &pr.LowStockUnits, &unit, &fraction, &batches, &pr.EtimsTaxType, &pr.EtimsClsCd); err != nil {
+			&pr.WholesalePriceCents, &pr.LowStockUnits, &unit, &fraction, &batches, &pr.EtimsTaxType, &pr.EtimsClsCd, &img); err != nil {
 			break
 		}
+		pr.HasImage = img == 1
 		pr.CategoryName = catName
 		pr.TrackStock = track == 1
 		pr.Active = active == 1
@@ -129,7 +130,7 @@ const productSelect = `
         SELECT p.id, COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, p.category_id, COALESCE(c.name,''),
                 p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1), p.updated_at, COALESCE(p.is_gift_card,0),
                 COALESCE(p.wholesale_price_cents,0), COALESCE(p.low_stock_units,0), COALESCE(p.unit,'pc'), COALESCE(p.allow_fraction,0), COALESCE(p.track_batches,0),
-                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,'')
+                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''), CASE WHEN COALESCE(p.image_url,'') <> '' THEN 1 ELSE 0 END
         FROM products p LEFT JOIN categories c ON c.id = p.category_id`
 
 // ListProducts (authed — POS needs it). Filters: category, search, active.
@@ -174,7 +175,7 @@ func (h *H) ListLowStock(c *gin.Context) {
                 SELECT p.id, COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, p.category_id, COALESCE(c.name,''),
                         p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1), p.updated_at, COALESCE(p.is_gift_card,0),
                         COALESCE(p.wholesale_price_cents,0), COALESCE(p.low_stock_units,0), COALESCE(p.unit,'pc'), COALESCE(p.allow_fraction,0), COALESCE(p.track_batches,0),
-                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,'')
+                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''), CASE WHEN COALESCE(p.image_url,'') <> '' THEN 1 ELSE 0 END
                 FROM products p LEFT JOIN categories c ON c.id = p.category_id
                 WHERE p.track_stock = 1 AND p.is_active = 1
                   AND p.stock_qty_milli <= (CASE WHEN COALESCE(p.low_stock_units,0) > 0 THEN p.low_stock_units ELSE ? END) * 1000

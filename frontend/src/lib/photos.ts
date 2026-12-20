@@ -28,7 +28,9 @@ export function productPhotoCandidates(p: Product): string[] {
   }
   if (isDemoSync()) {
     push(demoProductImageUrl(p.id))
-  } else {
+  } else if (p.hasImage !== false) {
+    // v1.16: the server says whether a photo was uploaded; asking for one
+    // that doesn't exist cost a 404 per product on every page load.
     push(productImageUrl(p))
   }
   push(bundledDemoProductImageUrl(p.sku))

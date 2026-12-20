@@ -134,19 +134,22 @@ type Category struct {
 }
 
 type Product struct {
-	ID            int64  `json:"id"`
-	SKU           string `json:"sku"`
-	Barcode       string `json:"barcode"`
-	Name          string `json:"name"`
-	CategoryID    int64  `json:"categoryId"`
-	CategoryName  string `json:"categoryName"`
-	ImageURL      string `json:"imageUrl"`
-	PriceCents    int64  `json:"priceCents"`
-	CostCents     int64  `json:"costCents"`
-	StockQtyMilli int64  `json:"stockQtyMilli"`
-	TrackStock    bool   `json:"trackStock"`
-	Active        bool   `json:"active"`
-	IsGiftCard    bool   `json:"isGiftCard"` // mints redeemable codes on paid sale
+	ID           int64  `json:"id"`
+	SKU          string `json:"sku"`
+	Barcode      string `json:"barcode"`
+	Name         string `json:"name"`
+	CategoryID   int64  `json:"categoryId"`
+	CategoryName string `json:"categoryName"`
+	ImageURL     string `json:"imageUrl"`
+	// HasImage says a photo was uploaded, so the till only asks for photos
+	// that exist (v1.16: every product used to request /image and 404).
+	HasImage      bool  `json:"hasImage"`
+	PriceCents    int64 `json:"priceCents"`
+	CostCents     int64 `json:"costCents"`
+	StockQtyMilli int64 `json:"stockQtyMilli"`
+	TrackStock    bool  `json:"trackStock"`
+	Active        bool  `json:"active"`
+	IsGiftCard    bool  `json:"isGiftCard"` // mints redeemable codes on paid sale
 	// v1.8.0: sellable unit ('pc', 'kg', 'l', …) + whether the till accepts
 	// fractional quantities (0.5 kg of sugar) + batch/expiry tracking.
 	Unit          string `json:"unit"`

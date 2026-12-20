@@ -294,6 +294,8 @@ export interface PinUser {
 export interface Category { id: number; name: string; slug: string; productCount?: number }
 
 export interface Product {
+  /** v1.16: a photo was uploaded (older servers omit it). */
+  hasImage?: boolean
   id: number
   sku: string
   barcode: string
