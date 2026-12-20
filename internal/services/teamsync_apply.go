@@ -94,7 +94,7 @@ var configSyncWhitelist = map[string]bool{
 	// secret, never exposed in the UI or on the receipt itself).
 	"receipt_watermark_key": true,
 	"currency_code":         true, "currency_symbol": true,
-	"tax_percent": true, "tax_included": true, "brand_color": true,
+	"tax_percent": true, "tax_included": true, "brand_color": true, "vat_off_rate": true,
 	"payment_mode": true, "till_number": true, "paybill_number": true,
 	"loyalty_enabled": true, "loyalty_earn_per_cents": true,
 	"loyalty_point_cents": true, "loyalty_max_percent": true,
@@ -128,7 +128,7 @@ func (s *Service) EmitConfig(keys []string) {
 // till's M-Pesa prompts at its own paybill on the next sync tick.
 var configOwnerOnly = map[string]bool{
 	"payment_mode": true, "till_number": true, "paybill_number": true,
-	"tax_percent": true, "tax_included": true, "currency_code": true,
+	"tax_percent": true, "tax_included": true, "currency_code": true, "vat_off_rate": true,
 	"paystack_enabled": true, "paystack_public_key": true,
 	"paystack_currency": true, "paystack_callback_url": true,
 	"etims_enabled": true, "etims_enabled_at": true, "kra_pin": true, "etims_default_tax": true,

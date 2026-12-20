@@ -7,6 +7,7 @@ import { Spinner, Modal } from './ui'
 import { useT, type MsgKey } from '../lib/i18n'
 import { parseModulesOff, type ModuleId } from '../lib/modules'
 import { OfflineBar } from './OfflineBar'
+import { PrintProblemBar } from './PrintProblemBar'
 import { LanguageSwitch } from './LanguageSwitch'
 import { startHeartbeat, flushQueue } from '../offline/heartbeat'
 import { connectWs, disconnectWs, onWsEvent, onWsReconnect } from '../ws/client'
@@ -375,6 +376,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
       </header>
 
       <OfflineBar />
+      <PrintProblemBar />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         {/* Dark navigation rail at desktop: grouped with headings at 190px,

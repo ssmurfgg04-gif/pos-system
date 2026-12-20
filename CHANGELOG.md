@@ -3,6 +3,103 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.17.0 - Printing that works with Windows, and WhatsApp to the customer's chat
+
+- **USB receipt printers on Windows.** A printer installed in Windows (most
+  USB receipt printers) now prints receipts directly, through the Windows
+  print queue in raw printer language, so it cuts and opens the drawer like
+  a network printer. Before, only network and cable-port printers worked
+  and USB shops were left with the print window on every sale.
+- **Find printers.** Settings, Printer lists every printer the till can
+  reach in plain words: printers installed in Windows, Bluetooth and cable
+  ports, and network printers on the shop WiFi. Each has Test and Use
+  this. Typing an address is folded away for odd setups, and a wrong
+  address is refused when saving instead of silently stopping printing.
+- **Receipts look right.** Every line used to ask the printer for its
+  largest text size; normal text is normal now and the shop name and
+  TOTAL print double size. Long names end in "." instead of junk
+  characters, and accented letters, curly quotes and dashes print as plain
+  letters.
+- **The till says when a receipt didn't print.** The printer is asked about
+  paper and its lid before and after each receipt. If it can't print, a bar
+  on every screen says why in plain words ("The printer is out of paper.")
+  with Print again. Before, the till marked such receipts printed.
+- **The cash drawer opens on cash sales.** It only opened when a tab was
+  settled in cash. It opens with the receipt, as one job, and can be
+  switched off in Settings.
+- **Print means the receipt printer.** The Print button on a receipt sends
+  it to the receipt printer; "Print on another printer" opens the print
+  window. Without a receipt printer, Print opens the print window as before.
+- **Cable and Bluetooth ports.** COM10 and above work (Bluetooth printers
+  often get them), the port speed can be set, and a printer that is
+  switched off can no longer hold up the receipt queue.
+- **A network printer that gets a new address is found again** when it is
+  the only receipt printer on the network, and the till says so.
+- **Each shop prints its own receipts.** A till running two shops printed
+  the second shop's sales from the first shop's records.
+- **No firewall popup on one-till shops.** Windows asked about the firewall
+  on first start because of the till-to-till link. That link now starts
+  only once the till joins a team. The installer no longer runs PowerShell
+  with its safety policy switched off.
+- **WhatsApp opens the customer's own chat.** The receipt and the paid
+  screen show the customer's number (or ask for it, with a check that it is
+  a whole number) before WhatsApp opens, and the chat opens on them with the
+  thank-you typed. On the phone app the receipt picture lands in the chat;
+  on a PC it is ready to paste. "Chat didn't open?" opens the same chat
+  through the WhatsApp website.
+
+
+Receipts, settings and VAT (the full diagnosis of v1.16.1):
+
+- **The paper receipt has the whole sale.** Discounts, "VAT (16%, incl.)"
+  and the buyer's KRA PIN now print (paper used to drop them and say
+  "VAT (0%)"). Each payment shows its amount, M-Pesa numbers print as
+  0712***678, and the item count shows.
+- **Same words everywhere.** Paper, screen and the WhatsApp picture say
+  "SALES RECEIPT", "Receipt no", "Paid by cash", "Paid by M-Pesa" and
+  "Thank you for shopping with us!". The unused HTML receipt page is gone.
+- **Refund slips.** A return prints a refund slip (a KRA credit note when
+  KRA signs it), shows it on screen with Print, and the Returns list has
+  View and print. Sales with a return say "Partly returned".
+- **Proof for money owed and paid in parts.** A pay-later sale prints its
+  receipt with "Owed" and a line to sign; each lay-by deposit and
+  instalment prints a slip with the balance left, and can be printed again.
+- **58 mm paper.** Addresses, long product names, the footer and KRA's
+  fields wrap onto the next line instead of being cut. The logo and the KRA
+  QR print centred, and the logo is a sensible size.
+- **WhatsApp picture fixed.** The date, "Served by" and the customer no
+  longer print on top of each other, and a pay-later sale says "To pay
+  later: KES 550 owed" instead of "PENDING".
+- **"Change to give" only after the sale.** Opening an old receipt no
+  longer tells the cashier to give change again.
+- **VAT is the owner's choice.** Settings, Money and VAT: switch VAT on or
+  off for the shop (switching off remembers the rate), set the rate, choose
+  whether prices include VAT and the VAT for products that don't choose
+  their own. Each product has "VAT on this product": Standard (16%),
+  Zero-rated (0%), Exempt or Not part of VAT, with or without KRA eTIMS.
+  Nothing changes for existing shops until the owner changes it.
+- **Settings regrouped:** Shop, Receipts (with a live paper preview), Money
+  and VAT, Customers and staff, Payments, KRA eTIMS, Printer and scale.
+  Loyalty points, store credit, saving customers, the lay-by deposit, staff
+  hours and overtime, and the WhatsApp "ready" note have switches at last.
+- **Settings are checked.** A wrong KRA PIN, an empty shop name or a bad
+  colour is refused with a message under the field. Leaving Settings with
+  unsaved changes asks first. Payments has one Save, and "Only type the
+  M-Pesa code" needs a till or paybill number first.
+- **Plain System, WhatsApp and KRA eTIMS tabs.** One health line instead of
+  developer figures; WhatsApp setup in three steps, and sending by itself
+  can only be switched on once a test has gone through; eTIMS as a
+  checklist with the next step marked.
+- **Other screens.** Switched-off pages go back to Sell; the receipt opens
+  inside the order window; new shops are asked what kind of shop they are
+  (Quotes and Design only for print shops) and whether they charge VAT;
+  more of the Sell and pay screens are in Kiswahili; the top bar shows a
+  wide logo properly; the print window prints one receipt-length page.
+
+Database: one new step (v53) adds two columns to the print queue (receipt,
+drawer) and a new queue for refund and lay-by slips. Nothing is removed or
+rewritten; older receipts in the queue keep printing as before.
+
 ## v1.16.1 - Plain words, and sending the M-Pesa request again
 
 - **Send the M-Pesa request again.** While the till waits on a customer,

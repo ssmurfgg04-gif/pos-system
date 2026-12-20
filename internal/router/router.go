@@ -227,7 +227,6 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/orders", perm("orders.view"), h.ListOrders)
 	authd.GET("/orders/cashiers", perm("orders.view"), h.ListOrderCashiers)
 	authd.GET("/orders/:id", perm("orders.view"), h.GetOrder)
-	authd.GET("/orders/:id/receipt", perm("orders.view"), h.ReceiptHTML)
 	authd.GET("/orders/:id/receipt-image", perm("orders.view"), h.ReceiptImage)
 	authd.POST("/orders/checkout", perm("pos.sell"), h.Checkout)
 	// v1.15 lay-by: open and pay need selling rights, cancel needs void.
@@ -236,6 +235,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/laybys/:id", perm("pos.sell"), h.GetLayby)
 	authd.POST("/laybys", perm("pos.sell"), h.CreateLayby)
 	authd.POST("/laybys/:id/payments", perm("pos.sell"), h.PayLayby)
+	authd.POST("/laybys/payments/:paymentId/print", perm("pos.sell"), h.PrintLaybyPayment)
 	authd.POST("/laybys/:id/complete", perm("pos.sell"), h.CompleteLayby)
 	authd.POST("/laybys/:id/cancel", perm("pos.void"), h.CancelLayby)
 	// v1.15 (item 15): add-on webhooks and assistant tokens (owner).
@@ -376,6 +376,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/returns", permAny("returns.manage", "orders.view"), h.ListReturns)
 	authd.GET("/returns/:id", perm("orders.view"), h.GetReturn)
 	authd.POST("/returns", perm("returns.manage"), h.CreateReturn)
+	authd.POST("/returns/:id/print", perm("orders.view"), h.PrintReturn)
 	// Stock ledger (v1.6.3): read-only audit trail of every stock change.
 	authd.GET("/stock-movements", perm("products.view"), h.ListStockMovements)
 	authd.GET("/products/:id/movements", perm("products.view"), h.ListProductMovements)
@@ -440,6 +441,9 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/settings/test-print", perm("printer.test"), h.TestPrint)
 	authd.POST("/printer/kick", perm("printer.test"), h.KickDrawer)
 	authd.GET("/print-jobs", perm("printer.test"), h.ListPrintJobs)
+	authd.GET("/printers/find", perm("printer.test"), h.FindPrinters) // v1.17
+	authd.GET("/printer/status", h.PrinterStatus)                     // v1.17: any signed-in user
+	authd.POST("/orders/:id/print", perm("orders.view"), h.PrintOrder)
 	authd.GET("/audit", perm("audit.view"), h.ListAudit)
 	authd.POST("/system/backup", perm("settings.manage"), h.RunBackup)
 	authd.GET("/system/backups", perm("settings.manage"), h.ListBackups)

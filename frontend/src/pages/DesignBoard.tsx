@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, backendMode, DesignFile, DesignJob, WhatsAppContact, token } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
-import { openWhatsAppChat } from '../lib/whatsapp'
+import { openCustomerChat } from '../lib/whatsapp'
 import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea, PageHeader, DateField } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
@@ -517,7 +517,7 @@ function WhatsAppModal({ job, onClose }: { job: DesignJob; onClose: () => void }
             onClick={() => {
               // v1.6.2: installed app first (contact preloaded) — same rule
               // as the order-detail contact modal.
-              openWhatsAppChat(contact.phone, contact.message)
+              void openCustomerChat(contact.phone, contact.message)
               toast.success('WhatsApp opened', 'Send the message from there, the attempt is on the order timeline.')
             }}
           >

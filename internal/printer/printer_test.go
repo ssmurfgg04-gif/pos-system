@@ -105,6 +105,8 @@ func extractPrintable(raw []byte) string {
 }
 
 func TestTargetParsing(t *testing.T) {
+	defer func(g string) { goos = g }(goos)
+	goos = "linux" // the Linux device names below; Windows rules: v117 tests
 	cases := []struct {
 		raw    string
 		valid  bool
@@ -132,6 +134,8 @@ func TestTargetParsing(t *testing.T) {
 }
 
 func TestFileTargetLockedToUSB(t *testing.T) {
+	defer func(g string) { goos = g }(goos)
+	goos = "linux"
 	// Arbitrary file targets would let a compromised admin truncate
 	// files (worker opens write-only).
 	for _, bad := range []string{"file:///etc/passwd", "file://C:/Windows/win.ini", "file://./pos.db"} {

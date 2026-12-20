@@ -1,4 +1,7 @@
-// Receipt share button — v1.6.0 manual path, v1.6.2 open-the-app flow.
+// Receipt share — v1.6.0 manual path, v1.6.2 open-the-app flow, and
+// v1.17: the receipt shows the customer's WhatsApp number (typed or fixed
+// on screen) before WhatsApp opens, because most sales have no saved
+// number and WhatsApp opened on no chat. Print goes to the receipt printer.
 // The customer complaints behind v1.6.2: on the desktop app (WebView2) the
 // v1.6.0 flow never opened the installed WhatsApp, and in a browser the
 // share sheet asked "which app?" with no contact loaded. The contract now:
@@ -24,15 +27,20 @@ const blobMock = vi.fn(async () => new Blob(['PNG'], { type: 'image/png' }))
 const apiPostMock = vi.fn(async () => { throw new Error('WhatsApp gateway not connected') })
 
 vi.mock('../src/lib/api', () => ({
+  ApiError: class ApiError extends Error {
+    status: number
+    constructor(status: number, message: string) { super(message); this.status = status }
+  },
   blob: (p: string) => blobMock(p),
   api: { post: (path: string, body?: unknown) => apiPostMock(path, body), get: () => Promise.reject(new Error('offline in test')) },
   isDemoSync: () => false,
 }))
 
 const waChatMock = vi.fn()
-vi.mock('../src/lib/whatsapp', () => ({
-  openWhatsAppChat: (...a: unknown[]) => waChatMock(...a),
-}))
+vi.mock('../src/lib/whatsapp', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/whatsapp')>()
+  return { ...actual, openWhatsAppChat: (...a: unknown[]) => waChatMock(...a) }
+})
 
 import { ReceiptModal } from '../src/components/Receipt'
 
@@ -81,125 +89,145 @@ function findBtn(text: string): HTMLButtonElement | undefined {
 }
 
 describe('Receipt share via WhatsApp', () => {
-  test('v1.13 save & send: no gateway queue — image saved, chat opened on the number', async () => {
+  const sendBtn = () => findBtn('Send receipt on WhatsApp')
+  const phoneInput = () => container.querySelector('input[inputmode="tel"]') as HTMLInputElement | null
+  const typeInto = (el: HTMLInputElement, value: string) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  test('a known number is shown before sending, and the chat opens on it', async () => {
     apiPostMock.mockImplementation(async (path: string) => {
       if (path.endsWith('/whatsapp-open')) return { opened: true }
       throw new Error('unexpected: ' + path)
     })
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
-    await act(async () => {
-      findBtn('Share via WhatsApp')!.click()
-    })
-    expect(apiPostMock).not.toHaveBeenCalledWith('/api/v1/orders/42/whatsapp-send', {})
-    expect(blobMock).toHaveBeenCalledWith('/api/v1/orders/42/receipt-image')
-    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', expect.objectContaining({ phone: '254722123456' }))
-  })
-
-  test('HOST leg: the till opens WhatsApp with the chat preloaded — no browser fallback', async () => {
-    apiPostMock.mockImplementation(async (path: string) => {
-      if (path.endsWith('/whatsapp-send')) throw new Error('gateway not connected')
-      if (path.endsWith('/whatsapp-open')) return { opened: true, url: 'whatsapp://send?phone=254722123456' }
-      throw new Error('unexpected: ' + path)
-    })
     const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-
     mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
+    expect(container.textContent).toContain('To 0722 123 456')
     await act(async () => {
-      findBtn('Share via WhatsApp')!.click()
+      sendBtn()!.click()
     })
-    // Image saved FIRST (WhatsApp can't receive a file over a link)…
+    // Image saved first (WhatsApp can't receive a file over a link)…
     expect(blobMock).toHaveBeenCalledWith('/api/v1/orders/42/receipt-image')
     expect(downloadSpy).toHaveBeenCalled()
-    // …then the HOST launches the app; digits + caption ride the payload.
+    // …then the till opens WhatsApp on that customer's chat.
     expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', {
       phone: '254722123456',
       text: expect.stringContaining('Thank you for shopping with Creative Divine'),
     })
-    // No browser deep link when the app opened.
     expect(waChatMock).not.toHaveBeenCalled()
-    expect(findBtn('Image saved. WhatsApp opened for 254722123456')).toBeTruthy()
+    expect(container.textContent).toContain('WhatsApp is open on 0722 123 456')
     downloadSpy.mockRestore()
   })
 
-  test('HOST opened=false (not installed there, or a cashier PC on the network) → this screen opens the chat itself', async () => {
+  test('no number on the sale: the cashier types it, and the button waits for a whole number', async () => {
     apiPostMock.mockImplementation(async (path: string) => {
-      if (path.endsWith('/whatsapp-send')) throw new Error('gateway not connected')
-      if (path.endsWith('/whatsapp-open')) return { opened: false, hint: 'install WhatsApp Desktop' }
+      if (path.endsWith('/whatsapp-open')) return { opened: true }
       throw new Error('unexpected: ' + path)
     })
-
-    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
-    await act(async () => {
-      findBtn('Share via WhatsApp')!.click()
-    })
-    // v1.12: never a dead end — the deep link / WhatsApp Web carries it
-    expect(waChatMock).toHaveBeenCalledWith('254722123456', expect.stringContaining('Thank you'))
-  })
-
-  test('HOST endpoint missing (old server / browser-only) → deep link with digits + caption', async () => {
-    // Default mock: every api.post throws (no gateway, no whatsapp-open).
     const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-
-    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
+    mount(React.createElement(ReceiptModal, {
+      order: order({ payments: [{ id: 1, method: 'cash', status: 'COMPLETED', amountCents: 55000 }] }),
+      branding, open: true, onClose: () => {},
+    }))
+    expect(phoneInput()).toBeTruthy()
+    expect(sendBtn()!.disabled).toBe(true)
+    typeInto(phoneInput()!, '0711 222 33')
+    expect(sendBtn()!.disabled).toBe(true)
+    typeInto(phoneInput()!, '0711 222 333')
+    expect(sendBtn()!.disabled).toBe(false)
     await act(async () => {
-      findBtn('Share via WhatsApp')!.click()
+      sendBtn()!.click()
     })
-    expect(blobMock).toHaveBeenCalledWith('/api/v1/orders/42/receipt-image')
-    expect(waChatMock).toHaveBeenCalledTimes(1)
-    expect(waChatMock).toHaveBeenCalledWith('254722123456', expect.stringContaining("We're glad you chose us"))
+    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', expect.objectContaining({ phone: '254711222333' }))
     downloadSpy.mockRestore()
   })
 
-  test('secondary Send image… rides the Web Share sheet with the file + caption', async () => {
-    const share = vi.fn(async () => {})
-    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
-    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
-    const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  test('a wrong number says how to type it', () => {
+    mount(React.createElement(ReceiptModal, {
+      order: order({ payments: [] }), branding, open: true, onClose: () => {},
+    }))
+    typeInto(phoneInput()!, '0812 345 678')
+    expect(container.textContent).toContain('Type the whole number, like 0712 345 678.')
+    expect(sendBtn()!.disabled).toBe(true)
+  })
 
-    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
-    expect(findBtn('Send image…')).toBeTruthy()
-    await act(async () => {
-      findBtn('Send image…')!.click()
+  test('HOST opened=false (no WhatsApp app on the till, or a cashier PC) → this screen opens the chat itself', async () => {
+    apiPostMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/whatsapp-open')) return { opened: false }
+      throw new Error('unexpected: ' + path)
     })
-    const arg = share.mock.calls[0][0] as ShareData & { files: File[] }
-    expect(arg.files?.[0].name).toBe('receipt-ORD-1042.png')
-    expect(arg.text).toContain('Hi Amina!')
-    // The share-sheet path never asks the host to launch the app.
-    const openedCalls = apiPostMock.mock.calls.filter((c) => String(c[0]).endsWith('/whatsapp-open'))
-    expect(openedCalls).toHaveLength(0)
+    const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
+    await act(async () => {
+      sendBtn()!.click()
+    })
+    // the in-page deep link to the app's chat (anchor click), never a dead end
+    const hrefs = downloadSpy.mock.contexts.map((a) => (a as HTMLAnchorElement).href)
+    expect(hrefs.some((h) => h.startsWith('whatsapp://send?phone=254722123456'))).toBe(true)
     downloadSpy.mockRestore()
-    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
-    Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })
   })
 
   test('a stored 07… number normalizes to 2547… for the chat (the server rule)', async () => {
+    apiPostMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/whatsapp-open')) return { opened: true }
+      throw new Error('unexpected: ' + path)
+    })
     const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     mount(React.createElement(ReceiptModal, {
       order: order({ payments: [{ id: 2, method: 'cash', status: 'COMPLETED', amountCents: 55000, phone: '0711 222 333' }] }),
       branding, open: true, onClose: () => {},
     }))
     await act(async () => {
-      findBtn('Share via WhatsApp')!.click()
+      sendBtn()!.click()
     })
-    expect(waChatMock).toHaveBeenCalledWith('254711222333', expect.any(String))
+    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', expect.objectContaining({ phone: '254711222333' }))
     downloadSpy.mockRestore()
   })
 
-  test('no customer phone on the order → chat opens without a number', async () => {
+  test("Chat didn't open? opens the chat through WhatsApp's web page on the till", async () => {
+    apiPostMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/whatsapp-open')) return { opened: true }
+      throw new Error('unexpected: ' + path)
+    })
     const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    mount(React.createElement(ReceiptModal, {
-      order: order({ payments: [{ id: 1, method: 'cash', status: 'COMPLETED', amountCents: 55000 }] }),
-      branding, open: true, onClose: () => {},
-    }))
+    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
     await act(async () => {
-      findBtn('Share via WhatsApp')!.click()
+      sendBtn()!.click()
     })
-    expect(waChatMock).toHaveBeenCalledWith('', expect.any(String))
+    await act(async () => {
+      findBtn("Chat didn't open?")!.click()
+    })
+    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', expect.objectContaining({ phone: '254722123456', web: true }))
     downloadSpy.mockRestore()
   })
 
-  test('the configured receipt footer rides branding; generic line only as fallback', () => {
+  test('Print sends the receipt to the receipt printer; no printer → the print window', async () => {
+    const printSpy = vi.fn()
+    window.print = printSpy
+    apiPostMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/orders/42/print')) return { queued: true }
+      throw new Error('unexpected: ' + path)
+    })
+    mount(React.createElement(ReceiptModal, { order: order(), branding, open: true, onClose: () => {} }))
+    await act(async () => {
+      findBtn('Print receipt')!.click()
+    })
+    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/orders/42/print', undefined)
+    expect(printSpy).not.toHaveBeenCalled()
+
+    const { ApiError } = await import('../src/lib/api')
+    apiPostMock.mockImplementation(async () => { throw new (ApiError as any)(409, 'No receipt printer is set up yet.') })
+    await act(async () => {
+      findBtn('Print receipt')!.click()
+    })
+    expect(printSpy).toHaveBeenCalledTimes(1)
+  })
+
+  test('the configured receipt footer rides branding; the same thank-you as paper and picture', () => {
     mount(React.createElement(ReceiptModal, {
       order: order(),
       branding: { store_name: 'Creative Divine', receipt_footer: 'Karibu tena!' } as any,
@@ -215,7 +243,13 @@ describe('Receipt share via WhatsApp', () => {
       open: true,
       onClose: () => {},
     }))
-    expect(container.textContent).toContain('Goods remain the property of the store until fully paid.')
+    // v1.17: no made-up footer; the screen says what paper and the
+    // WhatsApp picture say.
+    expect(container.textContent).toContain('Thank you for shopping with us!')
+    expect(container.textContent).not.toContain('Goods remain the property')
+    expect(container.textContent).toContain('Sales receipt')
+    // Reopened later (no justPaid), it never says "Change to give".
+    expect(container.textContent).not.toContain('Change to give')
   })
 
   test('zero-tax orders show no VAT row', () => {

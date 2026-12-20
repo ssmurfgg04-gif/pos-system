@@ -13,12 +13,31 @@
 // installed app picks it up with the contact loaded — and only falls back
 // to wa.me (WhatsApp Web / the mobile app) when nothing took focus.
 
-/** "0711 222 333" / "711222333" / "+254711222333" → "254711222333". */
+/** "0711 222 333" / "711222333" / "+254711222333" / "+254 0711…" →
+ *  "254711222333". Numbers from other countries keep their digits. */
 export function waDigits(raw: string): string {
   let d = (raw || '').replace(/\D/g, '')
+  if (d.startsWith('00')) d = d.slice(2) // 00254… international prefix
+  if (d.startsWith('2540')) d = '254' + d.slice(4) // +254 0712… typed with the trunk 0
   if (d.startsWith('0')) d = '254' + d.slice(1)
-  else if (d.startsWith('7') || d.startsWith('1')) d = '254' + d
+  else if ((d.startsWith('7') || d.startsWith('1')) && d.length === 9) d = '254' + d
   return d
+}
+
+/** True when the digits are a number WhatsApp can open a chat with: a
+ *  full Kenyan mobile (2547… or 2541…, 12 digits), or another country's
+ *  number in international form (8 to 15 digits). */
+export function waValid(digits: string): boolean {
+  if (!/^\d+$/.test(digits || '')) return false
+  if (digits.startsWith('254')) return /^254(7|1)\d{8}$/.test(digits)
+  return digits.length >= 8 && digits.length <= 15 && !digits.startsWith('0')
+}
+
+/** How a cashier reads the number back: 254712345678 → "0712 345 678". */
+export function waDisplay(digits: string): string {
+  const m = /^254(\d{3})(\d{3})(\d{3})$/.exec(digits || '')
+  if (m) return `0${m[1]} ${m[2]} ${m[3]}`
+  return digits ? `+${digits}` : ''
 }
 
 /** Click-to-chat URL: WhatsApp Web on a desktop browser, the app on mobile. */
@@ -62,4 +81,29 @@ export function openWhatsAppChat(digits: string, text: string, deps: WaOpenDeps 
     if (appOpened()) return
     open(waChatUrl(digits, text))
   }, delay)
+}
+
+/**
+ * v1.17: open the customer's chat from anywhere in the app, on every kind
+ * of till. Android app: the native bridge opens WhatsApp straight on the
+ * number. Desktop app (WebView2, where page links to whatsapp:// go
+ * nowhere): the till itself opens WhatsApp Desktop on the chat. Browser:
+ * the deep link, then WhatsApp Web.
+ */
+export async function openCustomerChat(rawPhone: string, text: string): Promise<'android' | 'app' | 'browser'> {
+  const digits = waDigits(rawPhone)
+  const { isAndroidApp, LedgerTill } = await import('./androidTill')
+  if (isAndroidApp()) {
+    try {
+      await LedgerTill.share({ text, phone: digits })
+      return 'android'
+    } catch { /* fall through */ }
+  }
+  try {
+    const { api } = await import('./api')
+    const r = await api.post<{ opened: boolean }>('/api/v1/whatsapp-open', { phone: digits, text })
+    if (r?.opened) return 'app'
+  } catch { /* browser-only or older server */ }
+  openWhatsAppChat(digits, text)
+  return 'browser'
 }

@@ -23,6 +23,7 @@
 
 import { isAndroidApp, LedgerTill } from './androidTill'
 import { Order, api, blob } from './api'
+import { waDigits } from './whatsapp'
 
 export interface ReceiptShareResult {
   kind: 'queued' | 'shared' | 'app-opened' | 'chat-opened' | 'cancelled'
@@ -74,10 +75,7 @@ export function receiptPhoneDigits(order: Order): string {
   // payer leg) — a cash sale to a saved customer has no payment phone, and
   // the chat used to open with no contact.
   const p = (order.payments ?? []).find((x) => (x.phone || '').replace(/\D/g, '').length >= 9)
-  let d = (order.customerPhone || p?.phone || '').replace(/\D/g, '')
-  if (d.startsWith('0')) d = '254' + d.slice(1)
-  else if (d.startsWith('7') || d.startsWith('1')) d = '254' + d
-  return d
+  return waDigits(order.customerPhone || p?.phone || '')
 }
 
 export function waMeLink(digits: string, caption: string): string {
@@ -159,10 +157,13 @@ export async function shareReceiptWhatsapp(
   order: Order,
   store: string,
   overrides?: Partial<ShareDeps>,
+  opts: { phone?: string } = {},
 ): Promise<ReceiptShareResult> {
   const d: ShareDeps = { ...defaultDeps(order), ...overrides }
   const caption = receiptCaption(order, store)
-  const digits = receiptPhoneDigits(order)
+  // v1.17: the number the cashier confirmed or typed on screen wins. Most
+  // sales have no saved number, and WhatsApp then opened on no chat.
+  const digits = opts.phone !== undefined ? waDigits(opts.phone) : receiptPhoneDigits(order)
   const waWeb = waMeLink(digits, caption)
   const base = { phone: digits, clipboardOk: false, hostOpened: false, waWebUrl: waWeb }
 
@@ -235,6 +236,18 @@ export async function shareReceiptWhatsapp(
     d.openExternal(whatsappDeepLink(digits, caption))
   }
   return { ...base, kind: 'app-opened', clipboardOk, hostOpened }
+}
+
+/** v1.17: "Chat didn't open?" — open the customer's chat through
+ *  WhatsApp's own web page (wa.me), which then offers WhatsApp Desktop or
+ *  WhatsApp Web. On the till the host opens it in the default browser,
+ *  because the app window can't open a browser tab itself. */
+export async function openChatInBrowser(digits: string, caption: string): Promise<void> {
+  try {
+    const r = await api.post<{ opened: boolean }>('/api/v1/whatsapp-open', { phone: digits, text: caption, web: true })
+    if (r?.opened) return
+  } catch { /* browser-only box: open it here */ }
+  window.open(waMeLink(digits, caption), '_blank', 'noopener')
 }
 
 function blobToBase64(b: Blob): Promise<string> {

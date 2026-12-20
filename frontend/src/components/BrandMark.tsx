@@ -8,7 +8,9 @@ export function BrandMark({ size = 'sm', className = '' }: { size?: 'sm' | 'lg';
   const branding = useBranding((s) => s.branding)
   const logo = branding?.brand_logo_url
   if (logo) {
-    const box = size === 'lg' ? 'w-16 h-16 rounded-card' : 'w-9 h-9 rounded-input'
+    // v1.17: keep the logo's own shape (a wide logo was squeezed into a
+    // small square and its name couldn't be read).
+    const box = size === 'lg' ? 'h-16 w-auto max-w-56 min-w-16 rounded-card' : 'h-9 w-auto max-w-28 min-w-9 rounded-input'
     return (
       <img
         src={logo}

@@ -148,13 +148,11 @@ input[inputmode="numeric"], input[inputmode="decimal"] { font-variant-numeric: t
 @media print {
   body { background: #fff; }
   .noprint { display: none !important; }
-  body.printing-receipt * { visibility: hidden; }
-  body.printing-receipt #receipt-print,
-  body.printing-receipt #receipt-print * { visibility: visible; }
-  body.printing-receipt #receipt-print {
-    position: absolute;
-    left: 0;
-    top: 0;
+  /* v1.17: everything but the copied receipt leaves the page, so the
+   * printout is one receipt long. */
+  body.printing-receipt > *:not(#receipt-print-sheet) { display: none !important; }
+  body.printing-receipt #receipt-print-sheet #receipt-print {
+    position: static;
     margin: 0 !important;
     max-width: none !important;
     width: 100%;
@@ -191,3 +189,8 @@ tbody tr:hover { background: var(--color-surface-muted); }
 * { scrollbar-width: thin; scrollbar-color: #b3bfce transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-thumb { background: #b3bfce; border-radius: 4px; }
+
+/* v1.17: the copy made for the print window never shows on screen. */
+@media screen {
+  #receipt-print-sheet { display: none; }
+}

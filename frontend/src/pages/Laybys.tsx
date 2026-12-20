@@ -12,6 +12,19 @@ import { toast } from '../stores/toasts'
 import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, PageHeader, Tabs } from '../components/ui'
 import { PackageCheck } from 'lucide-react'
 import { errText } from '../lib/errors'
+import { ApiError } from '../lib/api'
+
+// v1.17: every deposit and instalment prints a slip by itself (when the
+// shop prints receipts); this reprints one.
+async function printLaybySlip(paymentId: number) {
+  try {
+    await api.post(`/api/v1/laybys/payments/${paymentId}/print`)
+    toast.success('Sent to the receipt printer', 'Payment slip')
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) toast.error('No receipt printer on this till', 'Set one up in Settings, Printer and scale.')
+    else toast.error("The slip didn't print", errText(e))
+  }
+}
 
 const FILTERS: { key: '' | LaybyStatus; label: string }[] = [
   { key: 'OPEN', label: 'Open' },
@@ -177,9 +190,10 @@ function LaybyDetail({
         <div>
           <h3 className="text-sm font-semibold text-ink mb-1">Payments</h3>
           {l.payments.map((pm) => (
-            <div key={pm.id} className="flex justify-between text-sm">
-              <span className="text-ink-muted">{fmtDateTime(pm.createdAt)} · {pm.amountCents < 0 ? 'handed back' : pm.method === 'mpesa' ? `M-Pesa ${pm.reference}` : 'cash'} · {pm.userName}</span>
+            <div key={pm.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-ink-muted flex-1">{fmtDateTime(pm.createdAt)} · {pm.amountCents < 0 ? 'handed back' : pm.method === 'mpesa' ? `M-Pesa ${pm.reference}` : 'cash'} · {pm.userName}</span>
               <span className="tabular">{formatMoney(pm.amountCents)}</span>
+              <Button size="sm" variant="ghost" onClick={() => void printLaybySlip(pm.id)} title="Print the payment slip for the customer">Print slip</Button>
             </div>
           ))}
         </div>

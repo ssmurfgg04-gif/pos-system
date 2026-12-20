@@ -78,8 +78,51 @@ func (s *Service) Settings() *settings.Store { return s.settings }
 // DB exposes the shop's database handle.
 func (s *Service) DB() *database.DB { return s.db }
 
-// SetPrinter swaps the shared printer worker (pool wiring after construction).
-func (s *Service) SetPrinter(pw *printer.Worker) { s.printer = pw }
+// SetPrinter swaps the shop's printer worker (pool wiring after construction).
+func (s *Service) SetPrinter(pw *printer.Worker) {
+	s.printer = pw
+	if pw != nil {
+		pw.OnEvent = s.onPrintEvent
+		// v1.17: paper receipts load the sale like the screens do
+		// (discount, VAT rate, buyer PIN), and slips come from here.
+		pw.LoadOrder = s.GetOrder
+		pw.LoadSlip = s.LoadSlip
+	}
+}
+
+// Printer is the shop's print queue.
+func (s *Service) Printer() *printer.Worker { return s.printer }
+
+// onPrintEvent tells every screen of this shop that a receipt didn't
+// print (so the cashier can fix the printer and press Print again), or
+// that a moved network printer was found again.
+func (s *Service) onPrintEvent(ev printer.Event) {
+	s.broadcast(EventPrintProblem, ev)
+	if ev.Kind == "moved" {
+		s.Audit(0, "system", "PRINTER_FOUND_AGAIN", "printer", s.settings.Get("printer_target"), ev.Message)
+	}
+}
+
+// printSale queues the receipt of a paid sale, and the cash drawer when
+// money changed hands in cash. Printing never fails a sale.
+func (s *Service) printSale(order *models.Order) {
+	if s.printer == nil || order == nil {
+		return
+	}
+	if _, err := s.printer.EnqueueSale(order, saleTookCash(order)); err != nil {
+		s.Audit(0, "system", "PRINT_NOT_QUEUED", "order", order.Number, printer.PlainError(err))
+	}
+}
+
+// saleTookCash: the sale has a completed cash leg with money in it.
+func saleTookCash(o *models.Order) bool {
+	for _, p := range o.Payments {
+		if p.Method == models.MethodCash && p.Status == "COMPLETED" && p.AmountCents > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // AttachOffsite wires the encrypted-upload worker (set by main; nil = local only).
 func (s *Service) AttachOffsite(w *offsite.Worker) {
@@ -126,6 +169,7 @@ const (
 	EventSettingsUpdate = "SETTINGS_UPDATED"
 	EventHeldUpdate     = "HELD_SALES_UPDATED"
 	EventSyncUpdate     = "TEAM_SYNC_UPDATED"
+	EventPrintProblem   = "PRINT_PROBLEM" // v1.17: a receipt didn't print
 )
 
 // ---- M-Pesa provider factory ----

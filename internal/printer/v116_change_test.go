@@ -7,7 +7,7 @@ import (
 	"posapp/internal/models"
 )
 
-// v1.16: a cash sale's paper receipt showed only "PAID: Cash", with no
+// v1.16: a cash sale's paper receipt showed only "Paid by cash", with no
 // cash given or change.
 func TestV116ReceiptPrintsCashGivenAndChange(t *testing.T) {
 	o := &models.Order{

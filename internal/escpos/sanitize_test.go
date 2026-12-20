@@ -41,8 +41,20 @@ func TestWriteStripsControlBytes(t *testing.T) {
 	}
 }
 
-func TestSanitizeTextKeepsNonASCII(t *testing.T) {
-	if got := string(SanitizeText("Café ✓\n")); got != "Café ✓\n" {
-		t.Fatalf("got %q", got)
+// v1.17: receipt printers read one byte per character from their own
+// code page, so UTF-8 text printed as junk. Text is made plain ASCII.
+func TestSanitizeTextMakesPlainASCII(t *testing.T) {
+	cases := map[string]string{
+		"Café ✓\n":                   "Cafe v\n",
+		"Mama’s “best” – 2kg…":       "Mama's \"best\" - 2kg...",
+		"Crème brûlée 🍰":             "Creme brulee ",
+		"Ndovu\u00a0Unga ½kg × 2":    "Ndovu Unga 1/2kg x 2",
+		"Plain ASCII stays the same": "Plain ASCII stays the same",
+		"中文":                         "??",
+	}
+	for in, want := range cases {
+		if got := string(SanitizeText(in)); got != want {
+			t.Errorf("SanitizeText(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

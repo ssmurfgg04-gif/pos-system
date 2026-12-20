@@ -10,6 +10,7 @@ package settings
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -261,8 +262,11 @@ func (s *Store) Update(kv map[string]string) ([]string, error) {
 			// would poison tax math fleet-wide — the only safe
 			// check is the affirmative range test.
 			if ferr != nil || !(f >= 0 && f <= 100) {
-				return changed, fmt.Errorf("tax_percent must be 0-100")
+				return changed, &InvalidError{Key: k, Msg: "VAT must be a number from 0 to 100."}
 			}
+		}
+		if err := validValue(k, v); err != nil {
+			return changed, err
 		}
 		if err := validScaleSetting(k, v); err != nil {
 			return changed, err
@@ -273,6 +277,84 @@ func (s *Store) Update(kv map[string]string) ([]string, error) {
 		changed = append(changed, k)
 	}
 	return changed, nil
+}
+
+// InvalidError is a setting value the owner typed that can't be saved
+// (v1.17): the screen shows Msg under the field and the API answers 400.
+type InvalidError struct {
+	Key string
+	Msg string
+}
+
+func (e *InvalidError) Error() string { return e.Msg }
+
+var (
+	kraPinRe = regexp.MustCompile(`^[AP][0-9]{9}[A-Z]$`)
+	colorRe  = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+)
+
+// ValidKraPin: a KRA PIN is a letter (A for people, P for companies),
+// nine digits and a letter, like A012345678Z.
+func ValidKraPin(v string) bool { return kraPinRe.MatchString(v) }
+
+// validValue checks settings that print on receipts, go to KRA or drive
+// money rules (v1.17: these used to save anything, even "hello world" as
+// the KRA PIN).
+func validValue(k, v string) error {
+	bad := func(msg string) error { return &InvalidError{Key: k, Msg: msg} }
+	intIn := func(lo, hi int, msg string) error {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < lo || n > hi {
+			return bad(msg)
+		}
+		return nil
+	}
+	floatIn := func(lo, hi float64, msg string) error {
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil || !(f >= lo && f <= hi) {
+			return bad(msg)
+		}
+		return nil
+	}
+	switch k {
+	case "kra_pin":
+		if v != "" && !ValidKraPin(v) {
+			return bad("A KRA PIN is a letter, 9 numbers and a letter, like A012345678Z.")
+		}
+	case "store_name":
+		if strings.TrimSpace(v) == "" {
+			return bad("Type the shop's name. It prints at the top of every receipt.")
+		}
+	case "brand_color":
+		if !colorRe.MatchString(v) {
+			return bad("Pick a colour with the colour box.")
+		}
+	case "currency_symbol":
+		if t := strings.TrimSpace(v); t == "" || len(t) > 6 {
+			return bad("Type the money sign, like KES or Ksh.")
+		}
+	case "backup_keep":
+		return intIn(1, 365, "Keep from 1 to 365 backups.")
+	case "loyalty_earn_per_cents":
+		return intIn(100, 100000000, "Points: spend at least 1 shilling per point.")
+	case "loyalty_point_cents":
+		return intIn(0, 100000, "A point's value must be 0 or more.")
+	case "loyalty_max_percent", "layby_min_deposit_pct", "discount_cap_pct":
+		return intIn(0, 100, "Use a percent from 0 to 100.")
+	case "timecard_weekly_hours":
+		return intIn(1, 168, "Normal hours in a week must be from 1 to 168.")
+	case "timecard_overtime_rate":
+		return floatIn(1, 5, "Overtime pay must be from 1 to 5 times the normal rate.")
+	case "etims_default_tax":
+		if v != "" && (len(v) != 1 || !strings.Contains("ABCDE", v)) {
+			return bad("Pick one of the VAT choices.")
+		}
+	case "vat_off_rate":
+		if v != "" {
+			return floatIn(0, 100, "VAT must be a number from 0 to 100.")
+		}
+	}
+	return nil
 }
 
 // validScaleSetting checks the v1.15 scale keys before they are saved: a
@@ -444,6 +526,12 @@ func (s *Store) Branding() map[string]any {
 		// like the rest of branding so every signed-in role's menu hides
 		// them; it is not a secret and grants nothing.
 		"modules_off": s.GetString("modules_off", ""),
+		// v1.17: VAT per product shows the shop default by name, and the
+		// KRA item class only shows once eTIMS is on.
+		"etims_default_tax": s.GetString("etims_default_tax", ""),
+		"etims_enabled":     s.GetBool("etims_enabled", false),
+		"loyalty_enabled":   s.GetBool("loyalty_enabled", true),
+		"credit_enabled":    s.GetBool("credit_enabled", true),
 	}
 }
 

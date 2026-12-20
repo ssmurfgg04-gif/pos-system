@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows/registry"
@@ -148,18 +149,12 @@ foreach ($p in @('%s', '%s')) {
   $s.Save()
 }`, escapePS(desktopShortcut()), escapePS(startMenuShortcut()), escapePS(exe), escapePS(workdir), escapePS(exe), appName)
 
-	tmp, err := os.CreateTemp("", "ledgerpos-shortcut-*.ps1")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.WriteString(ps); err != nil {
-		tmp.Close()
-		return err
-	}
-	tmp.Close()
-
-	cmd := exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", tmp.Name())
+	// v1.17: the script runs as plain text (-Command), not as a temp .ps1
+	// file with the execution policy switched off and a hidden window.
+	// That pattern is what antivirus tools flag; a command string needs
+	// no policy change, and the console stays hidden by process flags.
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("powershell: %v: %s", err, string(out))

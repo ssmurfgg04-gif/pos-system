@@ -58,38 +58,7 @@ const (
 // M-Pesa leg must never print "Paid" (that promise is the P1-4 rule the
 // paper + HTML renderers already follow).
 func paymentWord(pm models.Payment) string {
-	done := pm.Status == "COMPLETED"
-	switch pm.Method {
-	case "cash":
-		return "Paid cash" // cash on the counter needs no confirmation
-	case "mpesa":
-		if done {
-			return "Paid M-Pesa"
-		}
-		return "M-Pesa (not paid yet)"
-	case "layby":
-		return "Paid by lay-by"
-	case "credit":
-		if !done {
-			return "Store credit (not paid yet)"
-		}
-		return "Store credit"
-	case "account":
-		if !done {
-			return "Pay later (still owed)"
-		}
-		return "Pay later"
-	case "paystack":
-		if done {
-			return "Paid card / mobile money"
-		}
-		return "Card / mobile money (not paid yet)"
-	default:
-		if done {
-			return "Paid " + pm.Method
-		}
-		return pm.Method + " (not paid yet)"
-	}
+	return models.PaymentLabel(pm.Method, pm.Status)
 }
 
 func trimPercent(f float64) string {

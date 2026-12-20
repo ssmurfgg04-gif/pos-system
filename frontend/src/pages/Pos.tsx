@@ -460,7 +460,7 @@ export function Pos() {
 
         {/* Categories */}
         <div className="pt-2.5 pb-2 flex gap-2 overflow-x-auto shrink-0" role="tablist" aria-label="Categories">
-          <CategoryChip active={cat === 'all'} onClick={() => setCat('all')}>All</CategoryChip>
+          <CategoryChip active={cat === 'all'} onClick={() => setCat('all')}>{tr('sell.all')}</CategoryChip>
           {categories.map((c) => (
             <CategoryChip key={c.id} active={cat === c.id} onClick={() => setCat(c.id)}>{c.name}</CategoryChip>
           ))}
@@ -469,7 +469,7 @@ export function Pos() {
         {/* Toolbar: count + sort + view toggle */}
         <div className="pb-2.5 flex items-center gap-2 shrink-0">
           <h1 className="hidden min-[480px]:block text-base font-semibold text-ink whitespace-nowrap truncate min-w-0">
-            {cat === 'all' ? 'All products' : categories.find((c) => c.id === cat)?.name || 'Products'}
+            {cat === 'all' ? tr('sell.allProducts') : categories.find((c) => c.id === cat)?.name || tr('sell.products')}
             <span className="text-ink-subtle font-normal"> ({filtered.length})</span>
           </h1>
           <div className="ml-auto flex items-center gap-2">
@@ -481,10 +481,10 @@ export function Pos() {
                 aria-label="Sort products"
                 className="min-h-11 md:min-h-9 pl-8 pr-7 bg-surface border border-line-strong rounded-input text-sm text-ink appearance-none"
               >
-                <option value="featured">Featured</option>
-                <option value="name">Name, A to Z</option>
-                <option value="price-asc">Price, low to high</option>
-                <option value="price-desc">Price, high to low</option>
+                <option value="featured">{tr('sell.sortFeatured')}</option>
+                <option value="name">{tr('sell.sortName')}</option>
+                <option value="price-asc">{tr('sell.sortPriceUp')}</option>
+                <option value="price-desc">{tr('sell.sortPriceDown')}</option>
               </select>
             </div>
             <div className="flex bg-surface border border-line-strong rounded-input overflow-hidden" role="group" aria-label="View">
@@ -615,6 +615,7 @@ export function Pos() {
         order={receiptFor!}
         branding={branding}
         onClose={() => setReceiptFor(null)}
+        justPaid
       />
     </div>
   )

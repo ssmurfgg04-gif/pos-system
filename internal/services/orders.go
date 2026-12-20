@@ -1106,9 +1106,14 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 
 	// Post-commit side effects (network + broadcasts never inside the tx).
 	if method == models.MethodAccount {
-		// Tab charged, not paid: audit only. No receipt print and no
-		// paid broadcast — those happen on settle when money lands.
+		// Tab charged, not paid: no paid broadcast (that happens on
+		// settle when money lands).
 		s.Audit(p.ID, p.Username, "TAB_CHARGED", "order", orderNumber, fmt.Sprintf("total %d", payable))
+		// v1.17: the customer leaves with goods, so they get a receipt
+		// that says what they owe, with a line to sign.
+		if order, err := s.GetOrder(orderID); err == nil {
+			s.printSale(order)
+		}
 	} else if isSplit && splitAsyncMethod != "" {
 		// Mixed tender with one async leg: instant legs are already
 		// banked; the async leg drives completion (stock + print +
@@ -1124,28 +1129,28 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	} else if isSplit {
 		s.Audit(p.ID, p.Username, "CHECKOUT_SPLIT", "order", orderNumber, fmt.Sprintf("total %d, mixed tender", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printer.Enqueue(order)
+			s.printSale(order)            // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
 	} else if immediateCredit {
 		s.Audit(p.ID, p.Username, "CHECKOUT_CREDIT", "order", orderNumber, fmt.Sprintf("total %d, store credit", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printer.Enqueue(order)
+			s.printSale(order)            // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
 	} else if immediateLayby {
 		s.Audit(p.ID, p.Username, "CHECKOUT_LAYBY", "order", orderNumber, fmt.Sprintf("total %d, paid by lay-by instalments", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printer.Enqueue(order)
+			s.printSale(order) // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
 	} else if immediateCash {
 		s.Audit(p.ID, p.Username, "CHECKOUT_CASH", "order", orderNumber, fmt.Sprintf("total %d", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printer.Enqueue(order)
+			s.printSale(order)            // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
@@ -1669,14 +1674,11 @@ func (s *Service) completePayment(paymentID int64, receipt string, amountCents i
 	if err != nil {
 		return nil, err
 	}
-	s.printer.Enqueue(order)
+	// Receipt, and the cash drawer when the sale took cash, as one job on
+	// the printer (v1.17: before, only a tab settled in cash opened the
+	// drawer, and it opened a second connection to do it).
+	s.printSale(order)
 	s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
-	if payMethod == models.MethodCash {
-		// Best-effort drawer kick after commit — never fails the sale.
-		if err := s.printer.Kick(); err != nil {
-			s.Audit(0, payMethod, "DRAWER_KICK_FAILED", "order", order.Number, err.Error())
-		}
-	}
 	s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 	s.Audit(0, payMethod, "PAYMENT_COMPLETED", "order", order.Number, fmt.Sprintf("payment %d, receipt %s, amount %d", paymentID, receipt, payAmount))
 	s.EmitOrder(orderID)

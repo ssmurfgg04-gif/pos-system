@@ -318,6 +318,8 @@ const DEMO_SETTINGS: Record<string, string> = {
   printer_target: '',
   printer_width: '80',
   auto_print_receipts: 'true',
+  drawer_on_cash: 'true',
+  printer_auto_find: 'true',
   receipt_logo: 'true',
   offsite_enabled: 'false',
   offsite_endpoint: '',

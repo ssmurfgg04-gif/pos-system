@@ -26,6 +26,12 @@ var DefaultSettings = map[string]string{
 	"currency_symbol": "KES",
 	"tax_percent":     "16",
 	"tax_included":    "true",
+	// v1.17: the rate to bring back when an owner switches "This shop
+	// charges VAT" on again (switching it off sets tax_percent to 0).
+	"vat_off_rate": "",
+	// VAT for products that don't choose their own: "" = standard (B)
+	// when the shop charges VAT. A, B, C, D or E (KRA's letters).
+	"etims_default_tax": "",
 	// Creative Divine blue — the design system's brand (frontend/src/index.css).
 	// Green is reserved for success/payment confirmation, never brand accents.
 	"brand_color":    "#0047ab",
@@ -50,9 +56,14 @@ var DefaultSettings = map[string]string{
 	// the vault row alone rolls it out; owners turn it off here to run
 	// manual receipt entry only).
 	"buni_enabled":        "true",
-	"printer_target":      "", // e.g. tcp://192.168.1.200:9100 or file:///dev/usb/lp0
+	"printer_target":      "", // chosen in Settings, Printer: tcp://IP:9100, winprint://NAME, serial://COM5?baud=9600 or file:///dev/usb/lp0
 	"printer_width":       "80",
 	"auto_print_receipts": "true",
+	// v1.17: open the cash drawer when a sale takes cash (needs a printer
+	// with the drawer plugged into it), and let a network printer that got
+	// a new address from the router be found again by itself.
+	"drawer_on_cash":    "true",
+	"printer_auto_find": "true",
 	// v1.11: how the KRA eTIMS QR prints: "image" (raster, works on every
 	// printer that prints a logo) or "native" (the printer's QR command)
 	"printer_qr_mode": "image",

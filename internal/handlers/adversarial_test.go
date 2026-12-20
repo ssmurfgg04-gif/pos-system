@@ -112,7 +112,6 @@ func TestCrossShopSweep(t *testing.T) {
 	// Bob's token against every Alice ID: reads 404, writes 404/403.
 	reads := []string{
 		"/api/v1/orders/" + itoa64(aliceOrder),
-		"/api/v1/orders/" + itoa64(aliceOrder) + "/receipt",
 		"/api/v1/customers/" + itoa64(aliceCust) + "/ledger",
 		"/api/v1/purchase-orders/" + itoa64(alicePO),
 		"/api/v1/stock-takes/" + itoa64(aliceTake),
@@ -239,8 +238,8 @@ func TestSignupRateLimited(t *testing.T) {
 	}
 }
 
-// TestXSSPayloadRoundTrip stores script payloads and asserts the receipt
-// HTML escapes them (html/template auto-escapes; this pins it).
+// TestXSSPayloadRoundTrip stores script payloads and checks no page
+// serves them unescaped.
 func TestXSSPayloadRoundTrip(t *testing.T) {
 	t.Setenv("ALLOW_SIGNUP", "true")
 	engine, _, _, _ := newTestServer(t)
@@ -259,15 +258,10 @@ func TestXSSPayloadRoundTrip(t *testing.T) {
 		"paymentMethod": "cash", "clientUuid": "xss-1",
 	})
 	oid := int64(dataMap(t, w)["id"].(float64))
+	// v1.17: the server-made HTML receipt is gone (the screens escape
+	// text themselves); the address must not serve a page any more.
 	w = do(t, engine, "GET", "/api/v1/orders/"+itoa64(oid)+"/receipt", tok, nil)
-	if w.Code != 200 {
-		t.Fatalf("receipt: %d", w.Code)
-	}
-	html := w.Body.String()
-	if strings.Contains(html, "<script>alert(1)</script>") {
-		t.Fatal("receipt HTML must escape script payloads")
-	}
-	if !strings.Contains(html, "&lt;script&gt;") {
-		t.Fatal("receipt HTML should contain the escaped payload")
+	if w.Code == 200 && strings.Contains(w.Body.String(), "<script>alert(1)</script>") {
+		t.Fatal("an unescaped receipt page is still served")
 	}
 }

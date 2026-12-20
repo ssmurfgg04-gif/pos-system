@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"log"
 	"sync"
 
 	"posapp/internal/database"
@@ -12,17 +13,22 @@ import (
 	"posapp/internal/ws"
 )
 
-// ShopPool serves one Service (own DB + settings + offsite worker) per shop.
-// Hub and printer are shared box-wide; everything else is tenant-scoped.
+// ShopPool serves one Service (own DB + settings + offsite worker + print
+// queue) per shop. The hub is shared box-wide. v1.17: each shop has its own
+// print queue; before, one queue tied to the first shop's database printed
+// a second shop's sale numbers from the first shop's records.
 type ShopPool struct {
 	mu      sync.Mutex
 	dbPool  *tenants.Pool
 	hub     *ws.Hub
-	printer *printer.Worker
+	printer *printer.Worker // the first shop's queue (its printer is the till's)
 	svcs    map[string]*Service
 	ups     map[string]*offsite.Worker
 	started map[string]bool
 	version string
+
+	printCtx     context.Context // set by StartPrinters; queues run from then on
+	printRunning map[*printer.Worker]bool
 }
 
 // NewShopPool builds the pool (shops open lazily on first request).
@@ -34,6 +40,8 @@ func NewShopPool(dbPool *tenants.Pool, hub *ws.Hub, pw *printer.Worker) *ShopPoo
 		svcs:    map[string]*Service{},
 		ups:     map[string]*offsite.Worker{},
 		started: map[string]bool{},
+
+		printRunning: map[*printer.Worker]bool{},
 	}
 }
 
@@ -53,8 +61,14 @@ func (p *ShopPool) Service(shopID string) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	svc := New(db, st, p.hub, p.printer)
+	pw := printer.NewWorker(db, st)
+	if p.printer != nil {
+		pw.SetFallback(p.printer.Settings())
+	}
+	svc := New(db, st, p.hub, nil)
+	svc.SetPrinter(pw)
 	svc.SetShopID(shopID)
+	p.startPrinterLocked(pw)
 	ow := offsite.NewWorker(st, func(action, entity, entityID, details string) {
 		svc.Audit(0, "system", action, entity, entityID, details)
 	})
@@ -64,15 +78,49 @@ func (p *ShopPool) Service(shopID string) (*Service, error) {
 	return svc, nil
 }
 
-// SetPrinter wires the shared printer worker into the pool: present services
-// update in place (same pointers handlers hold) and future ones inherit it.
+// SetPrinter names the till's own printer queue: the shop whose database
+// pw uses keeps pw as its queue, and every other shop without a printer of
+// its own borrows that shop's printer (same pointers handlers hold).
 func (p *ShopPool) SetPrinter(pw *printer.Worker) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.printer = pw
 	for _, s := range p.svcs {
-		s.SetPrinter(pw)
+		if s.DB() == pw.DB() {
+			if s.printer != pw {
+				s.SetPrinter(pw)
+				p.startPrinterLocked(pw)
+			}
+			continue
+		}
+		if s.printer != nil {
+			s.printer.SetFallback(pw.Settings())
+		}
 	}
+}
+
+// StartPrinters runs every shop's print queue until ctx ends, and the
+// queue of each shop opened later as it opens.
+func (p *ShopPool) StartPrinters(ctx context.Context) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.printCtx = ctx
+	for _, s := range p.svcs {
+		if s.printer != nil {
+			p.startPrinterLocked(s.printer)
+		}
+	}
+}
+
+func (p *ShopPool) startPrinterLocked(pw *printer.Worker) {
+	if p.printCtx == nil || pw == nil || p.printRunning[pw] {
+		return
+	}
+	p.printRunning[pw] = true
+	if err := pw.Recover(); err != nil {
+		log.Printf("[printer] recover: %v", err)
+	}
+	go pw.Run(p.printCtx)
 }
 
 // Uploader returns the shop's offsite worker (for the status endpoint).

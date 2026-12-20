@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"posapp/internal/printer"
 	"strings"
 	"time"
 
@@ -368,6 +369,9 @@ func (s *Service) CreateLayby(p *auth.Principal, req LaybyCreateRequest) (*Layby
 	}
 	s.Audit(p.ID, p.Username, "LAYBY_OPENED", "layby", number,
 		fmt.Sprintf("%s, total %d, deposit %d %s", cust.Name, total, req.DepositCents, method))
+	if req.DepositCents > 0 {
+		s.printSlip(printer.KindLayby, s.lastLaybyPayment(id), 0, number) // v1.17: proof of the deposit
+	}
 	return s.GetLayby(id)
 }
 
@@ -435,8 +439,9 @@ func (s *Service) PayLayby(p *auth.Principal, id int64, req LaybyPayRequest) (*L
 	}
 	s.Audit(p.ID, p.Username, "LAYBY_PAYMENT", "layby", number, fmt.Sprintf("%d %s", req.AmountCents, method))
 	if paid+req.AmountCents >= total {
-		return s.CompleteLayby(p, id)
+		return s.CompleteLayby(p, id) // the sale's receipt is the proof
 	}
+	s.printSlip(printer.KindLayby, s.lastLaybyPayment(id), 0, number) // v1.17: proof of each instalment
 	return s.GetLayby(id)
 }
 

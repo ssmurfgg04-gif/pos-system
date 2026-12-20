@@ -26,7 +26,7 @@ import { useApproval } from './ApprovalPrompt'
 import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
 import { LaybyModal } from './LaybyModal'
 import { ReceiptModal } from './Receipt'
-import { shareReceiptWhatsapp } from '../lib/receipt-share'
+import { WhatsAppSend } from './WhatsAppSend'
 import { toast } from '../stores/toasts'
 import { enqueue, newClientUuid, isMpesaCode, offlineTabOwedCents } from '../offline/queue'
 import { offlineTabCap, offlineTabProblem, rememberOfflineTabCap, rosterSearch, saveRoster } from '../offline/tabs'
@@ -34,7 +34,7 @@ import { holdLocally, isNetworkError } from '../offline/held'
 import { useNet } from '../offline/heartbeat'
 import { PAID_HOLD_MS, openCustomerDisplay, publishDisplay, railDisplayState } from '../lib/customerDisplay'
 import { withBase } from '../lib/router'
-import { ShoppingCart, Smartphone, Banknote, BookUser, Wallet, X, Minus, Plus, Check, AlertTriangle, RotateCcw, Ban, Star, SplitSquareHorizontal, Pause, Archive, Trash2, Share2, BadgePercent, MonitorSmartphone, ChevronLeft } from 'lucide-react'
+import { ShoppingCart, Smartphone, Banknote, BookUser, Wallet, X, Minus, Plus, Check, AlertTriangle, RotateCcw, Ban, Star, SplitSquareHorizontal, Pause, Archive, Trash2, BadgePercent, MonitorSmartphone, ChevronLeft } from 'lucide-react'
 
 type Method = 'mpesa' | 'cash' | 'tab' | 'credit'
 type StkStage = 'sending' | 'sent' | 'waiting' | 'slow' | 'paid' | 'failed'
@@ -717,6 +717,7 @@ export function CheckoutRail({
           order={activeOrder}
           branding={branding}
           onClose={() => setReceiptOpen(false)}
+          justPaid
         />
       </>
     )
@@ -736,10 +737,10 @@ export function CheckoutRail({
             <ShoppingCart size={17} strokeWidth={2.25} />
           </span>
           <div className="min-w-0">
-            <h2 className="font-semibold text-ink leading-tight">Current Sale</h2>
+            <h2 className="font-semibold text-ink leading-tight">{tr('cart.currentSale')}</h2>
             <p className="text-sm text-ink-subtle leading-tight">
-              {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'}
-              {canHold && heldCount ? ` · ${heldCount} parked` : ''}
+              {totals.count === 1 ? tr('cart.count1') : tr('cart.countN', { n: fmtQty(totals.count * 1000) })}
+              {canHold && heldCount ? ` · ${tr('cart.parked', { n: heldCount })}` : ''}
             </p>
           </div>
         </div>
@@ -757,7 +758,7 @@ export function CheckoutRail({
           )}
           <Button size="sm" variant="ghost" onClick={() => { cart.clear(); setError('') }} disabled={cart.lines.length === 0} title="Clear cart">
             <Trash2 size={14} strokeWidth={2.5} aria-hidden />
-            Clear
+            {tr('cart.clear')}
           </Button>
         </div>
       </header>
@@ -774,13 +775,13 @@ export function CheckoutRail({
           <ChevronLeft size={16} strokeWidth={2.5} className="text-ink-muted shrink-0" aria-hidden />
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-semibold text-ink">
-              {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'} · {formatMoney(totals.total)}
+              {totals.count === 1 ? tr('cart.count1') : tr('cart.countN', { n: fmtQty(totals.count * 1000) })} · {formatMoney(totals.total)}
             </span>
             <span className="block text-sm text-ink-subtle truncate">
               {cart.lines.map((l) => `${fmtQty(l.qtyMilli)}× ${l.name}${l.unitName ? ` (${l.unitName})` : ''}`).join(', ')}
             </span>
           </span>
-          <span className="text-sm font-semibold text-brand shrink-0">Edit</span>
+          <span className="text-sm font-semibold text-brand shrink-0">{tr('cart.edit')}</span>
         </button>
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-1.5">
@@ -891,13 +892,16 @@ export function CheckoutRail({
           button. pb-6 keeps rounded action cards off the window frame. */}
       <footer className={`border-t border-line bg-shell-edge rounded-b-card px-3.5 pt-2.5 pb-6 flex flex-col ${step === 'pay' && cart.lines.length > 0 ? 'flex-1 min-h-0 mt-2.5' : 'shrink-0'}`}>
         <div className="space-y-1 shrink-0 pb-2">
-          <Row label="Subtotal" value={formatMoney(totals.subtotal)} />
-          <Row
-            label={(totals.byRate?.length ?? 0) > 1
-              ? (branding.tax_included ? 'VAT included (mixed rates)' : 'VAT (mixed rates)')
-              : `${branding.tax_included ? 'Includes VAT' : 'VAT'} ${branding.tax_percent}%`}
-            value={formatMoney(totals.tax)}
-          />
+          <Row label={tr('cart.subtotal')} value={formatMoney(totals.subtotal)} />
+          {/* v1.17: a shop with VAT off shows no VAT line at all. */}
+          {(Number(branding.tax_percent) > 0 || totals.tax > 0) && (
+            <Row
+              label={(totals.byRate?.length ?? 0) > 1
+                ? tr(branding.tax_included ? 'cart.vatMixedIncl' : 'cart.vatMixed')
+                : tr(branding.tax_included ? 'cart.vatIncl' : 'cart.vat', { pct: branding.tax_percent })}
+              value={formatMoney(totals.tax)}
+            />
+          )}
           <div className="flex items-baseline justify-between border-t border-line-strong pt-1.5 mt-1.5">
             <span className="font-semibold text-ink">{tr('cart.total')}</span>
             <span className="font-bold text-2xl leading-none text-ink tabular tracking-tight">{formatMoney(totals.total)}</span>
@@ -1182,7 +1186,7 @@ function PaymentForm(props: {
       </button>
       <div className="grid grid-cols-2 gap-2">
         <label className={method === 'mpesa' && online && !manualMode && !splitMode ? 'block col-span-2' : more ? 'block' : 'hidden'}>
-          <span className="block text-sm font-semibold text-ink-muted mb-0.5">{t('pay.phone')} {method === 'mpesa' && online && !manualMode ? <em className="not-italic text-danger-text">(required)</em> : ''}</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-0.5">{t('pay.phone')} {method === 'mpesa' && online && !manualMode ? <em className="not-italic text-danger-text">{t('pay.required')}</em> : ''}</span>
           <Input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -1193,11 +1197,11 @@ function PaymentForm(props: {
           />
         </label>
         <label className={more ? 'block' : 'hidden'}>
-          <span className="block text-sm font-semibold text-ink-muted mb-0.5">Name</span>
-          <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Walk-in" className="min-h-9" />
+          <span className="block text-sm font-semibold text-ink-muted mb-0.5">{t('pay.name')}</span>
+          <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={t('pay.walkIn')} className="min-h-9" />
         </label>
         <label className={more ? 'block col-span-2 -mt-1' : 'hidden'}>
-          <span className="block text-sm font-semibold text-ink-muted mb-0.5">Email <span className="font-normal text-ink-subtle">(optional, for the receipt)</span></span>
+          <span className="block text-sm font-semibold text-ink-muted mb-0.5">{t('pay.email')} <span className="font-normal text-ink-subtle">{t('pay.emailHint')}</span></span>
           <Input
             type="email"
             value={email}
@@ -1209,7 +1213,7 @@ function PaymentForm(props: {
         </label>
         {branding.kra_pin && more ? (
           <label className="block col-span-2 -mt-1">
-            <span className="block text-sm font-semibold text-ink-muted mb-0.5">Customer's KRA PIN <span className="font-normal text-ink-subtle">(optional, printed on the invoice)</span></span>
+            <span className="block text-sm font-semibold text-ink-muted mb-0.5">{t('pay.buyerPin')} <span className="font-normal text-ink-subtle">{t('pay.buyerPinHint')}</span></span>
             <Input
               value={buyerPin}
               onChange={(e) => setBuyerPin(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())}
@@ -1333,16 +1337,18 @@ function PaymentForm(props: {
             </p>
           )}
           {!online && (
-            <p className="text-pending-text text-sm font-semibold">No internet. {method === 'credit' ? 'Store credit' : 'Pay later'} needs the internet.</p>
+            <p className="text-pending-text text-sm font-semibold">{t('pay.needsInternet', { what: t(method === 'credit' ? 'pay.credit' : 'pay.tab') })}</p>
           )}
         </>
       ) : offlineMpesa ? null : method === 'mpesa' && manualMode ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
-          The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + (branding.till_number || '-')} (Account: the sale number). Then you type the M-Pesa code from their SMS.
+          {branding.paybill_number || branding.till_number
+            ? t('pay.payTill', { where: branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + branding.till_number })
+            : t('pay.payTillMissing')}
         </div>
       ) : method === 'mpesa' ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
-          <p>An M-Pesa pop-up shows on the customer's phone. Ask them to enter their M-Pesa PIN.</p>
+          <p>{t('pay.popupHelp')}</p>
         </div>
       ) : null}
 
@@ -1483,34 +1489,9 @@ function PaymentPanel({
   const [localPhone, setLocalPhone] = useState(phone)
   useEffect(() => { setLocalPhone(phone) }, [phone])
   const lastPayment = order.payments?.[order.payments.length - 1]
-  // v1.6.1: Share on WhatsApp sits DIRECTLY on the paid screen — on a
-  // desktop PC the cashier should not have to open the receipt modal to
-  // find it. Same decision tree as the modal's button (server queue →
-  // native share → whatsapp:// app hop → wa.me web).
-  const [waBusy, setWaBusy] = useState(false)
-  const [waDone, setWaDone] = useState(false)
-  const sharePaidReceipt = async () => {
-    if (!order || waBusy) return
-    setWaBusy(true)
-    try {
-      const r = await shareReceiptWhatsapp(order, branding.store_name || 'Store')
-      if (r.kind === 'cancelled') return
-      setWaDone(true)
-      if (r.kind === 'queued') {
-        toast.success('Receipt on its way', `The receipt goes to ${r.phone} on WhatsApp. If it does not arrive, check Settings → WhatsApp.`)
-      } else if (r.kind === 'shared') {
-        toast.success('Shared', 'The receipt image went to WhatsApp.')
-      } else {
-        toast.info('WhatsApp opened', r.clipboardOk
-          ? 'Press Ctrl+V to paste the receipt into the chat, then Enter.'
-          : 'The receipt saved to Downloads. Drag it into the chat, then press Enter.')
-      }
-    } catch (e) {
-      toast.error('Could not share', e instanceof Error ? e.message : 'Open View receipt → Share via WhatsApp instead.')
-    } finally {
-      setWaBusy(false)
-    }
-  }
+  // v1.6.1: sending the receipt on WhatsApp sits DIRECTLY on the paid
+  // screen. v1.17: as a panel that shows the customer's number first
+  // (WhatsAppSend), so the chat opens on them.
 
   // STK progress steps, the cashier should SEE the journey, not guess:
   // Initiating → Prompt sent → Waiting for PIN → Result (paid/failed).
@@ -1576,6 +1557,7 @@ function PaymentPanel({
             </div>
           </div>
         )}
+        {paid && <WhatsAppSend order={order} store={branding.store_name || 'Store'} compact />}
 
         {/* Void (pending orders only) */}
         {!paid && voiding && (
@@ -1592,10 +1574,6 @@ function PaymentPanel({
           <>
             <Button variant="primary" size="lg" className="w-full" onClick={onNewSale}>
               Start a new sale
-            </Button>
-            <Button variant="secondary" className="w-full" disabled={waBusy} onClick={sharePaidReceipt}>
-              {waDone ? <Check size={15} strokeWidth={2.5} aria-hidden /> : <Share2 size={15} strokeWidth={2.25} aria-hidden />}
-              {waBusy ? 'Preparing…' : waDone ? 'Receipt shared. Share again' : 'Share on WhatsApp'}
             </Button>
             <Button variant="ghost" className="w-full" onClick={onReceipt}>
               View receipt

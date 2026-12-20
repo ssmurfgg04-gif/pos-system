@@ -24,7 +24,7 @@
 //      Points redeemed        120 pts
 //      VAT (16%)            KES 69.00
 //      TOTAL               KES 1,250.00   (big, bold)
-//      Paid M-Pesa         KES 1,250.00
+//      Paid by M-Pesa      KES 1,250.00
 //      M-Pesa code: QGH7XYZ1
 //      Tab balance now     KES   500.00   (tab charges only)
 //      *** VOIDED ***                     (voided orders only, red)
@@ -373,15 +373,17 @@ func (s *Service) renderReceiptImage(o *models.Order) (image.Image, error) {
 
 	y += 34
 	// ---- Meta ----
-	head := "RECEIPT"
+	head := "SALES RECEIPT"
 	etims := s.etimsStampFor("S", o.ID)
-	if etims != nil && etims.Status == "signed" {
+	switch {
+	case o.Status == models.OrderVoided:
+		head = "CANCELLED SALE"
+	case etims != nil && etims.Status == "signed":
 		head = "TAX INVOICE"
-	} else if o.BuyerPIN != "" {
-		// NOT "TAX INVOICE": only an invoice transmitted to KRA eTIMS
-		// (with its control-unit number + QR) is a tax invoice the buyer
-		// can claim input VAT against. LedgerPOS does not transmit yet,
-		// so a buyer-PIN receipt is a plain invoice and says so.
+	case o.BuyerPIN != "":
+		// NOT "TAX INVOICE": only an invoice signed by KRA eTIMS (with
+		// its control-unit number + QR) is a tax invoice the buyer can
+		// claim input VAT against.
 		head = "INVOICE - NOT AN eTIMS TAX INVOICE"
 	}
 	drawText(canvas, faceFor(reg, 13), faint, receiptMargin, y, head)
@@ -390,24 +392,24 @@ func (s *Service) renderReceiptImage(o *models.Order) (image.Image, error) {
 		drawTextRight(canvas, fMeta, muted, right, y+30, t.Local().Format("02/01/2006 15:04"))
 	}
 	y += 30
-	// Right column stacks — never overprint: Buyer PIN and Served by
-	// each need their own baseline (both present = two rows).
-	rightY := y + 8
+	// v1.17: every detail on its own row. (The right column used to
+	// start 8px under the date, so "Served by" was drawn over the date
+	// and "Customer" over the receipt number.)
+	var meta []string
+	if o.CashierName != "" {
+		meta = append(meta, "Served by "+o.CashierName)
+	}
 	if o.CustomerName != "" {
-		drawText(canvas, fSub, muted, receiptMargin, y+8, "Customer: "+o.CustomerName)
+		meta = append(meta, "Customer: "+o.CustomerName)
 	}
 	if o.BuyerPIN != "" {
-		drawTextRight(canvas, fSub, muted, right, rightY, "Buyer PIN: "+o.BuyerPIN)
-		rightY += 20
+		meta = append(meta, "Buyer PIN: "+o.BuyerPIN)
 	}
-	if o.CashierName != "" {
-		drawTextRight(canvas, fSub, muted, right, rightY, "Served by "+o.CashierName)
+	for _, m := range meta {
+		y += 26
+		drawText(canvas, fSub, muted, receiptMargin, y, m)
 	}
-	if o.BuyerPIN != "" && o.CashierName != "" {
-		y += 48 // two stacked rows on the right
-	} else {
-		y += 34
-	}
+	y += 22
 	hline(canvas, line, y)
 
 	// ---- Items ----
@@ -564,18 +566,27 @@ func (s *Service) renderReceiptImage(o *models.Order) (image.Image, error) {
 		y += 20
 	}
 	if o.Status == models.OrderPending {
-		// Shareable before the money lands (tab settle reminders,
-		// quote-to-receipt flows) — the banner keeps it from being
-		// mistaken for proof of payment, and every unconfirmed leg
-		// says (pending) via paymentWord.
+		// Shareable before the money lands (tab reminders). v1.17: say
+		// what is owed in plain words; the old "PENDING" banner read to a
+		// customer like a failed payment.
+		var owed int64
+		for _, pm := range o.Payments {
+			if pm.Method == models.MethodAccount && pm.Status == models.PaymentPending {
+				owed += pm.AmountCents
+			}
+		}
+		msg := "Not paid yet"
+		if owed > 0 {
+			msg = "To pay later: " + printer.FormatMoney(owed, symbol) + " owed"
+		}
 		y += 34
-		drawTextCenter(canvas, faceFor(bold, 24), color.RGBA{R: 0x9A, G: 0x5B, B: 0x00, A: 255}, receiptMargin, right, y, "* * *   P E N D I N G   * * *")
+		drawTextCenter(canvas, faceFor(bold, 22), color.RGBA{R: 0x9A, G: 0x5B, B: 0x00, A: 255}, receiptMargin, right, y, msg)
 		y += 20
 	}
 
 	// ---- Footer ----
 	y += 38
-	drawTextCenter(canvas, fThanks, brand, receiptMargin, right, y, "We're glad you chose us!")
+	drawTextCenter(canvas, fThanks, brand, receiptMargin, right, y, "Thank you for shopping with us!")
 	y += 34
 	if note := s.settings.Get("receipt_footer"); note != "" {
 		for _, l := range wrapText(fFooter, note, receiptW-2*receiptMargin) {

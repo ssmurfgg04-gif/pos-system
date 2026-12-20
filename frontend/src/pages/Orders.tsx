@@ -8,9 +8,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, Customer, DesignJob, GiftCard, Order, OrderEvent, OrderItem, ReturnDoc, WhatsAppContact } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
-import { openWhatsAppChat } from '../lib/whatsapp'
+import { openCustomerChat } from '../lib/whatsapp'
 import { Button, Card, DateField, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field, PageHeader } from '../components/ui'
-import { ReceiptModal } from '../components/Receipt'
+import { InlineReceipt, ReceiptModal } from '../components/Receipt'
+import { RefundSlipView } from '../components/RefundSlip'
 import { useBranding } from '../stores/branding'
 import { centsToAmount, formatMoney, spread } from '../lib/money'
 import { fmtQty } from '../lib/qty'
@@ -74,6 +75,8 @@ export function Orders() {
   // v1.6.3: returns ledger + the return modal target.
   const [returning, setReturning] = useState<Order | null>(null)
   const [returns, setReturns] = useState<ReturnDoc[] | null>(null)
+  // v1.17: a return's refund slip (Returns list, and right after a return).
+  const [slipFor, setSlipFor] = useState<ReturnDoc | null>(null)
 
   // Query UI (v1.6.0): the server filters by date (EAT calendar days),
   // cashier (orders.view.all holders only) and serves pages of PAGE rows.
@@ -217,7 +220,7 @@ export function Orders() {
           ) : returns.length === 0 ? (
             <EmptyState icon={<Undo2 size={24} strokeWidth={2.25} />} title="No returns yet" body="Refunds processed from a paid order's Return action appear here." />
           ) : (
-            <Table head={['Number', 'Created', 'Order', 'Total', 'Method', 'By', 'Reason']}>
+            <Table head={['Number', 'Created', 'Order', 'Total', 'Method', 'By', 'Reason', '']}>
               {returns.map((r) => (
                 <tr key={r.id}>
                   <td className="px-3 py-2.5 font-semibold text-ink text-sm tabular">{r.number}</td>
@@ -227,6 +230,9 @@ export function Orders() {
                   <td className="px-3 py-2.5 text-sm text-ink-muted"><ReturnMethodLabel method={r.method} /></td>
                   <td className="px-3 py-2.5 text-sm text-ink-muted">{r.createdByName}</td>
                   <td className="px-3 py-2.5 text-sm text-ink-muted max-w-56 truncate" title={r.reason}>{r.reason || '-'}</td>
+                  <td className="px-3 py-2.5 text-right">
+                    <Button size="sm" variant="ghost" onClick={() => setSlipFor(r)}>View and print</Button>
+                  </td>
                 </tr>
               ))}
             </Table>
@@ -340,8 +346,15 @@ export function Orders() {
         <ReturnModal
           order={returning}
           onClose={() => setReturning(null)}
-          onDone={() => { setReturning(null); load() }}
+          onDone={(doc) => { setReturning(null); load(); if (doc) setSlipFor(doc) }}
         />
+      )}
+
+      {slipFor && (
+        <Modal open onClose={() => setSlipFor(null)} title={`Refund slip ${slipFor.number}`} size="sm"
+          footer={<Button variant="primary" onClick={() => setSlipFor(null)}>Done</Button>}>
+          <RefundSlipView doc={slipFor} />
+        </Modal>
       )}
 
       {manualFor && (
@@ -460,9 +473,9 @@ function OrderDrawer({
           {onSettle && live.status === 'PENDING' && isTabOrder(live) && (
             <Button variant="primary" onClick={onSettle}>Settle tab</Button>
           )}
-          <Button variant="secondary" onClick={() => setReceiptOpen(true)}>
+          <Button variant="secondary" onClick={() => setReceiptOpen((v) => !v)} aria-pressed={receiptOpen}>
             <Printer size={15} strokeWidth={2.25} aria-hidden />
-            Receipt
+            {receiptOpen ? 'Sale details' : 'Receipt'}
           </Button>
           {onVoid && live.status !== 'VOIDED' && (
             <Button variant="danger" onClick={onVoid} disabled={!!voidBlocked} title={voidBlocked || 'Cancel this sale and put the stock back'}>Void order</Button>
@@ -471,6 +484,8 @@ function OrderDrawer({
         </>
       }
     >
+      {receiptOpen && <InlineReceipt order={live} branding={branding} />}
+      <div className={receiptOpen ? 'hidden' : ''}>
       <div className="flex items-center gap-2 mb-3">
         <StatusPill {...orderPill(live)} />
         {owesLine(live) && <span className="text-sm text-ink-muted">{owesLine(live)}</span>}
@@ -658,6 +673,7 @@ function OrderDrawer({
         )}
       </div>
 
+      </div>
       {contact && (
         <Modal open onClose={() => setContact(null)} title="Contact customer on WhatsApp" size="sm"
           footer={<Button variant="primary" onClick={() => setContact(null)}>Close</Button>}>
@@ -679,7 +695,7 @@ function OrderDrawer({
                 // v1.6.2: the installed app first (contact preloaded) —
                 // window.open('wa.me') landed on WhatsApp Web in a tab and
                 // went nowhere in the WebView2 app window.
-                openWhatsAppChat(contact.phone, contact.message)
+                void openCustomerChat(contact.phone, contact.message)
                 toast.success('WhatsApp opened', 'Send the message from there.')
                 refreshTimeline()
               }}
@@ -704,9 +720,6 @@ function OrderDrawer({
         />
       )}
 
-      {receiptOpen && (
-        <ReceiptModal open order={live} branding={branding} onClose={() => setReceiptOpen(false)} />
-      )}
     </Modal>
   )
 }
@@ -950,7 +963,7 @@ function refundBasis(items: OrderItem[], orderTotalCents: number): Record<number
   return out
 }
 
-function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => void; onDone: () => void }) {
+function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => void; onDone: (doc?: ReturnDoc) => void }) {
   const [items, setItems] = useState<OrderItem[] | null>(null)
   const [qtys, setQtys] = useState<Record<number, number>>({})
   const [method, setMethod] = useState<'CASH' | 'STORE_CREDIT'>('CASH')
@@ -1029,7 +1042,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
         'Return recorded',
         `${r.number}, refunding ${formatMoney(r.totalCents)}${method === 'STORE_CREDIT' && picked ? ` to ${picked.name}'s store credit` : ' in cash'}`,
       )
-      onDone()
+      onDone(r)
     } catch (e: any) {
       setError(errText(e, 'Could not record the return.'))
     } finally {

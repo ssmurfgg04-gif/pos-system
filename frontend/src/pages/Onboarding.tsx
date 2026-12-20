@@ -2,6 +2,7 @@
 // printer → staff. Every step saves through the same endpoints Settings
 // uses. Finishing flips onboarding_done; the rotation gate stays as backup.
 
+import { formatModulesOff, parseModulesOff } from '../lib/modules'
 import { useEffect, useRef, useState } from 'react'
 import { useLang, LANGS } from '../lib/i18n'
 import { api, Role, setToken } from '../lib/api'
@@ -124,8 +125,17 @@ function StoreStep({ onSave, onNext, busy }: { onSave: (v: Record<string, string
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
+  // v1.17: what kind of shop, so print-shop pages (Quotes, Design) only
+  // show where they're used, and whether the shop charges VAT.
+  const [kind, setKind] = useState('general')
+  const [prevPct, setPrevPct] = useState(16)
+  const [vat, setVat] = useState('yes')
+  const [modulesOff, setModulesOff] = useState('')
   useEffect(() => {
     api.get<Record<string, string>>('/api/v1/settings').then((s) => {
+      setModulesOff(s.modules_off || '')
+      setPrevPct(Number(s.tax_percent ?? 16) || 0)
+      if (Number(s.tax_percent) === 0) setVat('no')
       if (!name && s.store_name && !/^my store$/i.test(s.store_name.trim())) setName(s.store_name)
       if (!address && s.store_address) setAddress(s.store_address)
       if (!phone && s.store_phone) setPhone(s.store_phone)
@@ -139,8 +149,34 @@ function StoreStep({ onSave, onNext, busy }: { onSave: (v: Record<string, string
       </Field>
       <Field label="Address"><Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town" /></Field>
       <Field label="Phone"><Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" /></Field>
+      <Field label="What kind of shop is it?" hint="Print shops get the Quotes and Design pages. You can change this later in Settings, Shop, Menu.">
+        <Select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind of shop">
+          <option value="general">General shop or duka</option>
+          <option value="print">Print shop or branding</option>
+          <option value="supermarket">Supermarket or minimart</option>
+          <option value="hardware">Hardware</option>
+          <option value="chemist">Chemist or beauty shop</option>
+          <option value="clothes">Clothes and shoes</option>
+          <option value="other">Something else</option>
+        </Select>
+      </Field>
+      <Field label="Is the shop registered for VAT with KRA?" hint="Shops with sales over KES 5 million a year must register. If you're not sure, ask your accountant; you can change it later in Settings, Money and VAT.">
+        <Select value={vat} onChange={(e) => setVat(e.target.value)} aria-label="VAT registered">
+          <option value="yes">Yes, add 16% VAT to sales</option>
+          <option value="no">No, don't charge VAT</option>
+        </Select>
+      </Field>
       <Nav nextLabel={busy ? 'Saving…' : 'Save & continue'} disabled={busy || !name.trim()} onNext={async () => {
-        if (await onSave({ store_name: name.trim(), store_address: address.trim(), store_phone: phone.trim() })) onNext()
+        const off = new Set(modulesOff.split(',').map((x) => x.trim()).filter(Boolean))
+        if (kind === 'print') { off.delete('quotes'); off.delete('design') } else { off.add('quotes'); off.add('design') }
+        const values: Record<string, string> = {
+          store_name: name.trim(), store_address: address.trim(), store_phone: phone.trim(),
+          modules_off: formatModulesOff(parseModulesOff([...off].join(','))),
+        }
+        // Yes keeps a rate the shop already has; no switches VAT off and
+        // remembers the rate for when it is switched back on.
+        if (vat === 'no') { values.tax_percent = '0'; values.vat_off_rate = String(prevPct > 0 ? prevPct : 16) } else if (prevPct <= 0) values.tax_percent = '16'
+        if (await onSave(values)) onNext()
       }} />
     </div>
   )

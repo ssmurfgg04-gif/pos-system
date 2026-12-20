@@ -13,7 +13,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
-import { Button, Field, Input, Spinner, StatusPill } from './ui'
+import { Button, Field, Input, Select, Spinner, StatusPill } from './ui'
 import { toast } from '../stores/toasts'
 import { Cloud, Smartphone } from 'lucide-react'
 
@@ -88,8 +88,16 @@ export function describeProfile(p: PaymentProfile): { tone: 'paid' | 'pending' |
   }
 }
 
-export function PaymentProfilePanel() {
+export function PaymentProfilePanel({ paymentMode, onSaved }: {
+  /** v1.17: how M-Pesa works at checkout (shop setting payment_mode),
+   *  saved by this panel's one Save button with the numbers. */
+  paymentMode?: string
+  onSaved?: (mode: string) => void
+} = {}) {
   const [p, setP] = useState<PaymentProfile | null>(null)
+  const [mode, setMode] = useState(paymentMode || 'auto')
+  const [err, setErr] = useState('')
+  useEffect(() => { if (paymentMode) setMode(paymentMode) }, [paymentMode])
   const [busy, setBusy] = useState(false)
   const [till, setTill] = useState('')
   const [paybill, setPaybill] = useState('')
@@ -119,6 +127,13 @@ export function PaymentProfilePanel() {
 
   const save = async () => {
     if (!p) return
+    // v1.17: "only type the code" with no till or paybill left the cashier
+    // telling customers to pay "Till -".
+    if (mode === 'manual' && !till && !paybill) {
+      setErr('Add your till or paybill number first. Customers need to know where to send the money.')
+      return
+    }
+    setErr('')
     setBusy(true)
     try {
       // The founding store keeps its shared till; saving numbers never
@@ -133,6 +148,10 @@ export function PaymentProfilePanel() {
         if (tumaKey.trim()) body.tumaApiKey = tumaKey.trim()
       }
       const r = await api.put<PaymentProfile>('/api/v1/payments/profile', body)
+      if (paymentMode !== undefined) {
+        await api.put('/api/v1/settings', { values: { payment_mode: mode } })
+        onSaved?.(mode)
+      }
       setP(r)
       setPasskey('')
       setTumaKey('')
@@ -227,8 +246,18 @@ export function PaymentProfilePanel() {
           )}
         </div>
       )}
-      <div className="sm:col-span-2 flex justify-end">
-        <Button onClick={save} disabled={busy}>{busy ? <Spinner className="border-t-brand-ink" /> : null}Save payment settings</Button>
+      {paymentMode !== undefined && (
+        <Field label="How M-Pesa works at checkout" hint="What the cashier sees when a customer pays with M-Pesa.">
+          <Select value={mode} onChange={(e) => { setMode(e.target.value); setErr('') }} aria-label="How M-Pesa works at checkout">
+            <option value="auto">Send a request to the customer's phone, or type the code</option>
+            <option value="stk">Only send a request to the customer's phone</option>
+            <option value="manual" disabled={!till && !paybill}>Only type the M-Pesa code{!till && !paybill ? ' (add a till or paybill first)' : ''}</option>
+          </Select>
+        </Field>
+      )}
+      <div className="sm:col-span-2 flex flex-wrap items-center justify-end gap-3">
+        {err && <span role="alert" className="text-sm font-semibold text-danger-text">{err}</span>}
+        <Button variant="primary" onClick={save} disabled={busy}>{busy ? <Spinner className="border-t-brand-ink" /> : null}Save payment settings</Button>
       </div>
     </>
   )

@@ -44,7 +44,8 @@ type Escpos struct {
 // New create an Escpos printer
 func New(dst io.Writer) (e *Escpos) {
 	e = &Escpos{
-		dst: bufio.NewWriter(dst),
+		dst:   bufio.NewWriter(dst),
+		Style: Style{Width: 1, Height: 1},
 	}
 	return
 }
@@ -121,8 +122,9 @@ func (e *Escpos) Write(data string) (int, error) {
 		return 0, err
 	}
 
-	// Width / Height
-	_, err = e.WriteRaw([]byte{gs, '!', ((e.Style.Width - 1) << 4) | (e.Style.Height - 1)})
+	// Width / Height: GS ! n, magnification 1..8 in each nibble (0 = x1).
+	// v1.17: clamped, so a size of 0 can never wrap to 0xFF (x8 x8).
+	_, err = e.WriteRaw([]byte{gs, '!', sizeByte(e.Style.Width, e.Style.Height)})
 	if err != nil {
 		return 0, err
 	}
@@ -130,13 +132,31 @@ func (e *Escpos) Write(data string) (int, error) {
 	return e.WriteRaw(SanitizeText(data))
 }
 
-// SanitizeText drops every byte the printer would read as a command from
-// text: C0 controls except '\n' (ESC, GS, FS, DLE — e.g. DLE DC4 pulses
-// the cash drawer, GS V cuts the paper) and DEL. Receipt text carries
-// customer, product and shop strings, so it must never smuggle commands;
-// the printer's own commands go through WriteRaw and the typed helpers.
-// Tabs become spaces. Bytes >= 0x80 are code-page glyphs, not commands.
+// sizeByte builds the GS ! argument: width magnification in the high
+// nibble, height in the low one, each 1..8 sent as 0..7.
+func sizeByte(width, height uint8) byte {
+	clamp := func(v uint8) uint8 {
+		if v < 1 {
+			return 1
+		}
+		if v > 8 {
+			return 8
+		}
+		return v
+	}
+	return ((clamp(width) - 1) << 4) | (clamp(height) - 1)
+}
+
+// SanitizeText makes receipt text safe and printable. It drops every byte
+// the printer would read as a command (C0 controls except '\n', and DEL:
+// DLE DC4 pulses the cash drawer, GS V cuts the paper), so customer,
+// product and shop strings can never smuggle commands. v1.17: it also
+// turns text into plain ASCII (ToASCII): receipt printers read one byte
+// per character from their own code page, so UTF-8 letters, curly quotes,
+// dashes and the "…" ellipsis printed as junk like "â€¦". Tabs become
+// spaces.
 func SanitizeText(data string) []byte {
+	data = ToASCII(data)
 	out := make([]byte, 0, len(data))
 	for i := 0; i < len(data); i++ {
 		switch b := data[i]; {
@@ -192,14 +212,21 @@ func (e *Escpos) UpsideDown(p bool) *Escpos {
 	return e
 }
 
-// Sets the size of the font. Width and Height should be between 0 and 5. If the value is bigger than 5, 5 is used.
+// Size sets the text magnification: 1 = normal, 2 = double, up to 8.
+// v1.17: 0 is read as 1 (normal). Before, Size(0, 0) wrapped to the
+// largest size the printer has and was sent before every normal line.
 func (e *Escpos) Size(width uint8, height uint8) *Escpos {
-	// Values > 5 are not supported by esc/pos, so we'll set 5 as the maximum.
-	if width > 5 {
-		width = 5
+	if width < 1 {
+		width = 1
 	}
-	if height > 5 {
-		height = 5
+	if height < 1 {
+		height = 1
+	}
+	if width > 8 {
+		width = 8
+	}
+	if height > 8 {
+		height = 8
 	}
 	e.Style.Width = width
 	e.Style.Height = height
@@ -376,7 +403,7 @@ func (e *Escpos) QRCode(code string, model bool, size uint8, correctionLevel uin
 	if correctionLevel > 51 {
 		correctionLevel = 51
 	}
-	_, err = e.WriteRaw([]byte{gs, '(', 'k', 3, 0, 49, 69, size})
+	_, err = e.WriteRaw([]byte{gs, '(', 'k', 3, 0, 49, 69, correctionLevel})
 	if err != nil {
 		return 0, err
 	}
@@ -482,4 +509,12 @@ func onlyDigits(s string) bool {
 		}
 	}
 	return true
+}
+
+// Align sends the alignment now (ESC a). Justify only remembers it for
+// the next line of text, so a picture (logo, QR) printed before any text
+// would otherwise sit against the left edge.
+func (e *Escpos) Align(p uint8) (int, error) {
+	e.Style.Justify = p
+	return e.WriteRaw([]byte{esc, 'a', p})
 }

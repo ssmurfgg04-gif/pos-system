@@ -14,30 +14,63 @@
 // leg (POST /api/v1/whatsapp-open) launches the installed WhatsApp app
 // with the customer's chat + caption preloaded; browser-only boxes fall
 // back to the whatsapp:// deep link (wa.me/WhatsApp-Web last resort).
-// A secondary "Send image…" keeps the one-tap Web Share where it works.
+//
+// v1.17: Print goes to the shop's receipt printer; WhatsApp sending moved
+// to WhatsAppSend, which shows and checks the customer's number first so
+// the chat opens on them (it used to open WhatsApp on no chat).
 
-import { Branding, Order, api, blob } from '../lib/api'
+import { ApiError, Branding, Order, api } from '../lib/api'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { itemQtyLabel } from '../lib/packs'
-import { openWhatsAppChat } from '../lib/whatsapp'
 import { toast } from '../stores/toasts'
 import { Button, Modal } from './ui'
 import { EtimsReceiptBlock } from './EtimsReceiptBlock'
-import { Check, ImageDown, Printer, Share2 } from 'lucide-react'
+import { WhatsAppSend } from './WhatsAppSend'
+import { Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { errText } from '../lib/errors'
+import { useT } from '../lib/i18n'
 
-export function ReceiptModal({ order: given, branding, open, onClose }: {
-  order: Order
-  branding: Branding
-  open: boolean
-  onClose: () => void
-}) {
-  const [shareState, setShareState] = useState<'idle' | 'working' | 'saved' | 'queued'>('idle')
-  const [shareError, setShareError] = useState('')
-  // v1.10: the receipt always shows the LATEST copy of the sale, so a KRA
-  // eTIMS signature that arrived after the list loaded is printed too.
+// v1.17: the Print button prints on the shop's receipt printer (the same
+// queue as the automatic receipt). The Windows print window is the
+// fallback when no receipt printer is set up, and a second button for
+// printing on another printer (an A4 office printer, say).
+export function browserPrintReceipt(): void {
+  // v1.17: print a copy of the receipt on its own, with the rest of the app
+  // taken out of the page (hidden but still there, the app's full height
+  // spread the receipt over two pages with blank space).
+  const src = document.getElementById('receipt-print')
+  const sheet = document.createElement('div')
+  sheet.id = 'receipt-print-sheet'
+  if (src) sheet.appendChild(src.cloneNode(true))
+  document.body.appendChild(sheet)
+  document.body.classList.add('printing-receipt')
+  window.print()
+  window.setTimeout(() => {
+    document.body.classList.remove('printing-receipt')
+    sheet.remove()
+  }, 400)
+}
+
+/** v1.17: print on the shop's receipt printer, or the print window when
+ *  this till has none. */
+async function printOnReceiptPrinter(order: Order): Promise<void> {
+  try {
+    await api.post(`/api/v1/orders/${order.id}/print`)
+    toast.success('Sent to the receipt printer', `Receipt ${order.number}`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      browserPrintReceipt() // no receipt printer on this till
+    } else {
+      toast.error("The receipt didn't print", errText(e, 'Check the printer is on, then try again.'))
+    }
+  }
+}
+
+/** The latest copy of a sale while its receipt is on screen (a KRA
+ *  signature that arrived after the list loaded is shown too). */
+function useFreshOrder(given: Order, open: boolean): Order {
   const [fresh, setFresh] = useState<Order | null>(null)
   useEffect(() => {
     if (!open || !given?.id) return
@@ -58,133 +91,27 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
     load()
     return () => { live = false; if (timer) clearTimeout(timer) }
   }, [open, given?.id])
-  const order: Order = fresh && given && fresh.id === given.id ? { ...given, ...fresh } : given
+  return fresh && given && fresh.id === given.id ? { ...given, ...fresh } : given
+}
+
+export function ReceiptModal({ order: given, branding, open, onClose, justPaid }: {
+  order: Order
+  branding: Branding
+  open: boolean
+  onClose: () => void
+  /** v1.17: straight after the sale, so the change to give shows big. A
+   *  receipt opened later (Orders, reprint) never says "Change to give". */
+  justPaid?: boolean
+}) {
+  const [printing, setPrinting] = useState(false)
+  const t = useT()
+  const order = useFreshOrder(given, open)
   if (!open) return null
-  // Older orders (or a partial payload) may omit items/payments — the
-  // receipt must render, never crash the POS after money has moved.
-  const items = order.items ?? []
-  const store = branding.store_name || 'Store'
-  // v1.16: the change stays on screen after a cash sale.
-  const changeDue = (order.payments ?? []).reduce(
-    (sum, p) => sum + (p.method === 'cash' && p.status !== 'FAILED' && (p.tenderedCents ?? 0) > p.amountCents ? (p.tenderedCents ?? 0) - p.amountCents : 0),
-    0,
-  )
-
-  const caption = () => {
-    const first = (order.customerName || '').trim().split(/\s+/)[0]
-    const base = `Thank you for shopping with ${store}. We're glad you chose us.`
-    return first ? `Hi ${first}! ${base}` : base
+  const print = async () => {
+    if (printing) return
+    setPrinting(true)
+    try { await printOnReceiptPrinter(order) } finally { setPrinting(false) }
   }
-  // wa.me needs full international form (2547…). A stored 07… number
-  // produced an invalid click-to-chat link — normalize like the server
-  // does for automatic sends (services/whatsapp.go normalizeWhatsappPhone).
-  const customerDigits = (): string => {
-    // v1.12: the customer's saved number first (a cash sale has no payer phone)
-    const p = (order.payments ?? []).find((x) => (x.phone || '').replace(/\D/g, '').length >= 9)
-    let d = (order.customerPhone || p?.phone || '').replace(/\D/g, '')
-    if (d.startsWith('0')) d = '254' + d.slice(1)
-    else if (d.startsWith('7') || d.startsWith('1')) d = '254' + d
-    return d
-  }
-  // The cashier must SEE who is about to receive payment proof.
-  const shareTarget = customerDigits()
-
-  // v1.6.2: save the branded PNG to the device (WhatsApp cannot receive a
-  // file over a link — the cashier attaches this in the chat), then open
-  // the customer's chat with the caption typed.
-  const saveReceiptImage = async (): Promise<Blob> => {
-    const b = await blob(`/api/v1/orders/${order.id}/receipt-image`)
-    const url = URL.createObjectURL(b)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `receipt-${order.number}.png`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 8000)
-    // Also on the clipboard so Ctrl+V / long-press Paste drops it in the chat.
-    try {
-      if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })])
-      }
-    } catch { /* clipboard blocked — the downloaded file is the attach path */ }
-    return b
-  }
-
-  const shareWhatsapp = async () => {
-    setShareState('working')
-    setShareError('')
-    try {
-      // v1.13 SAVE & SEND: no server queue, no share sheet. Save the
-      // branded image (Downloads + clipboard), then open WhatsApp straight
-      // on the customer's number — the cashier pastes/attaches and sends.
-      await saveReceiptImage()
-      const digits = customerDigits()
-      // v1.6.2 HOST leg: the Go process on the till hands whatsapp:// to
-      // the OS — WhatsApp Desktop / the mobile app opens with the chat to
-      // the customer + thank-you preloaded. This is the leg that works
-      // inside the WebView2 app window, where in-page window.open and
-      // custom-protocol navigation go nowhere (the customer complaint).
-      try {
-        const r = await api.post<{ opened: boolean; remote?: boolean }>(`/api/v1/whatsapp-open`, { phone: digits, text: caption() })
-        if (r.opened) {
-          setShareState('saved')
-          toast.success('WhatsApp opened', digits ? `Chat to ${digits} is open. Paste (Ctrl+V) or attach the saved receipt, then send.` : 'Pick the chat, attach the saved receipt image and send.')
-          return
-        }
-        // v1.12: opened=false is never a dead end. A cashier PC using the
-        // POS over the shop network (remote) opens WhatsApp on its own
-        // screen below; a till without WhatsApp Desktop gets WhatsApp Web.
-      } catch {
-        /* browser-only mode or an older server — deep-link below */
-      }
-      // BROWSER leg: deep-link the installed app (contact preloaded); if
-      // nothing took focus the helper falls back to wa.me (WhatsApp Web)
-      // after ~2s — never a share sheet, never a dead click.
-      openWhatsAppChat(digits, caption())
-      setShareState('saved')
-    } catch (e) {
-      // The cashier cancelling the share sheet is normal, not an error.
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        setShareState('idle')
-        return
-      }
-      setShareState('idle')
-      setShareError(errText(e, 'Could not prepare the receipt image'))
-    }
-  }
-
-  // Secondary, kept from v1.6.0: where the browser supports file sharing
-  // (Android, some desktops) the image rides the Web Share sheet into the
-  // chat in one tap — contact chosen there. Primary button stays the
-  // app-opening, contact-first path.
-  const shareImageSheet = async () => {
-    setShareState('working')
-    setShareError('')
-    try {
-      const b = await saveReceiptImage()
-      const file = new File([b], `receipt-${order.number}.png`, { type: 'image/png' })
-      const nav = navigator as Navigator & {
-        canShare?: (d: ShareData) => boolean
-        share?: (d: ShareData) => Promise<void>
-      }
-      if (nav.share && nav.canShare?.({ files: [file] })) {
-        await nav.share({ files: [file], text: caption() })
-        setShareState('idle')
-        return
-      }
-      // No file-share support after all → the primary path.
-      await shareWhatsapp()
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        setShareState('idle')
-        return
-      }
-      setShareState('idle')
-      setShareError(errText(e, 'Could not prepare the receipt image'))
-    }
-  }
-
   return (
     <Modal
       open={open}
@@ -193,74 +120,94 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       size="sm"
       footer={
         <>
-          <Button variant="primary" onClick={() => {
-            document.body.classList.add('printing-receipt')
-            window.print()
-            window.setTimeout(() => document.body.classList.remove('printing-receipt'), 400)
-          }}>
+          <Button variant="primary" disabled={printing} onClick={() => void print()}>
             <Printer size={16} strokeWidth={2.25} aria-hidden />
-            Print
+            {printing ? 'Printing…' : t('receipt.printReceipt')}
           </Button>
-          <Button variant="primary" disabled={shareState === 'working'} onClick={shareWhatsapp}>
-            {shareState === 'queued' ? <Check size={16} strokeWidth={2.25} aria-hidden /> : <Share2 size={16} strokeWidth={2.25} aria-hidden />}
-            {shareState === 'working' ? 'Preparing…'
-              : shareState === 'queued' ? `Image queued to ${shareTarget || 'the customer'} on WhatsApp`
-              : shareState === 'saved' ? (shareTarget ? `Image saved. WhatsApp opened for ${shareTarget}: attach and send` : 'Image saved. Attach it in the chat')
-              : 'Share via WhatsApp'}
+          <Button variant="ghost" onClick={browserPrintReceipt} title="Opens the print window, to print on another printer or save as PDF">
+            {t('receipt.printOther')}
           </Button>
-          {typeof navigator.share === 'function' && (
-            <Button variant="secondary" disabled={shareState === 'working'} onClick={shareImageSheet} title="Your phone's share menu sends the image itself. Pick WhatsApp there, then the contact.">
-              <ImageDown size={16} strokeWidth={2.25} aria-hidden />
-              Send image…
-            </Button>
-          )}
         </>
       }
     >
-      {shareError && (
-        <p className="mb-2 rounded-input border bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text border-danger-text/30">
-          {shareError}
-        </p>
-      )}
-      {changeDue > 0 && (
+      <ReceiptView order={order} branding={branding} justPaid={justPaid} />
+    </Modal>
+  )
+}
+
+/** v1.17: the receipt inside another window (the order window), with its
+ *  own Print buttons, so a receipt never opens on top of a window. */
+export function InlineReceipt({ order: given, branding }: { order: Order; branding: Branding }) {
+  const [printing, setPrinting] = useState(false)
+  const order = useFreshOrder(given, true)
+  return (
+    <div className="space-y-3" data-testid="inline-receipt">
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <Button variant="primary" size="sm" disabled={printing} onClick={async () => { setPrinting(true); try { await printOnReceiptPrinter(order) } finally { setPrinting(false) } }}>
+          <Printer size={15} strokeWidth={2.25} aria-hidden />{printing ? 'Printing…' : 'Print receipt'}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={browserPrintReceipt}>Print on another printer</Button>
+      </div>
+      <ReceiptView order={order} branding={branding} />
+    </div>
+  )
+}
+
+/** The on-screen receipt: same title, rows and words as the paper receipt
+ *  and the WhatsApp picture (v1.17). */
+export function ReceiptView({ order, branding, justPaid }: { order: Order; branding: Branding; justPaid?: boolean }) {
+  const t = useT()
+  // Older orders (or a partial payload) may omit items/payments — the
+  // receipt must render, never crash the POS after money has moved.
+  const items = order.items ?? []
+  const store = branding.store_name || 'Store'
+  const sym = branding.currency_symbol || branding.currency_code || 'KES'
+  const cancelled = order.status === 'VOIDED'
+  const pays = (order.payments ?? []).filter((p) => p.status !== 'FAILED')
+  const changeDue = pays.reduce(
+    (sum, p) => sum + (p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents ? (p.tenderedCents ?? 0) - p.amountCents : 0),
+    0,
+  )
+  const owed = cancelled ? 0 : pays.filter((p) => p.method === 'account' && p.status !== 'COMPLETED').reduce((s, p) => s + p.amountCents, 0)
+  const title = cancelled ? 'Cancelled sale' : order.etims?.status === 'signed' ? 'Tax invoice' : order.buyerPin ? 'Invoice' : 'Sales receipt'
+  const units = items.reduce((n, i) => n + i.qtyMilli, 0)
+  const count = items.every((i) => i.qtyMilli % 1000 === 0) ? units / 1000 : items.length
+  const pct = order.taxPercent || branding.tax_percent
+  const incl = order.taxIncluded ?? branding.tax_included
+  return (
+    <>
+      {justPaid && changeDue > 0 && (
         <div className="mb-3 rounded-input border border-paid-text/30 bg-paid-bg px-4 py-3 flex items-baseline justify-between print:hidden" role="status">
-          <span className="text-base font-semibold text-paid-text">Change to give</span>
+          <span className="text-base font-semibold text-paid-text">{t('receipt.changeToGive')}</span>
           <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
+        </div>
+      )}
+      {!cancelled && (
+        <div className="mb-3">
+          <WhatsAppSend order={order} store={store} />
         </div>
       )}
       <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
+          {branding.brand_logo_url && (
+            <img src={branding.brand_logo_url} alt="" className="mx-auto mb-1 max-h-14 max-w-[60%] object-contain" />
+          )}
           <p className="font-semibold text-base uppercase tracking-wide">{store}</p>
-          {(branding.store_address || branding.store_phone) && (
-            <p className="text-xs text-ink-muted">
-              {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
-            </p>
-          )}
-          {branding.app_name && branding.app_name !== store && !/^(point of sale|ledgerpos)$/i.test(branding.app_name.trim()) && (
-            <p className="text-xs text-ink-muted">{branding.app_name}</p>
-          )}
-          {/* A buyer KRA PIN makes this an INVOICE with both PINs on it, but
-              NOT a tax invoice: only an invoice transmitted to KRA eTIMS
-              (control-unit number + QR) lets the buyer claim input VAT, and
-              LedgerPOS does not transmit yet. Saying "TAX INVOICE" here
-              would mislead the buyer's accountant. */}
-          {order.etims?.status === 'signed' ? (
-            <p className="font-semibold text-xs tracking-widest uppercase mt-1">Tax invoice</p>
-          ) : order.buyerPin && (
-            <>
-              <p className="font-semibold text-xs tracking-widest uppercase mt-1">Invoice</p>
-              <p className="text-xs text-ink-muted">Not a KRA eTIMS tax invoice</p>
-            </>
-          )}
-          {branding.kra_pin && (
-            <p className="text-xs text-ink-muted">KRA PIN: {branding.kra_pin}</p>
-          )}
+          {branding.store_address && <p className="text-xs text-ink-muted">{branding.store_address}</p>}
+          {branding.store_phone && <p className="text-xs text-ink-muted">Tel: {branding.store_phone}</p>}
+          {branding.kra_pin && <p className="text-xs text-ink-muted">KRA PIN: {branding.kra_pin}</p>}
+          <p className="font-semibold text-xs tracking-widest uppercase mt-1" data-testid="receipt-title">{title}</p>
           {order.buyerPin && <p className="text-xs text-ink-muted">Buyer PIN: {order.buyerPin}</p>}
-          <p className="text-xs text-ink-muted mt-0.5">
-            {new Date(order.paidAt || order.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-          </p>
-          <p className="text-xs text-ink-muted">Order {order.number}</p>
+          {/* A buyer PIN alone is NOT a tax invoice: only an invoice signed
+              by KRA eTIMS (control-unit number + QR) is. */}
+          {order.buyerPin && order.etims?.status !== 'signed' && <p className="text-xs text-ink-muted">Not a KRA eTIMS tax invoice</p>}
         </div>
+
+        <div className="border-t border-dashed border-line my-2.5" />
+        <Row label="Receipt no" value={order.number} />
+        <Row label="Date" value={new Date(order.paidAt || order.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} />
+        {order.cashierName && <Row label="Served by" value={order.cashierName} />}
+        {order.customerName && <Row label="Customer" value={order.customerName} />}
 
         <div className="border-t border-dashed border-line my-2.5" />
 
@@ -276,7 +223,10 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
                       : `${fmtQty(i.qtyMilli)} × ${centsToAmount(i.unitPriceCents)}`}
                   </span>
                 </td>
-                <td className="py-0.5 text-right whitespace-nowrap tabular font-semibold">{centsToAmount(i.lineTotalCents)}</td>
+                <td className="py-0.5 text-right whitespace-nowrap tabular font-semibold">
+                  {centsToAmount(i.lineTotalCents)}
+                  {order.etims?.status === 'signed' && <span className="ml-1 text-ink-muted">{i.taxType && i.taxType !== 'X' ? i.taxType : '-'}</span>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -285,13 +235,14 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
-          <Row label="Subtotal" value={centsToAmount(order.subtotalCents)} />
+          <p className="text-ink-muted">{count === 1 ? '1 item' : `${count} items`}</p>
+          <Row label="Subtotal" value={`${sym} ${centsToAmount(order.subtotalCents ?? order.totalCents)}`} />
           {!!order.discountCents && (
             <Row label={`Discount${order.discountLabel ? ` (${order.discountLabel})` : ''}`} value={`-${centsToAmount(order.discountCents)}`} />
           )}
           {!!order.pointsRedeemed && (
             <Row
-              label={`Points redeemed (${order.pointsRedeemed} pts)`}
+              label={`Points used (${order.pointsRedeemed} pts)`}
               value={`-${centsToAmount(order.pointsRedeemed * (branding.loyalty_point_cents || 100))}`}
             />
           )}
@@ -300,8 +251,8 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
             return (
               <>
                 <Row
-                  label={groups ? 'VAT' : `VAT (${order.taxPercent || branding.tax_percent}%)`}
-                  value={centsToAmount(order.taxCents)}
+                  label={groups ? (incl ? 'VAT (incl.)' : 'VAT') : `VAT (${pct}%${incl ? ', incl.' : ''})`}
+                  value={`${sym} ${centsToAmount(order.taxCents)}`}
                 />
                 {groups?.map((g) => (
                   <div key={g.rate} className="flex justify-between text-xs text-ink-muted pl-2">
@@ -314,42 +265,43 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           })()}
           <div className="flex justify-between font-bold text-sm border-t border-line mt-1 pt-1">
             <span>TOTAL</span>
-            <span className="tabular">{branding.currency_code} {centsToAmount(order.totalCents)}</span>
+            <span className="tabular">{sym} {centsToAmount(order.totalCents)}</span>
           </div>
         </div>
 
         <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
-          {/* EVERY payment leg prints (split tender cash 300 + M-Pesa 700 must
-              reconcile against the TOTAL) with the method named correctly
-              the old last-leg-only render showed "Paid (M-Pesa) 300.00" and
-              labelled a card charge as M-Pesa. */}
-          {(order.payments ?? []).filter((p) => p.status !== 'FAILED').map((p, i) => (
+          {/* EVERY payment leg shows with its amount, in the same words as
+              paper and the WhatsApp picture. */}
+          {pays.map((p, i) => (
             <div key={p.id ?? i}>
-              <Row label={paymentLabel(p)} value={centsToAmount(p.amountCents)} />
-              {p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents && (
+              <Row label={cancelled ? `${methodName(p.method)} - given back` : paymentLabel(p)} value={centsToAmount(p.amountCents)} />
+              {!cancelled && p.mpesaReceipt && <Row label="M-Pesa code" value={p.mpesaReceipt} />}
+              {!cancelled && p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents && (
                 <>
                   <Row label="Cash given" value={centsToAmount(p.tenderedCents ?? 0)} />
                   <Row label="Change" value={centsToAmount((p.tenderedCents ?? 0) - p.amountCents)} />
                 </>
               )}
-              {p.method === 'account' && (
-                <p className="text-center text-sm text-ink-muted">
-                  {order.customerName ? `Added to ${order.customerName}'s account` : 'Added to the customer\'s account'}
-                </p>
-              )}
-              {p.mpesaReceipt && <Row label="M-Pesa receipt" value={p.mpesaReceipt} />}
-              {p.method === 'credit' && <p className="text-center text-sm font-semibold text-ink-muted">Paid from store credit</p>}
             </div>
           ))}
+          {owed > 0 && (
+            <div className="flex justify-between font-bold">
+              <span>Owed</span>
+              <span className="tabular">{sym} {centsToAmount(owed)}</span>
+            </div>
+          )}
+          {!!order.returnedCents && !cancelled && <Row label="Given back on returns" value={`-${centsToAmount(order.returnedCents)}`} />}
           {(order.giftCards ?? []).map((code) => (
-            /* The code IS the value — same rows as paper, image and HTML. */
+            /* The code IS the value — same rows as paper and the picture. */
             <Row key={code} label="Gift card" value={code} />
           ))}
-          {order.customerName && <Row label="Customer" value={order.customerName} />}
-          <Row label="Served by" value={order.cashierName} />
-          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** CANCELLED **</p>}
+          {cancelled && (
+            <p className="text-center font-semibold mt-1">
+              *** CANCELLED ***{order.voidReason ? <><br /><span className="font-normal">Reason: {order.voidReason}</span></> : null}
+            </p>
+          )}
         </div>
 
         {order.etims && (
@@ -361,33 +313,31 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
 
         <div className="border-t border-dashed border-line my-2.5" />
         <p className="text-center text-xs text-ink-muted leading-snug">
-          {branding.store_name || store}, thank you!
-          <br />
-          {settingFooter(branding)}
+          Thank you for shopping with us!
+          {branding.receipt_footer?.trim() && <><br />{branding.receipt_footer.trim()}</>}
         </p>
       </div>
-    </Modal>
+    </>
   )
 }
 
-function settingFooter(b: Branding): string {
-  // The configured footer now rides the branding payload; fall back to
-  // the generic retention line only when the shop never set one.
-  return b.receipt_footer?.trim() || 'Goods remain the property of the store until fully paid.'
+/** Same words as the paper receipt and the WhatsApp picture
+ *  (models.PaymentLabel in Go). A leg not confirmed never says "Paid". */
+export function paymentLabel(p: { method: string; status: string }): string {
+  const done = p.status === 'COMPLETED'
+  switch (p.method) {
+    case 'cash': return 'Paid by cash'
+    case 'mpesa': return done ? 'Paid by M-Pesa' : 'M-Pesa (not paid yet)'
+    case 'layby': return 'Paid by lay-by instalments'
+    case 'credit': return done ? 'Paid by store credit' : 'Store credit (not paid yet)'
+    case 'account': return done ? 'Pay later (paid since)' : 'Pay later (still owed)'
+    case 'paystack': return done ? 'Paid by card / mobile money' : 'Card / mobile money (not paid yet)'
+    default: return done ? `Paid by ${p.method}` : `${p.method} (not paid yet)`
+  }
 }
 
-/** Human label per payment method — a Paystack CARD charge must never
- *  print as "M-Pesa". */
-function paymentLabel(p: { method: string; status: string }): string {
-  switch (p.method) {
-    case 'cash': return 'Paid (cash)'
-    case 'account': return 'Pay later'
-    case 'credit': return 'Store credit'
-    case 'layby': return 'Paid (lay-by)'
-    case 'paystack': return p.status === 'COMPLETED' ? 'Paid (card/mobile)' : 'Card/mobile'
-    case 'mpesa': return p.status === 'COMPLETED' ? 'Paid (M-Pesa)' : 'M-Pesa'
-    default: return `Paid (${p.method})`
-  }
+function methodName(m: string): string {
+  return ({ cash: 'Cash', mpesa: 'M-Pesa', account: 'Pay later', credit: 'Store credit', layby: 'Lay-by instalments', paystack: 'Card / mobile money' } as Record<string, string>)[m] ?? m
 }
 
 // (v1.5.0) Receipts also go out AUTOMATICALLY to the customer's number

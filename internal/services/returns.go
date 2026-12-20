@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"posapp/internal/printer"
 	"time"
 
 	"posapp/internal/auth"
@@ -173,7 +174,7 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 	res, err := tx.Exec(s.db.Rebind(`INSERT INTO returns
                 (number, order_id, order_number, total_cents, method, reason, status, client_uuid, created_by, created_by_name, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?)`),
-		number, req.OrderID, orderNumber, total, method, truncStr(req.Reason, 300), newClientUUID(), p.ID, p.Username, nowStamp())
+		number, req.OrderID, orderNumber, total, method, truncStr(req.Reason, 300), newClientUUID(), p.ID, principalDisplayName(p), nowStamp())
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +250,7 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 		return nil, err
 	}
 	s.EmitReturn(doc)
+	s.printSlip(printer.KindReturn, returnID, req.OrderID, number) // v1.17: the customer's refund slip
 	for _, l := range lines {
 		if l.trackStock {
 			s.EmitProduct(l.productID, true)

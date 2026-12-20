@@ -96,7 +96,7 @@ func TestWhatsappCaptionThankYouAndDetails(t *testing.T) {
 	// (the caption contract is "carries the order's own number").
 	for _, want := range []string{
 		"Hi Sal!", "Creative Divine Concepts", "we're glad you chose us",
-		"Receipt " + o.Number, "Total:", "Paid M-Pesa", "UJRQBBDEU3",
+		"Receipt " + o.Number, "Total:", "Paid by M-Pesa", "UJRQBBDEU3",
 	} {
 		if !strings.Contains(cap, want) {
 			t.Fatalf("caption missing %q:\n%s", want, cap)
@@ -554,12 +554,12 @@ func TestPaymentWordIsStatusHonest(t *testing.T) {
 	}{
 		{models.Payment{Method: "mpesa", Status: "PENDING"}, "M-Pesa (not paid yet)"},
 		{models.Payment{Method: "mpesa", Status: "PROCESSING"}, "M-Pesa (not paid yet)"},
-		{models.Payment{Method: "mpesa", Status: "COMPLETED"}, "Paid M-Pesa"},
+		{models.Payment{Method: "mpesa", Status: "COMPLETED"}, "Paid by M-Pesa"},
 		{models.Payment{Method: "account", Status: "PENDING"}, "Pay later (still owed)"},
 		{models.Payment{Method: "credit", Status: "PENDING"}, "Store credit (not paid yet)"},
 		{models.Payment{Method: "paystack", Status: "PENDING"}, "Card / mobile money (not paid yet)"},
-		{models.Payment{Method: "paystack", Status: "COMPLETED"}, "Paid card / mobile money"},
-		{models.Payment{Method: "cash", Status: "PENDING"}, "Paid cash"},
+		{models.Payment{Method: "paystack", Status: "COMPLETED"}, "Paid by card / mobile money"},
+		{models.Payment{Method: "cash", Status: "PENDING"}, "Paid by cash"},
 	}
 	for _, c := range cases {
 		got := paymentWord(c.pm)

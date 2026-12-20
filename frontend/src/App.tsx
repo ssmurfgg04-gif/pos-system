@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRoute, homeFor, withBase, navigate } from './lib/router'
 import { useAuth } from './stores/auth'
 import { useBranding } from './stores/branding'
+import { offModuleForPath } from './lib/modules'
 import { AppShell, Booting } from './components/shell'
 import { ConnectScreen, useConnectGate } from './components/ConnectGate'
 import { useAndroidGate } from './components/AndroidGate'
@@ -71,6 +72,7 @@ export function App() {
 function GatedApp({ path, user }: { path: string; user: User }) {
   const [onboarded, setOnboarded] = useState<boolean | null>(null)
   const isAdmin = user.permissions.includes('users.manage')
+  const branding = useBranding((s) => s.branding)
 
   useEffect(() => {
     if (!isAdmin) {
@@ -145,6 +147,13 @@ function GatedApp({ path, user }: { path: string; user: User }) {
         return <NotFound />
     }
   })()
+
+  // v1.17: a page whose module the owner switched off goes back to the
+  // till's home page (it used to open by its address anyway).
+  if (offModuleForPath(path, branding.modules_off)) {
+    const home = homeFor(user)
+    if (home !== path) return <Redirect to={home} />
+  }
 
   // Users without the sell permission (e.g. a pure designer) never sit on
   // a "not available" screen — redirect to their role's home instead.

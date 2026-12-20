@@ -25,6 +25,19 @@ export function withBase(to: string): string {
   return BASE + to.replace(/^\/+/, '')
 }
 
+// v1.17: a page with unsaved changes (Settings) can ask before the app
+// moves away. The guard resolves true to leave, false to stay.
+let leaveGuard: (() => Promise<boolean>) | null = null
+export function setLeaveGuard(g: (() => Promise<boolean>) | null) {
+  leaveGuard = g
+}
+async function mayLeave(to: string): Promise<boolean> {
+  if (!leaveGuard || to === stripBase(location.pathname)) return true
+  const ok = await leaveGuard()
+  if (ok) leaveGuard = null
+  return ok
+}
+
 export function useRoute(): [string, (to: string) => void] {
   const [path, setPath] = useState(stripBase(location.pathname))
   useEffect(() => {
@@ -33,15 +46,21 @@ export function useRoute(): [string, (to: string) => void] {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   const navigate = useCallback((to: string) => {
-    history.pushState({}, '', withBase(to))
-    setPath(to)
+    void mayLeave(to).then((ok) => {
+      if (!ok) return
+      history.pushState({}, '', withBase(to))
+      setPath(to)
+    })
   }, [])
   return [path, navigate]
 }
 
 export function navigate(to: string) {
-  history.pushState({}, '', withBase(to))
-  window.dispatchEvent(new PopStateEvent('popstate'))
+  void mayLeave(to).then((ok) => {
+    if (!ok) return
+    history.pushState({}, '', withBase(to))
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
 }
 
 /**
