@@ -2321,7 +2321,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
         })
       }
       if (sum !== payable) throw new ApiError(400, `split total (${sum}) does not match the amount due (${payable})`)
-      if (asyncCount > 1) throw new ApiError(400, 'only one asynchronous leg (M-Pesa or card) per split')
+      if (asyncCount > 1) throw new ApiError(400, 'only one of the two payments can be M-Pesa or card')
       const creditTotal = splitLegs.filter((l) => l.method === 'credit').reduce((s, l) => s + l.amountCents, 0)
       if (creditTotal > 0) {
         const cid = Number(body?.customerId) || 0
@@ -2657,7 +2657,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (urlErr) throw new ApiError(400, urlErr)
       const ev = demoWebhookEvents(body?.events)
       if (typeof ev === 'string') throw new ApiError(400, ev)
-      if (hooks.length >= 10) throw new ApiError(400, 'a shop can have up to 10 webhooks')
+      if (hooks.length >= 10) throw new ApiError(400, 'a shop can have up to 10 add-ons')
       const id = hooks.reduce((n, w) => Math.max(n, w.id), 0) + 1
       const w: DemoWebhook = { id, url: String(body.url).trim(), secret: 'whsec_' + demoRandHex(32), events: ev, active: true, createdAt: nowIso() }
       hooks.push(w)
@@ -2893,7 +2893,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
 
   // ---- forgot-PIN recovery (needs the real cloud, demo says so plainly) ----
   if (p === '/auth/forgot-pin' || p === '/auth/forgot-pin/status' || p === '/auth/forgot-pin/redeem') {
-    throw new ApiError(501, 'PIN recovery runs on the live LedgerPOS cloud, try it on a real till')
+    throw new ApiError(501, 'resetting a PIN needs LedgerPOS online, try it on a real till')
   }
 
   // ---- quotations (v1.3.0 parity with the real server) ----
@@ -3740,13 +3740,13 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     // v1.1 flow: tills find their team in the cloud database by themselves.
     // Codes only exist as a manual fallback for a till with no cloud
     // reachability, the demo till is always cloud-linked, so teach that.
-    throw new ApiError(409, 'No team code needed, this till already found its team in the cloud automatically. Codes are only for tills that cannot reach the cloud.')
+    throw new ApiError(409, 'No team code needed, this till already found its team through LedgerPOS online. Codes are only for tills that cannot reach LedgerPOS online.')
   }
   // v1.9: one cloud, many businesses. The demo till already owns its own
   // business; payments use the demo's own till number (no real STK).
   if (m === 'POST' && p === '/team-sync/register-business') {
     requirePerm(perms, 'settings.manage')
-    throw new ApiError(422, 'this till is already connected to a business in LedgerPOS Cloud')
+    throw new ApiError(422, 'this till is already connected to a shop in LedgerPOS online')
   }
   // v1.15 eTIMS supplier invoices, imports and notices: sample lists held in
   // memory (never sent anywhere); decisions last until the page reloads.
@@ -3869,7 +3869,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const initiator = String(req.initiator || '').trim()
     const env = req.environment || 'production'
     const it = req.identifierType || 4
-    if (!/^\d{5,10}$/.test(short)) throw new ApiError(422, 'enter the short code or till number the keys belong to')
+    if (!/^\d{5,10}$/.test(short)) throw new ApiError(422, 'enter the till or paybill number the keys belong to')
     if (env !== 'production' && env !== 'sandbox') throw new ApiError(422, 'unknown Safaricom environment')
     if (it !== 2 && it !== 4) throw new ApiError(422, 'unknown number type')
     if (!initiator || initiator.length > 60) throw new ApiError(422, 'enter the initiator name from the M-Pesa portal')
@@ -3896,12 +3896,12 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const req = body as { stkMode?: string; tillNumber?: string; paybillNumber?: string; displayName?: string; orgShortcode?: string; tumaEmail?: string; tumaApiKey?: string }
     const digits = (v?: string) => (v || '').replace(/\s/g, '')
     for (const v of [req.tillNumber, req.paybillNumber, req.orgShortcode]) {
-      if (!/^\d{0,10}$/.test(digits(v))) throw new ApiError(422, 'till, paybill and short code are digits only (up to 10)')
+      if (!/^\d{0,10}$/.test(digits(v))) throw new ApiError(422, 'till and paybill numbers are digits only (up to 10)')
     }
-    if (req.stkMode === 'own' && !digits(req.orgShortcode)) throw new ApiError(422, 'enter the short code M-Pesa prompts should pay')
+    if (req.stkMode === 'own' && !digits(req.orgShortcode)) throw new ApiError(422, 'enter the till or paybill number M-Pesa requests should pay')
     const tumaEmail = (req.tumaEmail || '').trim().toLowerCase()
     if (req.stkMode === 'tuma' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(tumaEmail)) throw new ApiError(422, 'enter the email of your Tuma account')
-    if ((req.tumaApiKey || '').trim().length > 200) throw new ApiError(422, 'that Tuma API key is too long')
+    if ((req.tumaApiKey || '').trim().length > 200) throw new ApiError(422, 'that Tuma key is too long')
     d.settings.till_number = digits(req.tillNumber)
     d.settings.paybill_number = digits(req.paybillNumber)
     audit(user.id, user.username, 'PAYMENT_PROFILE_SAVED', 'settings', '', req.stkMode || 'manual')

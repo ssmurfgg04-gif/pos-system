@@ -776,7 +776,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
         <Field label="Assign to">
           <select value={assigneeId} onChange={(e) => setAssigneeId(Number(e.target.value))}
             className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-sm">
-            <option value={0}>Unassigned (queue)</option>
+            <option value={0}>Not given to anyone yet</option>
             {staff.map((m) => (
               <option key={m.id} value={m.id}>{m.fullName || String(m.id)}{m.roleName ? `, ${m.roleName}` : ''}</option>
             ))}

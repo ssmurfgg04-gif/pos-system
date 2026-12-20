@@ -171,7 +171,7 @@ func (s *Service) buniMpesaSTK(ctx context.Context, order *models.Order, pay *mo
 			_ = s.settings.Set("stk_available", "false")
 			err = fmt.Errorf("%w: %v", ErrNotConfigured, ErrSTKNotAvailable)
 		} else if strings.Contains(msg, "Duplicated MSISDN") || strings.Contains(msg, "existing USSD Session") {
-			err = fmt.Errorf("the customer's phone already has an active M-Pesa session open. Ask them to finish or cancel it, then try again")
+			err = fmt.Errorf("the customer's phone already has an active M-Pesa session open (KCB: Duplicated MSISDN). Ask them to finish or cancel it, then try again")
 		}
 		s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
 			truncStr(err.Error(), 200), pay.ID)

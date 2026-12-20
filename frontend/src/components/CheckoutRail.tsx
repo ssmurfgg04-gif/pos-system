@@ -2066,7 +2066,7 @@ function friendlyCheckoutError(msg?: string): string {
   if (m.includes('not enough store credit')) return 'The customer does not have enough store credit. Take the rest in cash or M-Pesa.'
   if (m.includes('not enough loyalty points') || m.includes('points value too small')) return 'Not enough points for this sale. Use fewer points.'
   if (m.includes('permission')) return 'Your account is not allowed to do this. Ask the owner.'
-  if (m.includes('active m-pesa session') || m.includes('moments ago')) return 'The customer’s phone already shows an M-Pesa request. Ask them to finish or cancel it, then send again.'
+  if (m.includes('active m-pesa session') || m.includes('moments ago') || m.includes('duplicated msisdn') || m.includes('ussd session')) return 'The customer’s phone already shows an M-Pesa request. Ask them to finish or cancel it, then send again.'
   if (m.includes('cancelled by user') || m.includes('canceled by user') || m.includes('request cancelled')) return 'The customer cancelled the M-Pesa request. Send it again or take another payment.'
   if (m.includes('ds timeout') || m.includes('cannot be reached') || m.includes('timed out') || m.includes('timeout')) return 'The customer’s phone did not answer in time. Check the phone is on, then send again.'
   if (m.includes('insufficient') && (m.includes('balance') || m.includes('funds'))) return 'The customer does not have enough money on M-Pesa. Ask them to top up, or take another payment.'

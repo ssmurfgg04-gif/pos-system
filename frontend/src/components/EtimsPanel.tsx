@@ -95,7 +95,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
             the online tax receipt sign-up. Enter its details below. Use <b>Test (sandbox)</b> first if KRA gave you test details.
           </p>
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label="KRA server">
+            <Field label="KRA system">
               <Select value={form.env} onChange={(e) => setForm({ ...form, env: e.target.value })}>
                 <option value="sandbox">Test (sandbox)</option>
                 <option value="production">Live (production)</option>

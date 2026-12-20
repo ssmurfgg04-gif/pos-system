@@ -57,12 +57,12 @@ func APITokenShop(tok string) (string, bool) {
 func (s *Service) CreateAPIToken(userID int64, username, name string) (APIToken, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 40 {
-		return APIToken{}, fmt.Errorf("%w: give the token a short name (up to 40 letters), like \"Claude on my laptop\"", ErrInvalidInput)
+		return APIToken{}, fmt.Errorf("%w: give the key a short name (up to 40 letters), like \"Claude on my laptop\"", ErrInvalidInput)
 	}
 	var n int
 	s.db.QueryRow(`SELECT COUNT(*) FROM api_tokens WHERE revoked_at = ''`).Scan(&n)
 	if n >= apiTokenMax {
-		return APIToken{}, fmt.Errorf("%w: a shop can have up to %d assistant tokens; remove one first", ErrInvalidInput, apiTokenMax)
+		return APIToken{}, fmt.Errorf("%w: a shop can have up to %d assistant keys. Remove one first", ErrInvalidInput, apiTokenMax)
 	}
 	b := make([]byte, 24)
 	if _, err := rand.Read(b); err != nil {

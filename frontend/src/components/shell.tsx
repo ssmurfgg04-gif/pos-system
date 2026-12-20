@@ -183,7 +183,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
     if (stopping) return
     if (!(await askConfirm({
       title: `Quit ${branding.app_name || 'the app'}?`,
-      body: 'The local app and its server will stop. Your data is saved on this machine.',
+      body: 'LedgerPOS will close on this computer. Your data is saved here.',
       confirmLabel: 'Quit',
     }))) return
     setStopping(true)
@@ -334,7 +334,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             >
               <RefreshCw size={13} aria-hidden />
               {net.pending}
-              {net.failed > 0 && <AlertTriangle size={12} aria-label="Some queued sales hit errors" />}
+              {net.failed > 0 && <AlertTriangle size={12} aria-label="Some saved sales had a problem sending" />}
             </button>
           )}
           <div className="hidden md:flex flex-col items-end leading-tight mr-1">

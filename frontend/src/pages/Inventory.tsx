@@ -639,7 +639,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
             autoFocus
           />
         </Field>
-        <Field label="Reason (optional)" hint="Recorded in the audit log, e.g. “received from supplier”">
+        <Field label="Reason (optional)" hint="Saved in the shop's history, e.g. “received from supplier”">
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Received from supplier" />
         </Field>
         <Field label="Note (optional)" hint="Printed in the stock ledger, e.g. “damaged in transit”">
@@ -922,7 +922,7 @@ function ProductModal({
                   </div>
                 )}
                 <p className="text-xs text-ink-subtle">
-                  {product ? 'Photos are public (like the brand logo) and served cache-busted.' : 'The photo uploads right after the product is created.'}
+                  {product ? 'Anyone can see product photos, like the shop logo.' : 'The photo uploads right after the product is created.'}
                 </p>
               </div>
             </div>

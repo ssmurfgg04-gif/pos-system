@@ -1174,7 +1174,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
         {!jobs ? (
           <div className="py-6 flex justify-center"><Spinner /></div>
         ) : jobs.length === 0 ? (
-          <p className="text-sm text-ink-subtle py-2">Nothing sent yet. The queue fills as paid sales carry customer numbers.</p>
+          <p className="text-sm text-ink-subtle py-2">Nothing sent yet. Receipts show here once paid sales have a customer phone number.</p>
         ) : (
           <Table head={['Phone', 'Receipt', 'Status', 'When', '']}>
             {jobs.map((j) => (

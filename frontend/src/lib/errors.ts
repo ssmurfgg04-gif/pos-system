@@ -23,6 +23,7 @@ const RULES: Rule[] = [
   { test: /nothing left to collect/i, say: 'Nothing is owed on this sale.' },
   { test: /order has no pending payment/i, say: 'This sale has no payment waiting.' },
   { test: /cannot (push stk|send an m-pesa request|recheck|check the payment of|confirm payment) (for|on|a) (a |an )?(paid|voided)/i, say: 'This sale is already closed, so its payment cannot be checked again.' },
+  { test: /active m-pesa session|duplicated msisdn|existing ussd session/i, say: "The customer's phone already shows an M-Pesa request. Ask them to finish or cancel it, then try again." },
   { test: /an m-pesa (prompt|request) was sent to this phone moments ago/i, say: 'An M-Pesa request was just sent to this phone. Wait for the customer to enter their PIN, then try again.' },
   { test: /payment provider not configured/i, say: 'This payment method is not set up yet. Turn it on in Settings.' },
   { test: /not enough store credit/i, say: "The customer doesn't have enough store credit." },

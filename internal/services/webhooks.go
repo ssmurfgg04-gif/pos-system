@@ -225,7 +225,7 @@ func (s *Service) CreateWebhook(userID int64, username string, in WebhookRequest
 	var n int
 	s.db.QueryRow(`SELECT COUNT(*) FROM webhooks`).Scan(&n)
 	if n >= webhookMaxHooks {
-		return Webhook{}, fmt.Errorf("%w: a shop can have up to %d webhooks", ErrInvalidInput, webhookMaxHooks)
+		return Webhook{}, fmt.Errorf("%w: a shop can have up to %d add-ons", ErrInvalidInput, webhookMaxHooks)
 	}
 	secret := newWebhookSecret()
 	res, err := s.db.Exec(s.db.Rebind(`INSERT INTO webhooks (url, secret, events, active, created_at) VALUES (?, ?, ?, 1, ?)`),

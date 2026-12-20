@@ -287,7 +287,7 @@ function EntryModal({ entry, onClose, onDone }: { entry: TimeEntry | null; onClo
         </div>
         <Field label="Break (minutes)"><Input type="number" min={0} value={breakMinutes} onChange={(e) => setBreak(Math.max(0, Number(e.target.value) || 0))} /></Field>
         <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
-        <Field label="Reason for the change" hint="Kept with the entry and in the audit log"><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
+        <Field label="Reason for the change" hint="Kept with the entry and in the shop's history"><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
         {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
       </div>
     </Modal>
