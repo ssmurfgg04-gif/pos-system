@@ -84,14 +84,14 @@ export function Join() {
     <div className="min-h-full flex flex-col items-center justify-center bg-shell px-4 py-10 overflow-y-auto">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          <div className="w-16 h-16 rounded-card bg-brand border-2 border-brand-strong shadow-brutal-brand flex items-center justify-center text-brand-ink mb-4" aria-hidden>
+          <div className="w-16 h-16 rounded-card bg-brand border border-brand-strong flex items-center justify-center text-brand-ink mb-4" aria-hidden>
             <Users size={28} strokeWidth={2.25} />
           </div>
           <h1 className="text-ink text-xl font-bold text-center">Join a team</h1>
           <p className="text-ink-muted text-sm mt-0.5">Paste the link the owner sent you</p>
         </div>
 
-        <form onSubmit={submit} className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5 space-y-4">
+        <form onSubmit={submit} className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
           <Field label="Team join link" hint="Looks like https://awesomeposs.netlify.app/join#t=…&r=…&k=… Paste the whole thing.">
             <textarea
               value={link}
@@ -100,7 +100,7 @@ export function Join() {
               autoFocus
               rows={2}
               placeholder="Paste the join link here"
-              className="w-full min-h-11 rounded-input border-2 border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none font-mono text-xs"
+              className="w-full min-h-11 rounded-input border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none font-mono text-xs"
             />
           </Field>
           {linkHint && (
@@ -135,7 +135,7 @@ export function Join() {
         </form>
 
         {joined && (
-          <div className="mt-4 bg-paid-bg border-2 border-paid-text/40 rounded-card p-4 text-sm font-semibold text-paid-text">
+          <div className="mt-4 bg-paid-bg border border-paid-text/40 rounded-card p-4 text-sm font-semibold text-paid-text">
             Joined {joined.storeName || joined.teamCode} as {joined.roleName}. Syncing the shop…
           </div>
         )}

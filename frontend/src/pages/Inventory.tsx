@@ -38,7 +38,7 @@ function editorPhotoSrc(p: Product): string {
  *  monogram) — the inventory list shows exactly what the POS shows. */
 function ProductThumb({ p }: { p: Product }) {
   return (
-    <span className="w-10 h-10 shrink-0 rounded-input border-2 border-line bg-surface-muted overflow-hidden flex" aria-hidden>
+    <span className="w-10 h-10 shrink-0 rounded-input border border-line bg-surface-muted overflow-hidden flex" aria-hidden>
       <ProductPhoto p={p} />
     </span>
   )
@@ -382,7 +382,7 @@ export function Inventory() {
               key="selall"
               type="checkbox"
               aria-label="Select all products for label printing"
-              className="w-4 h-4 accent-[#10B981]"
+              className="w-4 h-4 accent-brand"
               checked={filtered.length > 0 && filtered.every((p) => labelPicks.includes(p.id))}
               onChange={(e) => setLabelPicks(e.target.checked ? filtered.map((p) => p.id) : [])}
             />] : []), 'Product', 'Category', 'Price', 'Stock', ...(canManage ? [''] : [])]}>
@@ -393,7 +393,7 @@ export function Inventory() {
                       <input
                         type="checkbox"
                         aria-label={`Select ${p.name} for label printing`}
-                        className="w-4 h-4 accent-[#10B981]"
+                        className="w-4 h-4 accent-brand"
                         checked={labelPicks.includes(p.id)}
                         onChange={(e) => togglePick(p.id, e.target.checked)}
                       />
@@ -461,7 +461,7 @@ export function Inventory() {
         ) : (
           <>
             {canManage && (
-              <div className="px-4 py-3 border-b-2 border-line flex flex-wrap gap-2">
+              <div className="px-4 py-3 border-b border-line flex flex-wrap gap-2">
                 <Input
                   value={newCat}
                   onChange={(e) => setNewCat(e.target.value)}
@@ -855,7 +855,7 @@ function ProductModal({
             hint="PNG, JPEG, WebP or GIF. Large photos are compressed automatically. Shows on the till and inventory."
           >
             <div className="flex gap-3 items-start">
-              <div className="w-28 h-28 shrink-0 rounded-input border-2 border-line-strong bg-surface-muted flex items-center justify-center overflow-hidden" aria-hidden>
+              <div className="w-28 h-28 shrink-0 rounded-input border border-line-strong bg-surface-muted flex items-center justify-center overflow-hidden" aria-hidden>
                 {previewSrc && hasPhoto !== false ? (
                   <img
                     src={previewSrc}
@@ -985,7 +985,7 @@ function ProductModal({
             checked={form.trackStock}
             disabled={form.isGiftCard}
             onChange={(e) => setForm({ ...form, trackStock: e.target.checked })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Track stock
         </label>
@@ -1002,7 +1002,7 @@ function ProductModal({
             type="checkbox"
             checked={form.allowFraction}
             onChange={(e) => setForm({ ...form, allowFraction: e.target.checked })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Allow fractional quantities
         </label>
@@ -1011,7 +1011,7 @@ function ProductModal({
             type="checkbox"
             checked={form.trackBatches}
             onChange={(e) => setForm({ ...form, trackBatches: e.target.checked })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Track batches / expiry
         </label>
@@ -1020,12 +1020,12 @@ function ProductModal({
             type="checkbox"
             checked={form.isGiftCard}
             onChange={(e) => setForm({ ...form, isGiftCard: e.target.checked, ...(e.target.checked ? { trackStock: false } : {}) })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Gift card
         </label>
         <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
-          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-[#10B981]" />
+          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-brand" />
           Active (sellable)
         </label>
         {form.isGiftCard && (
@@ -1299,7 +1299,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
         )}
 
         {recallFor && (
-          <div className="border-2 border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
+          <div className="border border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
             <p className="text-sm font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
@@ -1324,7 +1324,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
             Add batch
           </Button>
         ) : (
-          <div className="border-2 border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
+          <div className="border border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
             <p className="text-sm font-bold text-ink">Goods-in, new lot</p>
             <div className="grid sm:grid-cols-2 gap-2.5">
               <Field label="Batch number (optional)">

@@ -125,7 +125,7 @@ export function AddonsPanel() {
   return (
     <div className="space-y-5">
       {shown && (
-        <div className="border-2 border-brand rounded-input p-3 bg-surface-muted" role="alert">
+        <div className="border border-brand rounded-input p-3 bg-surface-muted" role="alert">
           <p className="text-sm font-bold text-ink">{shown.title}</p>
           <p className="text-xs text-ink-muted mt-0.5">Copy it now. LedgerPOS shows it only this once.</p>
           <div className="flex gap-2 mt-2 items-center">
@@ -146,7 +146,7 @@ export function AddonsPanel() {
           {hooks.map((w) => {
             const st = webhookState(w)
             return (
-              <div key={w.id} className="border-2 border-line rounded-input p-2.5">
+              <div key={w.id} className="border border-line rounded-input p-2.5">
                 <div className="flex flex-wrap items-center gap-2 justify-between">
                   <span className="text-sm font-bold text-ink break-all">{w.url}</span>
                   <StatusPill status={st.tone} label={st.label} />
@@ -180,7 +180,7 @@ export function AddonsPanel() {
         </div>
       </section>
 
-      <section className="border-t-2 border-line pt-4">
+      <section className="border-t border-line pt-4">
         <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
         <p className="text-sm text-ink-muted mt-1">
           An assistant that supports MCP can read this shop: items running low, products, sales and totals. It cannot sell, change stock, prices or settings, and each question is in the audit log.
@@ -191,7 +191,7 @@ export function AddonsPanel() {
         <div className="mt-3 space-y-1.5">
           {tokens.length === 0 && <p className="text-sm text-ink-subtle">No assistant tokens yet.</p>}
           {tokens.map((t) => (
-            <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-2 border-line rounded-input px-2.5 py-2">
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border border-line rounded-input px-2.5 py-2">
               <span className="text-sm">
                 <strong className="text-ink">{t.name}</strong>{' '}
                 <span className="text-ink-muted">{t.prefix}…, {t.lastUsedAt ? 'used ' + t.lastUsedAt.slice(0, 10) : 'not used yet'}</span>

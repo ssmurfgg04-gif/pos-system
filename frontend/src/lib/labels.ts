@@ -55,7 +55,7 @@ export function printBarcodeLabels(products: Product[], storeName: string): numb
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; }
   .toolbar { padding: 12px 16px; border-bottom: 2px solid #111; background: #f5f5f4; position: sticky; top: 0; }
-  .toolbar button { font: inherit; font-weight: 700; padding: 8px 18px; border: 2px solid #111; border-radius: 6px; background: #10B981; cursor: pointer; }
+  .toolbar button { font: inherit; font-weight: 700; padding: 8px 18px; border: 2px solid #111; border-radius: 6px; background: #0047AB; color: #fff; cursor: pointer; }
   .sheet { display: flex; flex-wrap: wrap; gap: 4mm; padding: 8mm; }
   .label {
     width: 50mm; height: 30mm; padding: 2mm 2.5mm;

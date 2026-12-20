@@ -37,7 +37,7 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
     </div>
   )
   return (
-    <section className="mt-4 rounded-card border-2 border-line bg-surface p-4" aria-label="Profit">
+    <section className="mt-4 rounded-card border border-line bg-surface p-4" aria-label="Profit">
       <div className="flex items-center gap-2 mb-2">
         <TrendingUp size={16} strokeWidth={2.5} className="text-paid-text" aria-hidden />
         <h3 className="font-bold text-ink">Profit {period === 'day' ? 'today' : 'this month'}</h3>

@@ -334,7 +334,7 @@ function POForm({ onDone }: { onDone: () => void }) {
         const packs = prod ? units.filter((u) => u.productId === prod.id) : []
         const pack = packs.find((u) => u.id === Number(l.unitId))
         return (
-          <div key={i} className="border-2 border-line rounded-input p-2.5 space-y-2">
+          <div key={i} className="border border-line rounded-input p-2.5 space-y-2">
             <div className="grid grid-cols-[1fr_84px_110px_auto] gap-2 items-end">
               <Field label={i === 0 ? 'Product' : ''}>
                 <Select value={l.productId} onChange={(e) => setLine(i, { productId: e.target.value, unitId: '', cost: String((products.find((p) => p.id === Number(e.target.value))?.costCents ?? 0) / 100) })}>

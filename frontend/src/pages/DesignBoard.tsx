@@ -123,14 +123,14 @@ export function DesignBoard() {
           {COLUMNS.map((col) => {
             const items = (jobs ?? []).filter((j) => j.status === col.key)
             return (
-              <div key={col.key} className="bg-surface-muted border-2 border-line rounded-input p-2 min-h-40">
+              <div key={col.key} className="bg-surface-muted border border-line rounded-input p-2 min-h-40">
                 <p className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1.5 py-1 flex items-center justify-between">
                   {col.label}
                   <span className="tabular bg-surface border border-line rounded-pill px-2">{items.length}</span>
                 </p>
                 <div className="space-y-2 mt-1">
                   {items.map((j) => (
-                    <article key={j.id} className="bg-surface border-2 border-line-strong rounded-input p-2.5 shadow-brutal-sm">
+                    <article key={j.id} className="bg-surface border border-line-strong rounded-input p-2.5 shadow-card-sm">
                       <p className="font-bold text-sm text-ink leading-snug">
                         {j.priority === 'high' && <span className="text-danger-text mr-1" title="High priority">!</span>}
                         {j.title}
@@ -158,7 +158,7 @@ export function DesignBoard() {
                             onClick={() => setAttachFor(j)}
                             aria-label={`Attachments, ${j.title}`}
                             title="Attachments"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted border-2 border-line-strong rounded-input px-1.5 py-1 bg-surface hover:bg-surface-muted hover:text-ink"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted border border-line-strong rounded-input px-1.5 py-1 bg-surface hover:bg-surface-muted hover:text-ink"
                           >
                             <Paperclip size={12} strokeWidth={2.25} aria-hidden />
                             {filesByJob[j.id]?.length ?? 0}
@@ -169,7 +169,7 @@ export function DesignBoard() {
                               onClick={() => setNotifyFor(j)}
                               title="Contact the customer on WhatsApp, you review the message before sending"
                               aria-label={`Contact customer on WhatsApp, ${j.title}`}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-paid-text border-2 border-paid-text/40 rounded-input px-1.5 py-1 bg-paid-bg hover:brightness-95"
+                              className="inline-flex items-center gap-1 text-xs font-bold text-paid-text border border-paid-text/40 rounded-input px-1.5 py-1 bg-paid-bg hover:brightness-95"
                             >
                               <MessageCircle size={12} strokeWidth={2.5} aria-hidden />
                               WhatsApp
@@ -180,7 +180,7 @@ export function DesignBoard() {
                               value={j.status}
                               onChange={(e) => move(j, e.target.value as DesignJob['status'])}
                               aria-label={`Move ${j.title}`}
-                              className="text-xs font-semibold border-2 border-line-strong rounded-input px-1.5 py-1 bg-surface"
+                              className="text-xs font-semibold border border-line-strong rounded-input px-1.5 py-1 bg-surface"
                             >
                               {COLUMNS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                             </select>
@@ -274,7 +274,7 @@ function JobModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
             placeholder="Type to search existing customers…"
           />
           {custQuery && custOptions.length > 0 && (
-            <div className="border-2 border-line rounded-input overflow-hidden mt-1">
+            <div className="border border-line rounded-input overflow-hidden mt-1">
               {custOptions.map((c) => (
                 <button key={c.id} type="button" onClick={() => { setForm({ ...form, customerName: c.name }); setCustQuery(''); setCustOptions([]) }} className="w-full text-left px-3 py-2 hover:bg-surface-muted text-sm">
                   {c.name} <span className="text-ink-subtle">{c.phone || ''}</span>
@@ -419,7 +419,7 @@ function AttachmentsModal({
           body={canManage ? 'Attach artwork, briefs or reference photos, everyone on the board sees them.' : 'Files attached to this job will appear here.'}
         />
       ) : (
-        <ul className="divide-y divide-line border-2 border-line rounded-input overflow-hidden">
+        <ul className="divide-y divide-line border border-line rounded-input overflow-hidden">
           {files.map((f) => (
             <li key={f.id} className="flex items-center gap-3 px-3 py-2.5 bg-surface">
               <Paperclip size={14} strokeWidth={2.25} className="text-ink-subtle shrink-0" aria-hidden />

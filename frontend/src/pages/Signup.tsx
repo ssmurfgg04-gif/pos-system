@@ -48,7 +48,7 @@ export function Signup() {
       <div className="w-full max-w-sm">
         <form
           onSubmit={submit}
-          className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5 space-y-4"
+          className="bg-surface border border-line-strong rounded-card p-5 space-y-4"
         >
           <div>
             <h1 className="font-black text-xl text-ink">Open a new shop</h1>

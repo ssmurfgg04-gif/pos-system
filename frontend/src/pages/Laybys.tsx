@@ -72,7 +72,7 @@ export function Laybys() {
           <button
             key={f.label}
             onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border-2 text-xs font-bold transition-colors ${
+            className={`min-h-9 px-3 rounded-input border text-xs font-bold transition-colors ${
               status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
             }`}
           >
@@ -202,7 +202,7 @@ function LaybyDetail({
         {l.completeError && <p role="alert" className="text-danger-text text-sm font-semibold">The sale did not go through: {l.completeError}</p>}
 
         {l.status === 'OPEN' && l.balanceCents > 0 && !cancelling && (
-          <div className="rounded-card border-2 border-line p-3 space-y-2">
+          <div className="rounded-card border border-line p-3 space-y-2">
             <h3 className="text-sm font-bold text-ink">Take a payment</h3>
             <div className="flex gap-2">
               <MoneyInput value={amount} onCents={setAmount} className="flex-1" />
@@ -228,7 +228,7 @@ function LaybyDetail({
           <button className="text-xs font-semibold text-danger-text" onClick={() => setCancelling(true)}>Cancel this lay-by</button>
         )}
         {cancelling && (
-          <div className="rounded-card border-2 border-danger-text/40 p-3 space-y-2">
+          <div className="rounded-card border border-danger-text/40 p-3 space-y-2">
             <h3 className="text-sm font-bold text-ink">Cancel and put the goods back</h3>
             <Field label="Why">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. customer changed their mind" />

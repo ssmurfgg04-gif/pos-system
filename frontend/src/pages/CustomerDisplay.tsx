@@ -114,14 +114,14 @@ function Pay({ s }: { s: Extract<DisplayState, { kind: 'pay' }> }) {
       <p className="text-2xl uppercase tracking-widest font-bold text-ink-muted">Lipa na M-Pesa · Pay with M-Pesa</p>
       <p className="text-display leading-none font-extrabold tabular whitespace-nowrap mt-4" data-testid="display-amount">{s.amount}</p>
       {s.stkSent ? (
-        <div className="mt-8 inline-flex items-center gap-4 rounded-card bg-surface border-2 border-brand px-8 py-5">
+        <div className="mt-8 inline-flex items-center gap-4 rounded-card bg-surface border border-brand px-8 py-5">
           <Smartphone className="text-brand shrink-0" size={44} strokeWidth={2} aria-hidden />
           <p className="text-2xl font-bold text-left leading-snug">
             Check your phone and enter your M-Pesa PIN
           </p>
         </div>
       ) : s.payTo ? (
-        <div className="mt-8 rounded-card bg-surface border-2 border-brand px-10 py-6 inline-block">
+        <div className="mt-8 rounded-card bg-surface border border-brand px-10 py-6 inline-block">
           <p className="text-xl text-ink-muted font-semibold">Pay to</p>
           <p className="text-display leading-tight font-extrabold tabular" data-testid="display-payto">{s.payTo}</p>
           {s.account && (

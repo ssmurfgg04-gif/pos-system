@@ -20,7 +20,7 @@ const buttonBase =
   'disabled:opacity-55 disabled:pointer-events-none rounded-input'
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-brand border-brand text-white shadow-brutal-brand hover:bg-brand-strong active:bg-brand-strong',
+  primary: 'bg-brand border-brand text-white shadow-brand hover:bg-brand-strong active:bg-brand-strong',
   secondary: 'bg-surface border-line-strong text-ink hover:bg-surface-muted active:bg-surface-muted',
   danger: 'bg-danger border-danger text-white hover:brightness-95 active:brightness-95',
   ghost: 'bg-transparent text-ink-muted border-transparent hover:bg-surface-muted hover:text-ink',
@@ -66,7 +66,7 @@ export function Card({
   pad?: boolean
 }) {
   return (
-    <section className={`bg-surface border border-line rounded-card shadow-brutal ${className}`}>
+    <section className={`bg-surface border border-line rounded-card ${className}`}>
       {(title || actions) && (
         <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
           <div>
@@ -128,7 +128,7 @@ export function Modal({
       <div className="absolute inset-0 bg-ink/45 anim-backdrop" onClick={onClose} aria-hidden />
       <div
         ref={ref}
-        className={`relative w-full ${modalSizes[size]} bg-surface border border-line rounded-card shadow-brutal anim-modal max-h-[92vh] flex flex-col`}
+        className={`relative w-full ${modalSizes[size]} bg-surface border border-line rounded-card shadow-card anim-modal max-h-[92vh] flex flex-col`}
       >
         {title && (
           <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-line">
@@ -268,7 +268,7 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
     <div className={`overflow-x-auto ${className}`}>
       <table className="w-full text-sm border-collapse">
         <thead>
-          <tr className="border-b-2 border-line-strong bg-surface-muted sticky top-0 z-10">
+          <tr className="border-b border-line-strong bg-surface-muted sticky top-0 z-10">
             {head.map((h, i) => (
               <th key={i} className="text-left px-3 py-2.5 text-xs uppercase tracking-wide font-bold text-ink-muted whitespace-nowrap">
                 {h}
@@ -294,7 +294,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, compact = false 
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
           className={`${compact ? 'min-h-9 px-2.5' : 'min-h-9 px-3.5'} rounded-[7px] text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
-            value === t.key ? 'bg-surface text-ink shadow-brutal-sm' : 'text-ink-muted hover:text-ink'
+            value === t.key ? 'bg-surface text-ink shadow-card-sm' : 'text-ink-muted hover:text-ink'
           }`}
         >
           {t.icon}
@@ -419,7 +419,7 @@ export function RowMenu({
           role="menu"
           onKeyDown={onMenuKey}
           style={pos}
-          className="z-50 min-w-44 py-1 bg-surface border border-line rounded-input shadow-brutal text-left"
+          className="z-50 min-w-44 py-1 bg-surface border border-line rounded-input shadow-card text-left"
         >
           {shown.map((it) => (
             <button
@@ -546,7 +546,7 @@ export function Keypad({ onDigit, onBack, onClear }: { onDigit: (d: string) => v
           <button
             key={i}
             onClick={() => (k === '⌫' ? onBack() : k === 'C' ? onClear?.() : onDigit(k))}
-            className="min-h-14 min-w-14 text-xl font-bold bg-surface border border-line-strong rounded-input shadow-brutal-sm
+            className="min-h-14 min-w-14 text-xl font-bold bg-surface border border-line-strong rounded-input shadow-card-sm
               hover:bg-surface-muted active:bg-surface-muted transition-colors duration-75"
             aria-label={k === '⌫' ? 'Backspace' : k === 'C' ? 'Clear' : k}
           >
@@ -656,7 +656,7 @@ export function ToastHost() {
         <div
           key={t.id}
           role="status"
-          className={`w-full flex items-start gap-3 px-4 py-3 border border-line rounded-card shadow-brutal anim-toast bg-surface ${
+          className={`w-full flex items-start gap-3 px-4 py-3 border border-line rounded-card shadow-card anim-toast bg-surface ${
             t.kind === 'success' ? 'border-l-4 border-l-paid-text' : t.kind === 'error' ? 'border-l-4 border-l-danger-text' : ''
           }`}
           onClick={() => dismiss(t.id)}
@@ -723,7 +723,7 @@ export class ErrorBoundary extends React.Component<
     }
     return (
       <div className="min-h-screen bg-shell flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-surface border border-line rounded-card shadow-brutal p-6 text-center space-y-4">
+        <div className="max-w-md w-full bg-surface border border-line rounded-card p-6 text-center space-y-4">
           <span className="w-14 h-14 mx-auto rounded-full bg-danger-bg border border-danger-text/40 text-danger-text flex items-center justify-center" aria-hidden>
             <AlertTriangle size={26} strokeWidth={2.25} />
           </span>

@@ -217,7 +217,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       }
     >
       {shareError && (
-        <p className="mb-2 rounded-input border-2 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text border-danger-text/30">
+        <p className="mb-2 rounded-input border bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text border-danger-text/30">
           {shareError}
         </p>
       )}
@@ -227,7 +227,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
         </div>
       )}
-      <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border-2 border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
+      <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
           <p className="font-bold text-base uppercase tracking-wide">{store}</p>
           {(branding.store_address || branding.store_phone) && (
@@ -261,7 +261,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           <p className="text-xs text-ink-muted">Order {order.number}</p>
         </div>
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
 
         <table className="w-full">
           <tbody>
@@ -281,7 +281,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           </tbody>
         </table>
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
           <Row label="Subtotal" value={centsToAmount(order.subtotalCents)} />
@@ -311,13 +311,13 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               </>
             )
           })()}
-          <div className="flex justify-between font-bold text-sm border-t-2 border-line mt-1 pt-1">
+          <div className="flex justify-between font-bold text-sm border-t border-line mt-1 pt-1">
             <span>TOTAL</span>
             <span className="tabular">{branding.currency_code} {centsToAmount(order.totalCents)}</span>
           </div>
         </div>
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
           {/* EVERY payment leg prints (split tender cash 300 + M-Pesa 700 must
@@ -353,12 +353,12 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
 
         {order.etims && (
           <>
-            <div className="border-t-2 border-dashed border-line my-2.5" />
+            <div className="border-t border-dashed border-line my-2.5" />
             <EtimsReceiptBlock stamp={order.etims} />
           </>
         )}
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
         <p className="text-center text-xs text-ink-muted leading-snug">
           {branding.store_name || store}, thank you!
           <br />

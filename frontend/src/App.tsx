@@ -158,7 +158,7 @@ function GatedApp({ path, user }: { path: string; user: User }) {
 
 function NoPerm({ perm }: { perm: string }) {
   return (
-    <div className="bg-surface border border-line rounded-card shadow-brutal p-8 text-center">
+    <div className="bg-surface border border-line rounded-card p-8 text-center">
       <div className="w-14 h-14 mx-auto rounded-card border border-line bg-surface-muted flex items-center justify-center text-ink-muted mb-3" aria-hidden>
         <Lock size={26} strokeWidth={2.25} />
       </div>
@@ -178,7 +178,7 @@ function Redirect({ to }: { to: string }) {
 
 function NotFound() {
   return (
-    <div className="bg-surface border border-line rounded-card shadow-brutal p-8 text-center">
+    <div className="bg-surface border border-line rounded-card p-8 text-center">
       <h2 className="text-xl font-bold text-ink">Page not found</h2>
     </div>
   )

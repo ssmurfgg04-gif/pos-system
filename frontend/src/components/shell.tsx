@@ -490,7 +490,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
       {/* Desktop app stopped, safe-to-close takeover */}
       {stopping && (
         <div className="fixed inset-0 z-70 bg-shell flex items-center justify-center p-4" role="status">
-          <div className="bg-surface border border-line rounded-card shadow-brutal p-6 max-w-sm w-full text-center">
+          <div className="bg-surface border border-line rounded-card p-6 max-w-sm w-full text-center">
             <div className="w-12 h-12 mx-auto rounded-input bg-surface-muted border border-line flex items-center justify-center mb-3 text-ink-subtle">
               <PowerOff size={22} aria-hidden />
             </div>

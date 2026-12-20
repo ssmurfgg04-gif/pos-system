@@ -1548,7 +1548,7 @@ function PaymentPanel({
 
         {paid && (
           <div className="text-center py-4 space-y-4" role="status">
-            <div className="w-20 h-20 mx-auto rounded-full bg-paid-bg border-2 border-paid-text flex items-center justify-center text-paid-text anim-pop" aria-hidden>
+            <div className="w-20 h-20 mx-auto rounded-full bg-paid-bg border border-paid-text flex items-center justify-center text-paid-text anim-pop" aria-hidden>
               <Check size={42} strokeWidth={3} />
             </div>
             <div>
@@ -1691,7 +1691,7 @@ function StkPanel({
         {stepEl}
         <div className="flex justify-center">
           <span className="relative flex w-16 h-16 items-center justify-center">
-            <span className="absolute inset-0 rounded-full bg-pending-bg border-2 border-pending-text/40 anim-pulse-dot" aria-hidden />
+            <span className="absolute inset-0 rounded-full bg-pending-bg border border-pending-text/40 anim-pulse-dot" aria-hidden />
             <Smartphone size={30} strokeWidth={2.25} className="text-pending-text" aria-hidden />
           </span>
         </div>
@@ -1735,7 +1735,7 @@ function StkPanel({
         {stepEl}
         <div className="flex justify-center">
           <span className="relative flex w-16 h-16 items-center justify-center">
-            <span className="absolute inset-0 rounded-full bg-pending-bg border-2 border-pending-text/40 anim-pulse-dot" aria-hidden />
+            <span className="absolute inset-0 rounded-full bg-pending-bg border border-pending-text/40 anim-pulse-dot" aria-hidden />
             <Smartphone size={30} strokeWidth={2.25} className="text-pending-text" aria-hidden />
           </span>
         </div>

@@ -828,7 +828,7 @@ function brandingDTO() {
     app_name: s.app_name || 'Point of Sale',
     store_name: s.store_name || '',
     brand_logo_url: '',
-    brand_color: s.brand_color || '#10B981',
+    brand_color: s.brand_color || '#0047AB',
     currency_symbol: s.currency_symbol || 'KES',
     currency_code: s.currency_code || 'KES',
     tax_percent: Number(s.tax_percent) || 16,

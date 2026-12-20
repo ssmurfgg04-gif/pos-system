@@ -192,7 +192,7 @@ export function Pin() {
                 aria-selected={mode === m}
                 onClick={() => { cancelPendingSubmit(); setMode(m); setPin(''); setError('') }}
                 className={`flex-1 min-h-10 rounded-[7px] text-sm font-semibold inline-flex items-center justify-center gap-1.5 ${
-                  mode === m ? 'bg-surface text-ink shadow-brutal-sm' : 'text-ink-muted hover:text-ink'}`}
+                  mode === m ? 'bg-surface text-ink shadow-card-sm' : 'text-ink-muted hover:text-ink'}`}
               >
                 {m === 'clock' && <Clock size={14} aria-hidden />}{m === 'signin' ? 'Sign in' : 'Clock in / out'}
               </button>
@@ -226,7 +226,7 @@ export function Pin() {
             onCancel={() => { setRecover(null); setError('') }}
           />
         ) : (
-          <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5">
+          <div className="bg-surface border border-line-strong rounded-card p-5">
             {!users ? (
               <div className="py-10 flex justify-center"><Spinner /></div>
             ) : !userId ? (
@@ -451,7 +451,7 @@ export function ForgotPinPanel({
 
   if (state.step === 'request') {
     return (
-      <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5 space-y-4">
+      <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
         <p className="text-sm text-ink-muted">
           Send a reset request for <span className="font-bold text-ink">{username}</span>, then the owner sets your
           new PIN from their till. Your till picks it up by itself.
@@ -495,7 +495,7 @@ export function ForgotPinPanel({
 
   if (grantDone) {
     return (
-      <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5 space-y-4">
+      <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
         <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
           The owner just set your PIN. Go back and type it — you are in.
         </div>
@@ -510,7 +510,7 @@ export function ForgotPinPanel({
   }
 
   return (
-    <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5 space-y-4">
+    <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
       {wifiCode ? (
         <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
           The owner just approved you, the code arrived on this till over the WiFi.

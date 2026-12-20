@@ -88,7 +88,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
       )}
 
       {!connected ? (
-        <section className="rounded-card border-2 border-line p-4 space-y-3">
+        <section className="rounded-card border border-line p-4 space-y-3">
           <p className="text-sm text-ink">
             You need an <b>OSCU</b> device for this shop from the KRA eTIMS portal (etims.kra.go.ke). Enter its details below.
             Use <b>Test (sandbox)</b> first if KRA gave you test credentials.
@@ -120,7 +120,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
         </section>
       ) : (
         <>
-          <section className="rounded-card border-2 border-paid-text/30 bg-paid-bg p-4 space-y-1 text-sm">
+          <section className="rounded-card border border-paid-text/30 bg-paid-bg p-4 space-y-1 text-sm">
             <div className="flex items-center gap-2">
               <StatusPill status="paid" label={d?.env === 'production' ? 'Connected · Live' : 'Connected · Test'} />
               <span className="font-bold text-ink">{d?.tradeName || d?.tin}</span>
@@ -138,7 +138,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
 
           <Defaults st={st!} onSaved={setSt} />
 
-          <section className="rounded-card border-2 border-line p-4 space-y-2">
+          <section className="rounded-card border border-line p-4 space-y-2">
             <h4 className="font-bold text-ink">Send queue</h4>
             <div className="grid grid-cols-3 gap-3 text-center">
               <Count label="Signed by KRA" n={st!.signed} tone="text-paid-text" />
@@ -199,7 +199,7 @@ function Defaults({ st, onSaved }: { st: EtimsStatus; onSaved: (s: EtimsStatus) 
     }
   }
   return (
-    <section className="rounded-card border-2 border-line p-4 space-y-3">
+    <section className="rounded-card border border-line p-4 space-y-3">
       <h4 className="font-bold text-ink">Defaults for your products</h4>
       <p className="text-xs text-ink-muted">Each product can override these in Inventory. KRA needs both before it accepts an item.</p>
       <Field label="Tax type">
@@ -264,7 +264,7 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
 export function Readiness({ r }: { r: KraReadiness }) {
   const tone = r.score >= 90 ? 'text-paid-text' : r.score >= 60 ? 'text-ink' : 'text-danger-text'
   return (
-    <section className="rounded-card border-2 border-line p-4 space-y-2" aria-label="KRA readiness">
+    <section className="rounded-card border border-line p-4 space-y-2" aria-label="KRA readiness">
       <div className="flex items-baseline gap-2">
         <span className={`text-2xl font-bold tabular-nums ${tone}`}>{r.score}</span>
         <span className="text-sm text-ink-muted">/ 100 ready for KRA</span>

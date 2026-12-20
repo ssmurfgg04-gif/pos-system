@@ -145,7 +145,7 @@ export function Quotes() {
           <button
             key={f.key}
             onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border-2 text-xs font-bold transition-colors ${
+            className={`min-h-9 px-3 rounded-input border text-xs font-bold transition-colors ${
               status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
             }`}
           >
@@ -388,7 +388,7 @@ function QuoteEditor({
         <div className="grid sm:grid-cols-2 gap-3">
           <Field label="Customer" hint={customerId ? 'Saved customer' : 'Type a name for a walk-in quote'}>
             {customerId ? (
-              <div className="flex items-center gap-2 min-h-11 rounded-input border-2 border-line bg-surface-muted px-3">
+              <div className="flex items-center gap-2 min-h-11 rounded-input border border-line bg-surface-muted px-3">
                 <span className="text-sm font-semibold text-ink truncate">{customerName}</span>
                 <span className="text-xs text-ink-muted">{customerPhone}</span>
                 <button onClick={() => { setCustomerId(0); setCustomerName(''); setCustomerPhone('') }}
@@ -400,7 +400,7 @@ function QuoteEditor({
               <>
                 <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Customer name" />
                 {custResults.length > 0 && (
-                  <div className="mt-1 border-2 border-line rounded-input bg-surface divide-y divide-line max-h-44 overflow-y-auto">
+                  <div className="mt-1 border border-line rounded-input bg-surface divide-y divide-line max-h-44 overflow-y-auto">
                     {custResults.map((c) => (
                       <button key={c.id} onClick={() => pickCustomer(c)}
                         className="w-full text-left px-3 py-2 hover:bg-surface-muted text-sm">
@@ -432,7 +432,7 @@ function QuoteEditor({
             />
           </div>
           {prodQ.trim() && (
-            <div className="border-2 border-line rounded-input bg-surface divide-y divide-line max-h-52 overflow-y-auto mb-2">
+            <div className="border border-line rounded-input bg-surface divide-y divide-line max-h-52 overflow-y-auto mb-2">
               {filteredProducts.length === 0 && (
                 <p className="px-3 py-2.5 text-xs text-ink-muted">No products match “{prodQ}”.</p>
               )}
@@ -449,11 +449,11 @@ function QuoteEditor({
             </div>
           )}
           {items.length === 0 ? (
-            <p className="text-xs text-ink-muted border-2 border-dashed border-line rounded-input px-3 py-4 text-center">
+            <p className="text-xs text-ink-muted border border-dashed border-line rounded-input px-3 py-4 text-center">
               Search above and tap a product to add it.
             </p>
           ) : (
-            <div className="border-2 border-line rounded-input divide-y divide-line">
+            <div className="border border-line rounded-input divide-y divide-line">
               {items.map((it, idx) => {
                 const prodUnit = products.find((x) => x.id === it.productId)?.unit
                 return (
@@ -468,7 +468,7 @@ function QuoteEditor({
                       type="number" min={0.001} max={9999} step={0.001}
                       value={it.qtyMilli / 1000}
                       onChange={(e) => setLine(idx, { qtyMilli: Math.max(1, Math.round((Number(e.target.value) * 1000) || 0)) })}
-                      className="w-16 min-h-9 rounded-input border-2 border-line bg-surface px-2 text-sm text-ink tabular"
+                      className="w-16 min-h-9 rounded-input border border-line bg-surface px-2 text-sm text-ink tabular"
                     />
                   </label>
                   <label className="flex items-center gap-1 text-xs text-ink-muted">
@@ -564,7 +564,7 @@ function QuoteDetail({
           </div>
         </div>
 
-        <div className="border-2 border-line rounded-input divide-y divide-line">
+        <div className="border border-line rounded-input divide-y divide-line">
           {quote.items.map((it, i) => (
             <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               <span className="min-w-0">
@@ -602,7 +602,7 @@ function QuoteDetail({
         )}
 
         {canManage && (
-          <div className="flex flex-wrap gap-2 border-t-2 border-line pt-3">
+          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
             {quote.status === 'draft' && (
               <Button variant="secondary" size="sm" onClick={() => onStatus('sent')} disabled={rowBusy === quote.id}>
                 {rowBusy === quote.id ? <Spinner className="border-t-brand-ink" /> : <Send size={14} strokeWidth={2.5} aria-hidden />}
@@ -675,7 +675,7 @@ function QuotePrint({ quote, onClose }: { quote: Quote; onClose: () => void }) {
       }
     >
       <div id="quote-print-root" className="bg-white text-black p-5 rounded-input border border-line text-sm">
-        <div className="flex items-start justify-between gap-4 border-b-2 border-black/10 pb-3 mb-3">
+        <div className="flex items-start justify-between gap-4 border-b border-black/10 pb-3 mb-3">
           <div className="flex items-center gap-3">
             {branding.brand_logo_url ? (
               <img src={branding.brand_logo_url} alt="" className="w-12 h-12 object-contain" />
@@ -702,7 +702,7 @@ function QuotePrint({ quote, onClose }: { quote: Quote; onClose: () => void }) {
         </div>
         <table className="w-full border-collapse mb-3">
           <thead>
-            <tr className="border-b-2 border-black/20 text-left text-xs uppercase tracking-wide text-black/60">
+            <tr className="border-b border-black/20 text-left text-xs uppercase tracking-wide text-black/60">
               <th className="py-1.5">Item</th>
               <th className="py-1.5 text-right">Qty</th>
               <th className="py-1.5 text-right">Unit price</th>
@@ -729,7 +729,7 @@ function QuotePrint({ quote, onClose }: { quote: Quote; onClose: () => void }) {
                 <span className="tabular">−{cur}{money(quote.discountCents)}</span>
               </p>
             )}
-            <p className="flex justify-between font-black text-sm border-t-2 border-black/20 pt-1">
+            <p className="flex justify-between font-black text-sm border-t border-black/20 pt-1">
               <span>Total</span><span className="tabular">{cur}{money(quote.totalCents)}</span>
             </p>
           </div>

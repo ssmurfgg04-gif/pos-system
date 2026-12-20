@@ -76,7 +76,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
 
   return (
     <div className="min-h-screen bg-shell flex items-center justify-center p-6">
-      <div className="w-full max-w-md space-y-4 bg-surface border-2 border-line rounded-card p-6 shadow-card">
+      <div className="w-full max-w-md space-y-4 bg-surface border border-line rounded-card p-6">
         <div className="flex items-center gap-3">
           <span className="w-11 h-11 rounded-input bg-brand-soft text-brand flex items-center justify-center" aria-hidden>
             <Store size={20} strokeWidth={2.25} />
@@ -105,7 +105,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            className="w-full min-h-12 px-3 rounded-input border-2 border-line-strong bg-surface text-ink font-semibold focus:border-brand outline-none"
+            className="w-full min-h-12 px-3 rounded-input border border-line-strong bg-surface text-ink font-semibold focus:border-brand outline-none"
           />
         </label>
         <p className="text-xs text-ink-muted leading-relaxed">

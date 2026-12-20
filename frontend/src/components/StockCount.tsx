@@ -281,13 +281,13 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
             <span>{count.linesCounted} of {count.linesTotal} lines counted</span>
             <span className="tabular">{pct}%</span>
           </div>
-          <div className="h-3 bg-surface-muted rounded-pill overflow-hidden border-2 border-line" aria-hidden>
+          <div className="h-3 bg-surface-muted rounded-pill overflow-hidden border border-line" aria-hidden>
             <div className="h-full bg-paid-text transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
         </div>
 
         {!open && count.status === 'DONE' && (
-          <div className={`rounded-input border-2 p-3 ${shrink ? 'bg-danger-bg border-danger-text/30' : surplus ? 'bg-paid-bg border-paid-text/30' : 'bg-surface-muted border-line'}`}>
+          <div className={`rounded-input border p-3 ${shrink ? 'bg-danger-bg border-danger-text/30' : surplus ? 'bg-paid-bg border-paid-text/30' : 'bg-surface-muted border-line'}`}>
             <p className="text-sm font-bold text-ink">Variance summary</p>
             <p className={`text-sm font-bold tabular mt-0.5 ${shrink ? 'text-danger-text' : surplus ? 'text-paid-text' : 'text-ink-muted'}`}>
               {count.varianceUnits > 0 ? '+' : ''}{fmtQty(count.varianceUnits)} units · {count.varianceValueCents > 0 ? '+' : ''}{formatMoney(count.varianceValueCents)} at cost

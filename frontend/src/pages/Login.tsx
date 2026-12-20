@@ -132,7 +132,7 @@ export function Login() {
         {mode === 'login' && (
           <form
             onSubmit={submit}
-            className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4"
+            className="bg-surface border border-line rounded-card p-5 space-y-4"
           >
             <div>
               <h2 className="text-ink text-base font-semibold leading-tight">Sign in</h2>
@@ -231,7 +231,7 @@ export function Login() {
         )}
 
         {demo && mode === 'login' && (
-          <div className="mt-4 bg-surface border border-line rounded-card shadow-brutal p-4">
+          <div className="mt-4 bg-surface border border-line rounded-card p-4">
             <p className="text-xs uppercase font-bold text-ink-muted mb-2.5">
               Demo mode, try a role
             </p>
@@ -275,7 +275,7 @@ export function Login() {
 
 function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => void; onRegister: () => void; onPassword: () => void }) {
   return (
-    <div className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-3">
+    <div className="bg-surface border border-line rounded-card p-5 space-y-3">
       <div className="text-center">
         <h2 className="text-ink font-bold">Welcome</h2>
         <p className="text-xs text-ink-muted mt-0.5">
@@ -342,7 +342,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
   }
 
   return (
-    <form onSubmit={submit} className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4">
+    <form onSubmit={submit} className="bg-surface border border-line rounded-card p-5 space-y-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
           <LogIn size={17} strokeWidth={2.25} />
@@ -431,7 +431,7 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
 
   if (recoveryCode) {
     return (
-      <div className="bg-surface border border-brand rounded-card shadow-brutal-brand p-5 space-y-4">
+      <div className="bg-surface border border-brand rounded-card p-5 space-y-4">
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
             <KeyRound size={17} strokeWidth={2.25} />
@@ -463,7 +463,7 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
   }
 
   return (
-    <form onSubmit={submit} className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4">
+    <form onSubmit={submit} className="bg-surface border border-line rounded-card p-5 space-y-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
           <ShieldCheck size={17} strokeWidth={2.25} />
@@ -544,7 +544,7 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
   }
 
   return (
-    <form onSubmit={submit} className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4">
+    <form onSubmit={submit} className="bg-surface border border-line rounded-card p-5 space-y-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-input bg-surface-muted border border-line flex items-center justify-center text-ink shrink-0" aria-hidden>
           <LifeBuoy size={17} strokeWidth={2.25} />

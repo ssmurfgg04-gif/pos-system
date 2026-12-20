@@ -592,7 +592,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
         />
       </Field>
       {!customer && options.length > 0 && (
-        <div className="border-2 border-line rounded-input overflow-hidden">
+        <div className="border border-line rounded-input overflow-hidden">
           {options.slice(0, 6).map((c) => (
             <button
               key={c.id}

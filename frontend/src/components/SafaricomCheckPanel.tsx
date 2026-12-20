@@ -91,7 +91,7 @@ export function SafaricomCheckPanel() {
   const d = describeSafaricomCheck(c)
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 10)
   return (
-    <div className="sm:col-span-2 border-2 border-line rounded-input p-3" data-testid="safaricom-check">
+    <div className="sm:col-span-2 border border-line rounded-input p-3" data-testid="safaricom-check">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5">
           <ShieldCheck size={14} strokeWidth={2.25} aria-hidden />Check typed M-Pesa codes with Safaricom

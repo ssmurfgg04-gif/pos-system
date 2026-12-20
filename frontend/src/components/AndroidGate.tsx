@@ -13,7 +13,7 @@ import { LedgerTill, isAndroidApp, oemBatteryTips, installAndroidShareShim, type
 const BATTERY_ASKED = 'ledgerpos_battery_asked'
 
 const shell = 'min-h-screen bg-shell flex items-center justify-center p-6'
-const card = 'w-full max-w-md space-y-4 bg-surface border-2 border-line rounded-card p-6 shadow-card'
+const card = 'w-full max-w-md space-y-4 bg-surface border border-line rounded-card p-6'
 const btn = 'w-full min-h-12 rounded-input font-black inline-flex items-center justify-center gap-2'
 
 export function useAndroidGate(): ReactElement | null {
@@ -92,7 +92,7 @@ function ModeChooser({ onPick }: { onPick: (m: 'standalone' | 'terminal') => voi
           <span className="inline-flex items-center gap-2"><Smartphone size={18} aria-hidden /> This phone is the till</span>
           <span className="text-xs font-semibold opacity-90">Sell, keep stock and work offline right here. Syncs with your other tills.</span>
         </button>
-        <button type="button" onClick={() => onPick('terminal')} className={`${btn} border-2 border-line-strong text-ink flex-col py-3`}>
+        <button type="button" onClick={() => onPick('terminal')} className={`${btn} border border-line-strong text-ink flex-col py-3`}>
           <span className="inline-flex items-center gap-2"><Wifi size={18} aria-hidden /> Connect to a till on this WiFi</span>
           <span className="text-xs font-semibold text-ink-muted">A computer in the shop already runs LedgerPOS.</span>
         </button>
@@ -114,7 +114,7 @@ function TillError({ st }: { st: TillState }) {
         <button type="button" onClick={() => LedgerTill.start()} className={`${btn} bg-brand text-brand-ink`}>
           <RotateCw size={16} aria-hidden /> Try again
         </button>
-        <button type="button" onClick={() => LedgerTill.shareLogs()} className={`${btn} border-2 border-line-strong text-ink`}>
+        <button type="button" onClick={() => LedgerTill.shareLogs()} className={`${btn} border border-line-strong text-ink`}>
           <Send size={16} aria-hidden /> Send logs to support
         </button>
         <p className="text-xs text-ink-muted">Phone: {st.manufacturer} ({st.abi}). Restarting the phone often helps.</p>

@@ -137,7 +137,7 @@ function Daily() {
           {(data.netSalesCents !== undefined || data.returnsCents !== undefined || data.expensesCents !== undefined) && (
             <div className="mt-4">
               <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Money out / money back</p>
-              <div className="border-2 border-line rounded-input overflow-hidden text-sm">
+              <div className="border border-line rounded-input overflow-hidden text-sm">
                 {data.netSalesCents !== undefined && (
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
                     <span className="text-ink-muted flex-1">Net sales (takings − refunds)</span>
@@ -186,7 +186,7 @@ function Daily() {
           {data.consolidated && data.shops && data.shops.length > 0 && (
             <div className="mt-4">
               <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">By shop</p>
-              <div className="border-2 border-line rounded-input overflow-hidden">
+              <div className="border border-line rounded-input overflow-hidden">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-surface-muted text-left">
@@ -227,7 +227,7 @@ function Daily() {
               <div className="mt-4">
                 <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Payment split</p>
                 {total === 0 ? (
-                  <p className="text-sm text-ink-muted bg-surface-muted border-2 border-line rounded-input px-3 py-2">
+                  <p className="text-sm text-ink-muted bg-surface-muted border border-line rounded-input px-3 py-2">
                     No completed payments yet today, the split appears with the first paid order.
                   </p>
                 ) : (
@@ -269,7 +269,7 @@ function Daily() {
                     <span className={`text-xs font-bold tabular truncate max-w-full ${isSel ? 'text-brand' : 'text-ink-muted'}`}>
                       {compactKes(s.salesCents)}
                     </span>
-                    <div className="w-full h-28 flex items-end border-b-2 border-line">
+                    <div className="w-full h-28 flex items-end border-b border-line">
                       <div
                         className={`w-full rounded-t-[4px] transition-[height] ${
                           isSel ? 'bg-brand' : s.salesCents > 0 ? 'bg-ink-subtle/40' : 'bg-line'
@@ -289,7 +289,7 @@ function Daily() {
           {!!data.perStaff && data.perStaff.length > 0 && (
             <div className="mt-5">
               <p className="text-xs uppercase font-bold text-ink-muted mb-2">Per staff</p>
-              <div className="border-2 border-line rounded-input overflow-hidden">
+              <div className="border border-line rounded-input overflow-hidden">
                 {data.perStaff.map((st, i) => (
                   <div key={st.userId} className={`flex items-center gap-3 px-3 py-2 text-sm ${i % 2 ? 'bg-surface-muted' : 'bg-surface'}`}>
                     <span className="font-semibold text-ink flex-1 truncate">{st.name}</span>
@@ -306,7 +306,7 @@ function Daily() {
           {!!data.topProducts && data.topProducts.length > 0 && (
             <div className="mt-5">
               <p className="text-xs uppercase font-bold text-ink-muted mb-2">Top products today</p>
-              <div className="border-2 border-line rounded-input overflow-hidden">
+              <div className="border border-line rounded-input overflow-hidden">
                 {data.topProducts.map((tp, i) => (
                   <div key={`${tp.productId}-${i}`} className={`flex items-center gap-3 px-3 py-2 text-sm ${i % 2 ? 'bg-surface-muted' : 'bg-surface'}`}>
                     <span className="w-5 text-ink-subtle tabular font-bold">{i + 1}</span>
@@ -328,7 +328,7 @@ function Daily() {
           {!!data.byTill && data.byTill.length > 0 && (
             <div className="mt-5">
               <p className="text-xs uppercase font-bold text-ink-muted mb-2">By till</p>
-              <div className="border-2 border-line rounded-input overflow-hidden">
+              <div className="border border-line rounded-input overflow-hidden">
                 {data.byTill.map((t, i) => (
                   <div key={t.deviceId || 'legacy'} className={`flex items-center gap-3 px-3 py-2 text-sm ${i % 2 ? 'bg-surface-muted' : 'bg-surface'}`}>
                     <span className="font-semibold text-ink flex-1 truncate">{t.deviceId || 'Unattributed (pre-update)'}</span>
@@ -429,9 +429,9 @@ function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBa
     <div>
       <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">{title}</p>
       {rows.length === 0 ? (
-        <p className="text-sm text-ink-muted bg-surface-muted border-2 border-line rounded-input px-3 py-2">{emptyNote}</p>
+        <p className="text-sm text-ink-muted bg-surface-muted border border-line rounded-input px-3 py-2">{emptyNote}</p>
       ) : (
-        <div className="border-2 border-line rounded-input overflow-hidden">
+        <div className="border border-line rounded-input overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-surface-muted text-left">
@@ -558,11 +558,11 @@ function Monthly() {
           {/* Per-day bars for the month */}
           <div className="mt-5">
             <p className="text-xs uppercase font-bold text-ink-muted mb-2">Daily sales, {month}</p>
-            <div className="flex items-end gap-[3px] h-24 border-b-2 border-line pb-px" role="img" aria-label={`Sales per day during ${month}`}>
+            <div className="flex items-end gap-[3px] h-24 border-b border-line pb-px" role="img" aria-label={`Sales per day during ${month}`}>
               {mseries.map((s) => (
                 <div
                   key={s.date}
-                  className="flex-1 min-w-[3px] rounded-t-[2px] bg-brand border-t-2 border-line-strong transition-[height]"
+                  className="flex-1 min-w-[3px] rounded-t-[2px] bg-brand border-t border-line-strong transition-[height]"
                   style={{ height: `${Math.max(2, (s.salesCents / max) * 100)}%` }}
                   title={`${s.date}: ${centsToAmount(s.salesCents)} (${s.orders} orders)`}
                 />
@@ -614,7 +614,7 @@ function pct(part: number, whole: number) {
 
 function Stat({ label, value, big, warn, highlight }: { label: string; value: string; big?: boolean; warn?: boolean; highlight?: boolean }) {
   return (
-    <div className={`border-2 rounded-input p-3 ${
+    <div className={`border rounded-input p-3 ${
       warn ? 'bg-danger-bg border-danger-text/40'
       : highlight ? 'bg-paid-bg border-paid-text/40'
       : 'bg-surface-muted border-line'

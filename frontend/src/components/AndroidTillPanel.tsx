@@ -16,7 +16,7 @@ export function AndroidTillPanel() {
   if (!isAndroidApp() || !st) return null
   const standalone = st.mode === 'standalone'
   const row = 'flex items-center justify-between gap-3 py-2 border-b border-line text-sm'
-  const b = 'px-3 min-h-10 rounded-input border-2 border-line-strong font-bold text-xs'
+  const b = 'px-3 min-h-10 rounded-input border border-line-strong font-bold text-xs'
 
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-1">

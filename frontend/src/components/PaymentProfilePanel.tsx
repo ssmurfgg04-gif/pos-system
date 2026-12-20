@@ -164,7 +164,7 @@ export function PaymentProfilePanel() {
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 10)
   return (
     <>
-      <div className="sm:col-span-2 border-2 border-line rounded-input p-3 bg-surface-muted">
+      <div className="sm:col-span-2 border border-line rounded-input p-3 bg-surface-muted">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5">
             <Smartphone size={14} strokeWidth={2.25} aria-hidden />Where customers pay
@@ -188,7 +188,7 @@ export function PaymentProfilePanel() {
         <Input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} />
       </Field>
       {p.linked && p.stkMode !== 'shared' && (
-        <div className="sm:col-span-2 border-t-2 border-line pt-3">
+        <div className="sm:col-span-2 border-t border-line pt-3">
           <p className="text-xs uppercase font-bold text-ink-muted mb-2">How customers pay</p>
           <div className="grid gap-2" role="radiogroup" aria-label="How customers pay">
             {([

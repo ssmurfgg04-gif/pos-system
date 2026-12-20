@@ -450,7 +450,7 @@ export function Pos() {
               <ShoppingCart size={17} strokeWidth={2.25} aria-hidden />
               {formatMoneyCompact(totals.total)}
               {cart.lines.length > 0 && (
-                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-sm font-bold flex items-center justify-center border-2 border-surface tabular">
+                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-sm font-bold flex items-center justify-center border border-surface tabular">
                   {fmtQty(totals.count * 1000)}
                 </span>
               )}
@@ -556,7 +556,7 @@ export function Pos() {
             <button
               type="button"
               onClick={() => { setPayNonce((n) => n + 1); setSheetOpen(true) }}
-              className="w-full min-h-14 px-4 rounded-input bg-brand text-white font-bold flex items-center gap-3 shadow-brutal-brand active:bg-brand-strong"
+              className="w-full min-h-14 px-4 rounded-input bg-brand text-white font-bold flex items-center gap-3 shadow-brand active:bg-brand-strong"
             >
               <span className="flex flex-col items-start leading-tight">
                 <span className="text-sm font-semibold opacity-90">{tr('cart.items', { n: fmtQty(totals.count * 1000) })}</span>

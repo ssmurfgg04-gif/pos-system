@@ -173,7 +173,7 @@ export function Users() {
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <span
-                        className="w-9 h-9 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-black text-xs flex items-center justify-center shrink-0"
+                        className="w-9 h-9 rounded-input bg-brand border border-brand-strong text-brand-ink font-black text-xs flex items-center justify-center shrink-0"
                         aria-hidden
                       >
                         {initials(u.fullName || u.username)}
@@ -408,7 +408,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
                 type="checkbox"
                 checked={!hidden.has(n.key)}
                 onChange={() => toggle(n.key)}
-                className="w-5 h-5 accent-[#10B981]"
+                className="w-5 h-5 accent-brand"
               />
               <span>
                 <span className="block text-sm font-semibold text-ink">{n.label}</span>
@@ -499,7 +499,7 @@ function UserModal({ user, roles, onClose, onSaved }: { user: User | null; roles
           />
         </Field>
         <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
-          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-[#10B981]" />
+          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-brand" />
           Active (can sign in)
         </label>
         {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
@@ -627,7 +627,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
         </div>
         <div className="space-y-3">
           {Object.entries(groups).map(([group, items]) => (
-            <fieldset key={group} className="border-2 border-line rounded-input p-3">
+            <fieldset key={group} className="border border-line rounded-input p-3">
               <legend className="text-xs uppercase font-bold text-ink-muted px-1.5">{group}</legend>
               <div className="grid sm:grid-cols-2 gap-1.5">
                 {items.map((p) => (
@@ -636,7 +636,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
                       type="checkbox"
                       checked={perms.has(p.key)}
                       onChange={() => toggle(p.key)}
-                      className="w-5 h-5 mt-0.5 accent-[#10B981]"
+                      className="w-5 h-5 mt-0.5 accent-brand"
                     />
                     <span>
                       <span className="block text-sm font-semibold text-ink">{p.label}</span>

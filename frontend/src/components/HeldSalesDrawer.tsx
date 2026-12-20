@@ -107,8 +107,8 @@ export function HeldSalesDrawer({
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Parked sales">
       <div className="absolute inset-0 bg-black/60 anim-backdrop" onClick={onClose} aria-hidden />
-      <aside className="absolute right-0 top-0 h-full w-full max-w-md bg-surface border-l-2 border-line-strong shadow-brutal flex flex-col anim-modal">
-        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b-2 border-line">
+      <aside className="absolute right-0 top-0 h-full w-full max-w-md bg-surface border-l border-line-strong shadow-card flex flex-col anim-modal">
+        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-line">
           <h2 className="text-xl font-bold text-ink flex items-center gap-2">
             <Archive size={18} strokeWidth={2.5} aria-hidden />
             Parked sales
@@ -133,7 +133,7 @@ export function HeldSalesDrawer({
             />
           ) : (
             sales.map((s) => (
-              <div key={s.id} className="border-2 border-line-strong rounded-card shadow-brutal-sm p-3 bg-surface">
+              <div key={s.id} className="border border-line-strong rounded-card shadow-card-sm p-3 bg-surface">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-bold text-sm text-ink leading-snug truncate">{s.refName}</p>

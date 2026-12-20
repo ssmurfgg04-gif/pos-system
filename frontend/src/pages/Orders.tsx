@@ -162,7 +162,7 @@ export function Orders() {
         actions={
           status !== 'RETURNS' ? (
             <label className="flex items-center gap-2 text-sm font-semibold text-ink-muted cursor-pointer">
-              <input type="checkbox" checked={discrepancyOnly} onChange={(e) => setDiscrepancyOnly(e.target.checked)} className="w-4.5 h-4.5 accent-[#10B981]" />
+              <input type="checkbox" checked={discrepancyOnly} onChange={(e) => setDiscrepancyOnly(e.target.checked)} className="w-4.5 h-4.5 accent-brand" />
               Discrepancies only
             </label>
           ) : undefined
@@ -302,7 +302,7 @@ export function Orders() {
         )}
 
         {(status !== 'RETURNS' && (offset > 0 || hasMore)) && (
-          <div className="flex items-center justify-between px-4 py-3 border-t-2 border-line">
+          <div className="flex items-center justify-between px-4 py-3 border-t border-line">
             <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>← Newer</Button>
             <span className="text-xs font-semibold text-ink-muted tabular">
               {shown.length > 0 ? `${offset + 1}–${offset + shown.length}` : '0'}
@@ -510,7 +510,7 @@ function OrderDrawer({
           </div>
         )}
         <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="tabular font-semibold">{centsToAmount(live.taxCents)}</span></div>
-        <div className="flex justify-between border-t-2 border-line pt-1">
+        <div className="flex justify-between border-t border-line pt-1">
           <span className="font-bold">Total</span>
           <span className="font-black tabular text-xl">{formatMoney(live.totalCents)}</span>
         </div>
@@ -534,7 +534,7 @@ function OrderDrawer({
       {live.payments.map((p) => {
         const failed = p.status !== 'COMPLETED' && p.status !== 'PENDING' && p.status !== 'VOIDED'
         return (
-          <div key={p.id} className="mt-3 border-2 border-line rounded-input p-3 text-sm">
+          <div key={p.id} className="mt-3 border border-line rounded-input p-3 text-sm">
             <div className="flex justify-between">
               <span className="font-bold"><PaymentLabel method={p.method} /> <span className="text-ink-subtle font-normal">({p.mode || '-'})</span></span>
               <StatusPill status={p.status === 'COMPLETED' ? 'paid' : p.status === 'PENDING' ? 'pending' : p.status === 'VOIDED' ? 'void' : 'danger'} label={p.status} />
@@ -567,7 +567,7 @@ function OrderDrawer({
             {giftCards.map((g) => (
               <span
                 key={g.id}
-                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-pill border-2 border-line-strong bg-surface text-xs font-bold"
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-pill border border-line-strong bg-surface text-xs font-bold"
                 title={g.status === 'ACTIVE' ? 'Redeemable, credit the code to a customer from their profile' : 'Already redeemed to store credit'}
               >
                 <span className="font-mono tracking-wider text-ink">{g.code}</span>
@@ -580,7 +580,7 @@ function OrderDrawer({
       )}
 
       {live.voidReason && (
-        <div className="mt-3 flex items-start gap-2 text-sm font-bold text-void-text bg-void-bg border-2 border-void-text/30 rounded-input p-3">
+        <div className="mt-3 flex items-start gap-2 text-sm font-bold text-void-text bg-void-bg border border-void-text/30 rounded-input p-3">
           <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
           <span>
             Voided{live.voidedAt ? ` ${fmtDateTime(live.voidedAt)}` : ''}, reason: {live.voidReason}
@@ -606,7 +606,7 @@ function OrderDrawer({
         </Button>
       )}
 
-      <div className="mt-4 border-t-2 border-line pt-3">
+      <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs uppercase font-bold text-ink-muted flex items-center gap-1.5">
             <Briefcase size={13} strokeWidth={2.5} aria-hidden />
@@ -636,7 +636,7 @@ function OrderDrawer({
         )}
       </div>
 
-      <div className="mt-4 border-t-2 border-line pt-3">
+      <div className="mt-4 border-t border-line pt-3">
         <p className="text-xs uppercase font-bold text-ink-muted mb-2 flex items-center gap-1.5">
           <History size={13} strokeWidth={2.5} aria-hidden />
           Activity
@@ -1085,7 +1085,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
           </Field>
 
           {method === 'STORE_CREDIT' && (
-            <div className="space-y-2 border-2 border-line rounded-input p-3 bg-surface-muted">
+            <div className="space-y-2 border border-line rounded-input p-3 bg-surface-muted">
               <Field label="Customer">
                 <Input value={custSearch} onChange={(e) => setCustSearch(e.target.value)} placeholder="Filter by name or phone…" />
               </Field>
@@ -1108,7 +1108,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. wrong size, customer changed mind" />
           </Field>
 
-          <div className="flex justify-between border-t-2 border-line pt-2 text-sm">
+          <div className="flex justify-between border-t border-line pt-2 text-sm">
             <span className="font-bold">Total refund</span>
             <span className="font-black tabular text-xl">{formatMoney(refundCents)}</span>
           </div>

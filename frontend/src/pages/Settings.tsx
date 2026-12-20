@@ -285,9 +285,9 @@ export function Settings() {
               <div className="flex gap-2">
                 <input
                   type="color"
-                  value={/^#[0-9a-fA-F]{6}$/.test(values.brand_color ?? '') ? values.brand_color : '#10B981'}
+                  value={/^#[0-9a-fA-F]{6}$/.test(values.brand_color ?? '') ? values.brand_color : '#0047AB'}
                   onChange={(e) => set('brand_color', e.target.value)}
-                  className="w-14 h-11 border-2 border-line-strong rounded-input cursor-pointer bg-surface"
+                  className="w-14 h-11 border border-line-strong rounded-input cursor-pointer bg-surface"
                   aria-label="Brand color picker"
                 />
                 <Input value={values.brand_color ?? ''} onChange={(e) => set('brand_color', e.target.value)} className="flex-1" />
@@ -325,7 +325,7 @@ export function Settings() {
 
         {tab === 'payments' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 flex flex-wrap items-start justify-between gap-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
+            <div className="sm:col-span-2 flex flex-wrap items-start justify-between gap-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
               <p className="min-w-56 flex-1">
                 <strong className="text-ink inline-flex items-center gap-1.5"><Smartphone size={15} strokeWidth={2.25} aria-hidden />M-Pesa payments.</strong>{' '}
                 Every shop is paid on its own numbers. Set them below; nothing secret is stored on this machine.
@@ -364,7 +364,7 @@ export function Settings() {
 
         {tab === 'printer' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
+            <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
               <p>Network thermal printers: <code className="font-mono text-ink">tcp://192.168.1.200:9100</code>. USB: <code className="font-mono text-ink">file:///dev/usb/lp0</code>. Leave blank to disable printing (receipts remain printable from the browser).</p>
             </div>
             <Field label="Printer target">
@@ -387,7 +387,7 @@ export function Settings() {
                 type="checkbox"
                 checked={(values.auto_print_receipts ?? 'true') === 'true'}
                 onChange={(e) => set('auto_print_receipts', String(e.target.checked))}
-                className="w-5 h-5 accent-[#10B981]"
+                className="w-5 h-5 accent-brand"
               />
               Auto-print receipts when payment completes
             </label>
@@ -425,7 +425,7 @@ export function Settings() {
                 type="checkbox"
                 checked={(values.receipt_logo ?? 'true') === 'true'}
                 onChange={(e) => set('receipt_logo', String(e.target.checked))}
-                className="w-5 h-5 accent-[#10B981]"
+                className="w-5 h-5 accent-brand"
               />
               Print brand logo on receipts (when a logo is uploaded)
             </label>
@@ -441,7 +441,7 @@ export function Settings() {
 
         {tab === 'system' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
+            <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
               <p><strong className="text-ink">Backups.</strong> A consistent snapshot of the database is written to the
               <code className="font-mono text-ink"> backups/</code> folder daily at 02:00 (SQLite <code className="font-mono text-ink">VACUUM INTO</code>, 
               safe while sales are running). Copy the folder to a USB drive or cloud folder for off-site protection.</p>
@@ -478,7 +478,7 @@ export function Settings() {
               {demo && (
                 <Button
                   variant="ghost"
-                  className="text-danger-text border-2 border-danger-text/40 hover:bg-danger-bg ml-2"
+                  className="text-danger-text border border-danger-text/40 hover:bg-danger-bg ml-2"
                   onClick={async () => {
                     if (!(await askConfirm({
                       title: 'Reset the demo data?',
@@ -504,7 +504,7 @@ export function Settings() {
               {!health ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : (
-                <div className="border-2 border-line rounded-input overflow-hidden text-sm">
+                <div className="border border-line rounded-input overflow-hidden text-sm">
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
                     <span className="text-ink-muted flex-1">Database schema</span>
                     <span className="font-bold tabular text-ink">v{health.schemaVersion}</span>
@@ -572,7 +572,7 @@ export function Settings() {
               <HardDriveDownload size={13} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
               Snapshots are full SQLite databases, copy the backups folder anywhere and the app can restore from it directly.
             </p>
-            <div className="sm:col-span-2 border-t-2 border-line pt-3">
+            <div className="sm:col-span-2 border-t border-line pt-3">
               <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Software updates</p>
               <p className="text-xs text-ink-subtle mb-2 flex items-start gap-1.5">
                 <ShieldCheck size={13} strokeWidth={2.5} className="shrink-0 mt-0.5 text-paid-text" aria-hidden />
@@ -691,7 +691,7 @@ export function Settings() {
                 <span className="text-xs text-ink-subtle">Restores data + app from the automatic pre-update archive.</span>
               </div>
             </div>
-            <div className="sm:col-span-2 border-t-2 border-line pt-3">
+            <div className="sm:col-span-2 border-t border-line pt-3">
               <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Off-site backup (encrypted, automatic)</p>
               <p className="text-sm text-ink-muted mb-3">
                 Every snapshot is encrypted on this machine before it leaves the shop, and uploads retry
@@ -813,7 +813,7 @@ function ModulesSettings({ value, onChange }: { value: string; onChange: (v: str
               type="checkbox"
               checked={!off.has(m.id)}
               onChange={(e) => toggle(m.id, e.target.checked)}
-              className="w-5 h-5 accent-[#10B981]"
+              className="w-5 h-5 accent-brand"
             />
             {m.label}
           </label>
@@ -861,7 +861,7 @@ function BrandLogoField() {
   }
   return (
     <div className="flex items-center gap-3">
-      <div className="w-14 h-14 rounded-input bg-surface-muted border-2 border-line-strong flex items-center justify-center overflow-hidden shrink-0">
+      <div className="w-14 h-14 rounded-input bg-surface-muted border border-line-strong flex items-center justify-center overflow-hidden shrink-0">
         {url
           ? <img src={url} alt="Brand logo" className="w-full h-full object-contain" />
           : <span className="text-ink-subtle text-xs font-bold">none</span>}
@@ -956,7 +956,7 @@ function VoidReasonsAdmin() {
   }
 
   return (
-    <div className="sm:col-span-2 border-t-2 border-line pt-3 mt-1">
+    <div className="sm:col-span-2 border-t border-line pt-3 mt-1">
       <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Void reasons</p>
       <p className="text-sm text-ink-muted mb-3">
         The list cashiers pick from when voiding an order. Inactive reasons stay on past orders but
@@ -1101,7 +1101,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
 
   return (
     <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-      <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
+      <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
         <p><strong className="text-ink">Receipts send themselves — and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When the gateway is off (it is under review), the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share sheet, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
         <p><strong className="text-ink">Setup, once:</strong> 1) create a whapi.cloud account and link the shop's WhatsApp number there (scan the QR in their dashboard), 2) copy the API token, 3) paste it below and send a test. No token = no automatic sends; sales are never blocked or delayed by WhatsApp.</p>
         <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours, unmodified — and whether its total still matches the order. Edited amounts and AI-generated fakes fail.</p>
@@ -1122,7 +1122,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
           type="checkbox"
           checked={autoOn}
           onChange={(e) => set('whatsapp_auto_send', String(e.target.checked))}
-          className="w-5 h-5 accent-[#10B981]"
+          className="w-5 h-5 accent-brand"
         />
         Auto-send the branded receipt when a sale is paid
       </label>
@@ -1138,7 +1138,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
             type="file"
             accept="image/png,image/jpeg,image/webp"
             onChange={(e) => { setVerifyFile(e.target.files?.[0] ?? null); setVerdict(null); setVerdictError('') }}
-            className="text-sm text-ink-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-input file:border-2 file:border-line file:bg-surface file:text-xs file:font-bold file:text-ink"
+            className="text-sm text-ink-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-input file:border file:border-line file:bg-surface file:text-xs file:font-bold file:text-ink"
             aria-label="Receipt image to verify"
           />
           <Button variant="secondary" disabled={!verifyFile || verifying} onClick={verifyReceipt}>
@@ -1146,12 +1146,12 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
           </Button>
         </div>
         {verdictError && (
-          <p className="mt-2 rounded-input border-2 border-danger-text/30 bg-danger-bg px-3 py-2 text-xs font-semibold text-danger-text">
+          <p className="mt-2 rounded-input border border-danger-text/30 bg-danger-bg px-3 py-2 text-xs font-semibold text-danger-text">
             Not verified: {verdictError}
           </p>
         )}
         {verdict && (
-          <div className={`mt-2 rounded-input border-2 px-3 py-2 text-sm ${verdict.usable && verdict.totalMatchesOrder ? 'border-paid-text/40 bg-paid-bg' : 'border-pending-text/40 bg-pending-bg'}`}>
+          <div className={`mt-2 rounded-input border px-3 py-2 text-sm ${verdict.usable && verdict.totalMatchesOrder ? 'border-paid-text/40 bg-paid-bg' : 'border-pending-text/40 bg-pending-bg'}`}>
             <p className="font-bold text-ink">
               {verdict.usable && verdict.totalMatchesOrder ? 'Genuine — issued by this shop, unmodified' : 'Genuine mark, but check the details below'}
             </p>
@@ -1515,7 +1515,7 @@ function TeamSyncPanel() {
 
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-4">
-      <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
+      <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
         <p><strong className="text-ink">Multi-store, multi-till syncing.</strong> Every till links itself to the team
         automatically, it finds its team in the cloud database the moment it gets online. No codes to send,
         no keys to paste. Running more than one shop? Add each store below, every store keeps its own
@@ -1563,7 +1563,7 @@ function TeamSyncPanel() {
               )}
             </div>
             {status.storePending && (
-              <div className="flex items-start gap-2 bg-pending-bg border-2 border-pending-text/30 rounded-input p-3 text-sm font-bold text-pending-text">
+              <div className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-sm font-bold text-pending-text">
                 <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
                 <span>
                   This till is registered and waiting for the owner to assign it to a store. It will join
@@ -1572,7 +1572,7 @@ function TeamSyncPanel() {
               </div>
             )}
             {status.registered && !status.approved && !status.storePending && (
-              <div className="flex items-start gap-2 bg-pending-bg border-2 border-pending-text/30 rounded-input p-3 text-sm font-bold text-pending-text">
+              <div className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-sm font-bold text-pending-text">
                 <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
                 <span>
                   This till is waiting for the owner to approve it. It joins the team on its own the moment an
@@ -1777,14 +1777,14 @@ function TeamSyncPanel() {
                   <LifeBuoy size={13} strokeWidth={2.5} aria-hidden /> PIN reset requests
                 </p>
                 {grantedTo && (
-                  <div className="mb-2 rounded-input border-2 border-paid-text/40 bg-paid-bg p-3">
+                  <div className="mb-2 rounded-input border border-paid-text/40 bg-paid-bg p-3">
                     <p className="text-xs font-bold text-paid-text">
                       Done. {grantedTo.username}{grantedTo.deviceName ? ` on ${grantedTo.deviceName}` : ''} now signs in with the PIN you typed — tell them, and they are back in. Nothing to type on their till first.
                     </p>
                   </div>
                 )}
                 {approvedCode && (
-                  <div className="mb-2 rounded-input border-2 border-paid-text/40 bg-paid-bg p-3">
+                  <div className="mb-2 rounded-input border border-paid-text/40 bg-paid-bg p-3">
                     <p className="text-xs font-bold text-paid-text mb-1">
                       Code for <span className="font-bold">{approvedCode.username}</span>
                       {approvedCode.deviceName ? ` on ${approvedCode.deviceName}` : ''}, works 15 minutes, this till only:
@@ -1871,7 +1871,7 @@ function TeamSyncPanel() {
                   </Button>
                 </div>
                 {invite && (
-                  <div className="mt-2 rounded-input border-2 border-paid-text/40 bg-paid-bg p-3">
+                  <div className="mt-2 rounded-input border border-paid-text/40 bg-paid-bg p-3">
                     <p className="text-xs font-bold text-paid-text mb-1.5">
                       Join link for a {invite.roleName}, shown once, expires in 7 days. Send it to the worker:
                     </p>
@@ -1925,14 +1925,14 @@ function TeamSyncPanel() {
         )}
       </div>
 
-      <div className="border-t-2 border-line pt-3">
+      <div className="border-t border-line pt-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
             <input
               type="checkbox"
               checked={enabled}
               onChange={(e) => { setEnabled(e.target.checked); toggleSync(e.target.checked) }}
-              className="w-5 h-5 accent-[#10B981]"
+              className="w-5 h-5 accent-brand"
             />
             Sync with the team
           </label>
@@ -1946,7 +1946,7 @@ function TeamSyncPanel() {
         </div>
       </div>
 
-      <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
+      <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
         <p>
           Changes to products, prices, customers, orders, void reasons and store settings sync to every
           linked till automatically, no reinstalling. Binary updates still arrive via Settings → Updates.
@@ -1985,7 +1985,7 @@ function ScaleSettings({ values, set }: { values: Record<string, string>; set: (
   }
   return (
     <>
-      <div className="sm:col-span-2 pt-3 mt-1 border-t-2 border-line">
+      <div className="sm:col-span-2 pt-3 mt-1 border-t border-line">
         <p className="text-sm font-bold text-ink">Shop scale</p>
         <p className="text-sm text-ink-muted">
           Scale labels: the till reads the item and its weight or price from labels your scale prints. In the format, each symbol is one digit:
@@ -1999,7 +1999,7 @@ function ScaleSettings({ values, set }: { values: Record<string, string>; set: (
           type="checkbox"
           checked={(values.scale_labels_enabled ?? 'false') === 'true'}
           onChange={(e) => set('scale_labels_enabled', String(e.target.checked))}
-          className="w-5 h-5 accent-[#10B981]"
+          className="w-5 h-5 accent-brand"
         />
         Read scale labels at the till
       </label>
