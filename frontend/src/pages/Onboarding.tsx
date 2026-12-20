@@ -126,7 +126,7 @@ function StoreStep({ onSave, onNext, busy }: { onSave: (v: Record<string, string
   const [phone, setPhone] = useState('')
   useEffect(() => {
     api.get<Record<string, string>>('/api/v1/settings').then((s) => {
-      if (!name && s.store_name) setName(s.store_name)
+      if (!name && s.store_name && !/^my store$/i.test(s.store_name.trim())) setName(s.store_name)
       if (!address && s.store_address) setAddress(s.store_address)
       if (!phone && s.store_phone) setPhone(s.store_phone)
     }).catch(() => undefined)
