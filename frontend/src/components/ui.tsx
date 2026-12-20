@@ -6,7 +6,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useToasts } from '../stores/toasts'
 import { useDialogs, type DialogRequest } from '../stores/dialogs'
-import { X, Check, AlertTriangle, Info, Package, MoreHorizontal, CalendarDays } from 'lucide-react'
+import { X, Check, AlertTriangle, Info, Package, Ellipsis, CalendarDays } from 'lucide-react'
 import { fmtDayNum } from '../lib/when'
 
 // ---- Button ----
@@ -409,7 +409,7 @@ export function RowMenu({
         onClick={toggle}
         className="inline-flex items-center gap-1 min-h-11 md:min-h-9 px-2.5 rounded-input border border-transparent text-sm font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink whitespace-nowrap"
       >
-        <MoreHorizontal size={16} strokeWidth={2.25} aria-hidden />
+        <Ellipsis size={16} strokeWidth={2.25} aria-hidden />
         {label}
       </button>
       {open && (
