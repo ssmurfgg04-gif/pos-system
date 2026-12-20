@@ -1,0 +1,6 @@
+{"kind":"gap","flow":"cash","detail":"after a cash sale the change due (KES 450) is not on screen; the receipt shows no amount tendered or change","at":"2026-12-20T07:54:18.650Z"}
+{"kind":"bug","flow":"mpesa","detail":"ORD202612200002: 2 STK pushes recorded for one sale; payments: auto/FAILED/superseded by retry ; stk/COMPLETED/The service request is processed successfully.","at":"2026-12-20T07:54:29.237Z"}
+{"kind":"rough","flow":"return","detail":"refund method default on a cash sale: \"CASH\" (options: Refund in cash | Add to customer's store credit)","at":"2026-12-20T07:55:22.105Z"}
+{"kind":"pass","flow":"cashup","detail":"cash-up modal has 11 inputs","at":"2026-12-20T07:55:52.802Z"}
+{"kind":"pass","flow":"cashier","detail":"cashier nav: Sell, Orders, Quotes, Lay-by, Customers, Shifts, Time, Expenses, Help, Sell, Sales today, More","at":"2026-12-20T07:55:55.236Z"}
+{"kind":"pass","flow":"cashier","detail":"cashier sees no discount field","at":"2026-12-20T07:55:56.942Z"}
