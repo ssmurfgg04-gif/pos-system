@@ -48,8 +48,57 @@ this file records what each release means for the shop.
   on a PC it is ready to paste. "Chat didn't open?" opens the same chat
   through the WhatsApp website.
 
-Database: one new step (v53) adds two columns to the print queue. Older
-receipts in the queue keep printing as before.
+
+Receipts, settings and VAT (the full diagnosis of v1.16.1):
+
+- **The paper receipt has the whole sale.** Discounts, "VAT (16%, incl.)"
+  and the buyer's KRA PIN now print (paper used to drop them and say
+  "VAT (0%)"). Each payment shows its amount, M-Pesa numbers print as
+  0712***678, and the item count shows.
+- **Same words everywhere.** Paper, screen and the WhatsApp picture say
+  "SALES RECEIPT", "Receipt no", "Paid by cash", "Paid by M-Pesa" and
+  "Thank you for shopping with us!". The unused HTML receipt page is gone.
+- **Refund slips.** A return prints a refund slip (a KRA credit note when
+  KRA signs it), shows it on screen with Print, and the Returns list has
+  View and print. Sales with a return say "Partly returned".
+- **Proof for money owed and paid in parts.** A pay-later sale prints its
+  receipt with "Owed" and a line to sign; each lay-by deposit and
+  instalment prints a slip with the balance left, and can be printed again.
+- **58 mm paper.** Addresses, long product names, the footer and KRA's
+  fields wrap onto the next line instead of being cut. The logo and the KRA
+  QR print centred, and the logo is a sensible size.
+- **WhatsApp picture fixed.** The date, "Served by" and the customer no
+  longer print on top of each other, and a pay-later sale says "To pay
+  later: KES 550 owed" instead of "PENDING".
+- **"Change to give" only after the sale.** Opening an old receipt no
+  longer tells the cashier to give change again.
+- **VAT is the owner's choice.** Settings, Money and VAT: switch VAT on or
+  off for the shop (switching off remembers the rate), set the rate, choose
+  whether prices include VAT and the VAT for products that don't choose
+  their own. Each product has "VAT on this product": Standard (16%),
+  Zero-rated (0%), Exempt or Not part of VAT, with or without KRA eTIMS.
+  Nothing changes for existing shops until the owner changes it.
+- **Settings regrouped:** Shop, Receipts (with a live paper preview), Money
+  and VAT, Customers and staff, Payments, KRA eTIMS, Printer and scale.
+  Loyalty points, store credit, saving customers, the lay-by deposit, staff
+  hours and overtime, and the WhatsApp "ready" note have switches at last.
+- **Settings are checked.** A wrong KRA PIN, an empty shop name or a bad
+  colour is refused with a message under the field. Leaving Settings with
+  unsaved changes asks first. Payments has one Save, and "Only type the
+  M-Pesa code" needs a till or paybill number first.
+- **Plain System, WhatsApp and KRA eTIMS tabs.** One health line instead of
+  developer figures; WhatsApp setup in three steps, and sending by itself
+  can only be switched on once a test has gone through; eTIMS as a
+  checklist with the next step marked.
+- **Other screens.** Switched-off pages go back to Sell; the receipt opens
+  inside the order window; new shops are asked what kind of shop they are
+  (Quotes and Design only for print shops) and whether they charge VAT;
+  more of the Sell and pay screens are in Kiswahili; the top bar shows a
+  wide logo properly; the print window prints one receipt-length page.
+
+Database: one new step (v53) rebuilds the print queue with what each job
+prints (receipt, drawer, refund or lay-by slip). Older receipts in the
+queue keep printing as before.
 
 ## v1.16.1 - Plain words, and sending the M-Pesa request again
 

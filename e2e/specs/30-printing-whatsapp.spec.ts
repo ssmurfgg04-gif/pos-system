@@ -64,7 +64,7 @@ test('printer: find, choose, test page, drawer', async ({ page }) => {
   const w = watch(page, 'printer-settings')
   await signIn(page, 'admin')
   await page.goto('/settings')
-  await page.getByRole('tab', { name: 'Printer' }).click()
+  await page.getByRole('tab', { name: 'Printer and scale' }).click()
   await expect(page.getByText('No printer chosen yet')).toBeVisible()
   await shot(page, 'v117-printer-none')
 
@@ -86,7 +86,7 @@ test('printer: find, choose, test page, drawer', async ({ page }) => {
   await shot(page, 'v117-printer-chosen')
 
   await page.getByRole('button', { name: 'Print a test page' }).click()
-  expect(await waitFor(() => fake.text().includes('Printer test page'))).toBe(true)
+  expect(await waitFor(() => fake.text().includes('PRINTER TEST PAGE'))).toBe(true)
   await page.getByRole('button', { name: 'Open the cash drawer' }).click()
   expect(await waitFor(() => fake.data.includes(Buffer.from([0x1b, 0x70, 0, 25, 250])))).toBe(true)
   await page.waitForTimeout(800)

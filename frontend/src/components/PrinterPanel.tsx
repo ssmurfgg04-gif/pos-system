@@ -257,7 +257,12 @@ export function PrinterPanel({
             Then press Save changes.
           </p>
           <Field label="Printer address">
-            <Input value={current} onChange={(e) => set('printer_target', e.target.value)} placeholder="192.168.1.200" />
+            <div className="flex gap-2">
+              <Input value={current} onChange={(e) => set('printer_target', e.target.value)} placeholder="192.168.1.200" />
+              <Button variant="secondary" onClick={() => void test(current.trim())} disabled={!current.trim() || !!testing} title="Prints a test page on the address typed here, before saving">
+                {testing === current.trim() && current.trim() ? 'Printing…' : 'Test this address'}
+              </Button>
+            </div>
           </Field>
         </div>
       </details>

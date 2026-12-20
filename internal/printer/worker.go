@@ -548,14 +548,14 @@ func PlainError(err error) string {
 		return hands.Msg
 	}
 	if errors.Is(err, ErrNoPrinter) || errors.Is(err, errNoTarget) {
-		return "No receipt printer is set up yet. Choose one in Settings, Printer."
+		return "No receipt printer is set up yet. Choose one in Settings, Printer and scale."
 	}
 	msg := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(msg, "unsupported printer target") || strings.Contains(msg, "invalid printer target"):
-		return "The printer address isn't right. Choose the printer again in Settings, Printer."
+		return "The printer address isn't right. Choose the printer again in Settings, Printer and scale."
 	case strings.Contains(msg, "windows has no printer named"):
-		return "Windows doesn't have this printer any more. Choose it again in Settings, Printer."
+		return "Windows doesn't have this printer any more. Choose it again in Settings, Printer and scale."
 	case strings.Contains(msg, "access is denied") || strings.Contains(msg, "permission denied") || strings.Contains(msg, "busy"):
 		return "Another program is using the printer. Close it, then try again."
 	case strings.Contains(msg, "cannot find the file") || strings.Contains(msg, "no such file") || strings.Contains(msg, "no such device"):

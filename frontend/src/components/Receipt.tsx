@@ -30,15 +30,27 @@ import { WhatsAppSend } from './WhatsAppSend'
 import { Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { errText } from '../lib/errors'
+import { useT } from '../lib/i18n'
 
 // v1.17: the Print button prints on the shop's receipt printer (the same
 // queue as the automatic receipt). The Windows print window is the
 // fallback when no receipt printer is set up, and a second button for
 // printing on another printer (an A4 office printer, say).
 export function browserPrintReceipt(): void {
+  // v1.17: print a copy of the receipt on its own, with the rest of the app
+  // taken out of the page (hidden but still there, the app's full height
+  // spread the receipt over two pages with blank space).
+  const src = document.getElementById('receipt-print')
+  const sheet = document.createElement('div')
+  sheet.id = 'receipt-print-sheet'
+  if (src) sheet.appendChild(src.cloneNode(true))
+  document.body.appendChild(sheet)
   document.body.classList.add('printing-receipt')
   window.print()
-  window.setTimeout(() => document.body.classList.remove('printing-receipt'), 400)
+  window.setTimeout(() => {
+    document.body.classList.remove('printing-receipt')
+    sheet.remove()
+  }, 400)
 }
 
 /** v1.17: print on the shop's receipt printer, or the print window when
@@ -92,6 +104,7 @@ export function ReceiptModal({ order: given, branding, open, onClose, justPaid }
   justPaid?: boolean
 }) {
   const [printing, setPrinting] = useState(false)
+  const t = useT()
   const order = useFreshOrder(given, open)
   if (!open) return null
   const print = async () => {
@@ -109,10 +122,10 @@ export function ReceiptModal({ order: given, branding, open, onClose, justPaid }
         <>
           <Button variant="primary" disabled={printing} onClick={() => void print()}>
             <Printer size={16} strokeWidth={2.25} aria-hidden />
-            {printing ? 'Printing…' : 'Print receipt'}
+            {printing ? 'Printing…' : t('receipt.printReceipt')}
           </Button>
           <Button variant="ghost" onClick={browserPrintReceipt} title="Opens the print window, to print on another printer or save as PDF">
-            Print on another printer
+            {t('receipt.printOther')}
           </Button>
         </>
       }
@@ -143,6 +156,7 @@ export function InlineReceipt({ order: given, branding }: { order: Order; brandi
 /** The on-screen receipt: same title, rows and words as the paper receipt
  *  and the WhatsApp picture (v1.17). */
 export function ReceiptView({ order, branding, justPaid }: { order: Order; branding: Branding; justPaid?: boolean }) {
+  const t = useT()
   // Older orders (or a partial payload) may omit items/payments — the
   // receipt must render, never crash the POS after money has moved.
   const items = order.items ?? []
@@ -164,7 +178,7 @@ export function ReceiptView({ order, branding, justPaid }: { order: Order; brand
     <>
       {justPaid && changeDue > 0 && (
         <div className="mb-3 rounded-input border border-paid-text/30 bg-paid-bg px-4 py-3 flex items-baseline justify-between print:hidden" role="status">
-          <span className="text-base font-semibold text-paid-text">Change to give</span>
+          <span className="text-base font-semibold text-paid-text">{t('receipt.changeToGive')}</span>
           <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
         </div>
       )}

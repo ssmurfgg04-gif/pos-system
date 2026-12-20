@@ -138,7 +138,13 @@ func (h *H) TestPrint(c *gin.Context) {
 	}
 	_ = c.ShouldBindJSON(&body)
 	pw := h.printerFor(c)
+	// v1.17: a typed address is tidied like on save (192.168.1.200 is a
+	// network printer on port 9100), so "Test this address" tests what
+	// the owner typed, not the saved printer.
 	try := printer.Target(strings.TrimSpace(body.Target))
+	if try.Enabled() {
+		try = printer.NormalizeTarget(string(try))
+	}
 	if try.Enabled() && !try.Valid() {
 		h.fail(c, 422, printer.PlainError(fmt.Errorf("invalid printer target %q", try)))
 		return

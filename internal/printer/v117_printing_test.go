@@ -426,7 +426,7 @@ func TestV117SecondShopPrintsItsOwnSale(t *testing.T) {
 func TestV117PlainErrors(t *testing.T) {
 	cases := map[error]string{
 		&HandsOff{Msg: "The printer's lid is open."}: "The printer's lid is open.",
-		ErrNoPrinter: "No receipt printer is set up yet. Choose one in Settings, Printer.",
+		ErrNoPrinter: "No receipt printer is set up yet. Choose one in Settings, Printer and scale.",
 		&net.OpError{Op: "dial", Err: errString("connect: connection refused")}: "The printer didn't accept the connection. Check that it's switched on, then try again.",
 	}
 	for err, want := range cases {

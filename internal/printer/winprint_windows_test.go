@@ -80,7 +80,7 @@ func TestWindowsMissingPrinterPlainError(t *testing.T) {
 	if err == nil {
 		t.Fatal("printing to a missing printer worked")
 	}
-	if got := PlainError(err); got != "Windows doesn't have this printer any more. Choose it again in Settings, Printer." {
+	if got := PlainError(err); got != "Windows doesn't have this printer any more. Choose it again in Settings, Printer and scale." {
 		t.Fatalf("plain error = %q (%v)", got, err)
 	}
 }

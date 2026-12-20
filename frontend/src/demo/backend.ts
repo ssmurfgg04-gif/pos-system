@@ -4020,7 +4020,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     requirePerm(perms, 'printer.test')
     // No hardware in the demo: the same plain answer the server gives
     // with no printer chosen.
-    throw new ApiError(422, 'No receipt printer is set up yet. Choose one in Settings, Printer.')
+    throw new ApiError(422, 'No receipt printer is set up yet. Choose one in Settings, Printer and scale.')
   }
   // v1.17 printer screens. The demo has no hardware: Find printers lists
   // nothing, and the Print button falls back to the print window (409).
@@ -4033,10 +4033,10 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     return { target: t, name: t ? t.replace(/^tcp:\/\//, 'Network printer at ') : 'No printer chosen', ready: !!t, borrowed: false,
       lastStatus: '', lastAt: '', lastError: '', lastOrderNumber: '', waiting: 0 } as T
   }
-  const printMatch = p.match(/^\/orders\/(\d+)\/print$/)
+  const printMatch = p.match(/^\/orders\/(\d+)\/print$/) || p.match(/^\/returns\/(\d+)\/print$/) || p.match(/^\/laybys\/payments\/(\d+)\/print$/)
   if (m === 'POST' && printMatch) {
-    requirePerm(perms, 'orders.view')
-    throw new ApiError(409, 'No receipt printer is set up yet. Choose one in Settings, Printer.')
+    requirePerm(perms, p.startsWith('/laybys') ? 'pos.sell' : 'orders.view')
+    throw new ApiError(409, 'No receipt printer is set up yet. Choose one in Settings, Printer and scale.')
   }
   if (m === 'GET' && p === '/system/offsite') {
     requirePerm(perms, 'settings.manage')
