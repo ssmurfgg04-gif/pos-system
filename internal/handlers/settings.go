@@ -89,6 +89,13 @@ func (h *H) UpdateSettings(c *gin.Context) {
 		}
 	}
 	changed, err := h.settings(c).Update(body.Values)
+	var bad *settings.InvalidError
+	if errors.As(err, &bad) {
+		// v1.17: a value the owner typed is wrong: 400 with the words
+		// the screen shows under the field (it used to answer 500).
+		h.failWith(c, 400, gin.H{"error": bad.Msg, "field": bad.Key})
+		return
+	}
 	if err != nil {
 		h.fail(c, 500, err.Error())
 		return

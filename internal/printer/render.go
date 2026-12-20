@@ -91,7 +91,7 @@ type ReceiptData struct {
 	CancelReason  string
 }
 
-// PayLine is one way the customer paid: "PAID: Cash" and its amount.
+// PayLine is one way the customer paid: "Paid by cash" and its amount.
 type PayLine struct {
 	Label string
 	Cents int64
@@ -501,51 +501,27 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 			payLines = append(payLines, PayLine{Label: label, Cents: pm.AmountCents})
 			continue
 		}
-		done := pm.Status == models.PaymentCompleted
+		label := models.PaymentLabel(pm.Method, pm.Status)
 		switch pm.Method {
 		case models.MethodCash:
-			payLines = append(payLines, PayLine{Label: "PAID: Cash", Cents: pm.AmountCents})
 			if pm.TenderedCents > pm.AmountCents {
 				notes = append(notes,
 					"Cash given: "+FormatMoney(pm.TenderedCents, currency),
 					"Change: "+FormatMoney(pm.TenderedCents-pm.AmountCents, currency))
 			}
 		case models.MethodMpesa:
-			label := "M-Pesa (not paid yet)"
-			if done {
-				label = "PAID: M-Pesa"
-				if pm.MpesaReceipt != "" {
-					label += " " + pm.MpesaReceipt
-				}
+			if pm.MpesaReceipt != "" && pm.Status == models.PaymentCompleted {
+				label += " " + pm.MpesaReceipt
 			}
 			if pm.Phone != "" {
 				label += " " + MaskPhone(pm.Phone)
 			}
-			payLines = append(payLines, PayLine{Label: label, Cents: pm.AmountCents})
 		case models.MethodAccount:
-			label := "Pay later (paid since)"
-			if !done {
-				label = "Pay later (still owed)"
+			if pm.Status != models.PaymentCompleted {
 				owed += pm.AmountCents
 			}
-			payLines = append(payLines, PayLine{Label: label, Cents: pm.AmountCents})
-		case models.MethodLayby:
-			payLines = append(payLines, PayLine{Label: "PAID: lay-by instalments", Cents: pm.AmountCents})
-		case models.MethodCredit:
-			label := "PAID: Store credit"
-			if !done {
-				label = "Store credit (not paid yet)"
-			}
-			payLines = append(payLines, PayLine{Label: label, Cents: pm.AmountCents})
-		case models.MethodPaystack:
-			label := "Card / mobile money (not paid yet)"
-			if done {
-				label = "PAID: Card / mobile money"
-			}
-			payLines = append(payLines, PayLine{Label: label, Cents: pm.AmountCents})
-		default:
-			payLines = append(payLines, PayLine{Label: methodName(pm.Method), Cents: pm.AmountCents})
 		}
+		payLines = append(payLines, PayLine{Label: label, Cents: pm.AmountCents})
 	}
 	return ReceiptData{
 		StoreName: storeName, StoreAddress: storeAddr, StorePhone: storePhone,

@@ -1036,26 +1036,6 @@ func TestReportsDaily(t *testing.T) {
 	}
 }
 
-func TestReceiptHTML(t *testing.T) {
-	engine, _, cashier, _ := newTestServer(t)
-	w := do(t, engine, "POST", "/api/v1/orders/checkout", cashier, checkoutBody(nil))
-	order := dataMap(t, w)
-	orderID := int64(order["id"].(float64))
-	req := httptest.NewRequest("GET", fmt.Sprintf("/api/v1/orders/%d/receipt", orderID), nil)
-	req.Header.Set("Authorization", "Bearer "+cashier)
-	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, req)
-	if rec.Code != 200 {
-		t.Fatalf("receipt: %d", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{"ORD", "TOTAL", "window.print"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("receipt HTML missing %q", want)
-		}
-	}
-}
-
 // TestListOrdersConcurrentNoDeadlock is the regression test for the
 // single-connection self-deadlock found in the browser E2E (settings read
 // inside the rows loop). Hits the enriched order list concurrently with

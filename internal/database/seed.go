@@ -26,6 +26,9 @@ var DefaultSettings = map[string]string{
 	"currency_symbol": "KES",
 	"tax_percent":     "16",
 	"tax_included":    "true",
+	// v1.17: the rate to bring back when an owner switches "This shop
+	// charges VAT" on again (switching it off sets tax_percent to 0).
+	"vat_off_rate": "",
 	// Creative Divine blue — the design system's brand (frontend/src/index.css).
 	// Green is reserved for success/payment confirmation, never brand accents.
 	"brand_color":    "#0047ab",

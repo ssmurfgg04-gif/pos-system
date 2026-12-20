@@ -35,7 +35,7 @@ func TestPaperReceiptPrintsEveryLeg(t *testing.T) {
 	if !strings.Contains(text, "Pay later") {
 		t.Fatalf("paper receipt dropped the tab leg:\n%s", text)
 	}
-	if strings.Contains(text, "PAID: M-Pesa") {
+	if strings.Contains(text, "Paid by M-Pesa") {
 		t.Fatalf("unconfirmed M-Pesa leg printed PAID:\n%s", text)
 	}
 	if !strings.Contains(text, "M-Pesa (not paid yet)") {
@@ -46,7 +46,7 @@ func TestPaperReceiptPrintsEveryLeg(t *testing.T) {
 	o2.Payments = []models.Payment{{ID: 3, Method: "paystack", AmountCents: 1200000, Status: "COMPLETED"}}
 	data2 := BuildReceiptData(&o2, "My Store", "", "", "", "KES")
 	raw2, _ := Render(data2, 48)
-	if !strings.Contains(extractPrintable(raw2), "PAID: Card / mobile money") {
+	if !strings.Contains(extractPrintable(raw2), "Paid by card / mobile money") {
 		t.Fatalf("card leg missing:\n%s", extractPrintable(raw2))
 	}
 	// Date reads Kenya-first (DD/MM/YYYY), not ISO.

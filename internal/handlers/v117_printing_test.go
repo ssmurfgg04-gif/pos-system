@@ -182,3 +182,24 @@ func TestV117ReturnAndPayLaterPrint(t *testing.T) {
 		t.Fatalf("reprint refund slip: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// Finding 14: values that print on receipts or go to KRA are checked,
+// and a bad one answers 400 with the words the screen shows.
+func TestV117SettingsAreChecked(t *testing.T) {
+	engine, admin, _, _ := newTestServer(t)
+	for key, val := range map[string]string{
+		"kra_pin": "hello world", "store_name": "  ", "brand_color": "red",
+		"tax_percent": "250", "backup_keep": "0", "loyalty_max_percent": "120",
+	} {
+		w := doJSON(t, engine, http.MethodPut, "/api/v1/settings", admin,
+			map[string]any{"values": map[string]string{key: val}})
+		if w.Code != 400 || !strings.Contains(w.Body.String(), `"field":"`+key+`"`) {
+			t.Fatalf("%s=%q: %d %s", key, val, w.Code, w.Body.String())
+		}
+	}
+	w := doJSON(t, engine, http.MethodPut, "/api/v1/settings", admin,
+		map[string]any{"values": map[string]string{"kra_pin": "P051234567Q", "brand_color": "#0047ab", "vat_off_rate": "16"}})
+	if w.Code != 200 {
+		t.Fatalf("good values: %d %s", w.Code, w.Body.String())
+	}
+}

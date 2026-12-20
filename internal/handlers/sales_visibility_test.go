@@ -126,7 +126,6 @@ func TestCashierCannotOpenOthersOrder(t *testing.T) {
 		body         any
 	}{
 		{"GET", fmt.Sprintf("/api/v1/orders/%d", adminOrder), nil},
-		{"GET", fmt.Sprintf("/api/v1/orders/%d/receipt", adminOrder), nil},
 		{"GET", fmt.Sprintf("/api/v1/orders/%d/events", adminOrder), nil},
 		{"POST", fmt.Sprintf("/api/v1/orders/%d/notes", adminOrder), map[string]any{"message": "probe"}},
 		{"POST", fmt.Sprintf("/api/v1/orders/%d/void", adminOrder), map[string]any{"reason": "Wrong item"}},

@@ -21,7 +21,7 @@ func TestV117SplitPaymentShowsAmountsAndHidesPhone(t *testing.T) {
 			{Method: models.MethodMpesa, Status: "COMPLETED", AmountCents: 50000, MpesaReceipt: "SLK4H7", Phone: "254712345678"},
 		}}
 	text := extractPrintable(mustRender(t, BuildReceiptData(o, "Shop", "", "", "", "KES"), 48))
-	for _, want := range []string{"PAID: Cash", "350.00", "PAID: M-Pesa SLK4H7 0712***678", "500.00", "SALES RECEIPT", "1 item"} {
+	for _, want := range []string{"Paid by cash", "350.00", "Paid by M-Pesa SLK4H7 0712***678", "500.00", "SALES RECEIPT", "1 item"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("receipt lacks %q:\n%s", want, text)
 		}
@@ -49,7 +49,7 @@ func TestV117CancelledReprintSaysGivenBack(t *testing.T) {
 		Items:    []models.OrderItem{{Name: "Soap", QtyMilli: 1000, UnitPriceCents: 1000, LineTotalCents: 1000}},
 		Payments: []models.Payment{{Method: models.MethodCash, Status: "VOIDED", AmountCents: 1000}}}
 	text := extractPrintable(mustRender(t, BuildReceiptData(o, "Shop", "", "", "", "KES"), 48))
-	if strings.Contains(text, "PAID: Cash") {
+	if strings.Contains(text, "Paid by cash") {
 		t.Fatalf("cancelled sale still says PAID:\n%s", text)
 	}
 	for _, want := range []string{"CANCELLED SALE", "Cash - given back", "*** CANCELLED ***", "Reason: Wrong item"} {

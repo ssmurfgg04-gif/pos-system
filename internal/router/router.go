@@ -227,7 +227,6 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/orders", perm("orders.view"), h.ListOrders)
 	authd.GET("/orders/cashiers", perm("orders.view"), h.ListOrderCashiers)
 	authd.GET("/orders/:id", perm("orders.view"), h.GetOrder)
-	authd.GET("/orders/:id/receipt", perm("orders.view"), h.ReceiptHTML)
 	authd.GET("/orders/:id/receipt-image", perm("orders.view"), h.ReceiptImage)
 	authd.POST("/orders/checkout", perm("pos.sell"), h.Checkout)
 	// v1.15 lay-by: open and pay need selling rights, cancel needs void.

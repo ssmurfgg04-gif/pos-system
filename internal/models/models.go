@@ -1274,3 +1274,41 @@ func VatGroupLabel(g VatGroup, pct func(float64) string) string {
 	}
 	return "No VAT"
 }
+
+// PaymentLabel is the one wording of a payment line used on the paper
+// receipt, the WhatsApp picture and the screen (v1.17: the three used to
+// say "PAID: Cash", "Paid cash" and "Paid (cash)"). A leg the provider
+// hasn't confirmed never says "Paid".
+func PaymentLabel(method, status string) string {
+	done := status == PaymentCompleted
+	switch method {
+	case MethodCash:
+		return "Paid by cash" // cash on the counter needs no confirmation
+	case MethodMpesa:
+		if done {
+			return "Paid by M-Pesa"
+		}
+		return "M-Pesa (not paid yet)"
+	case MethodLayby:
+		return "Paid by lay-by instalments"
+	case MethodCredit:
+		if done {
+			return "Paid by store credit"
+		}
+		return "Store credit (not paid yet)"
+	case MethodAccount:
+		if done {
+			return "Pay later (paid since)"
+		}
+		return "Pay later (still owed)"
+	case MethodPaystack:
+		if done {
+			return "Paid by card / mobile money"
+		}
+		return "Card / mobile money (not paid yet)"
+	}
+	if done {
+		return "Paid by " + method
+	}
+	return method + " (not paid yet)"
+}
