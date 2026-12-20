@@ -37,6 +37,7 @@ import { AddonsPanel } from '../components/AddonsPanel'
 import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 import { parseFormats } from '../lib/scaleLabels'
 import { OPTIONAL_MODULES, formatModulesOff, parseModulesOff } from '../lib/modules'
 
@@ -135,12 +136,16 @@ export function Settings() {
     return () => { alive = false }
   }, [])
 
+  // Snapshot of what the server last returned, so the save bar can say
+  // whether anything is waiting to be saved.
+  const [savedJson, setSavedJson] = useState('')
   const load = async () => {
     try {
       const next = await api.get<SettingsMap>('/api/v1/settings')
       setValues(next)
+      setSavedJson(JSON.stringify(next))
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load() }, [])
@@ -180,10 +185,11 @@ export function Settings() {
     try {
       const next = await api.put<SettingsMap>('/api/v1/settings', { values })
       setValues(next)
+      setSavedJson(JSON.stringify(next))
       await reloadBranding()
       toast.success('Settings saved')
     } catch (e: any) {
-      toast.error('Save failed', e?.message)
+      toast.error('Save failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -195,7 +201,7 @@ export function Settings() {
 
   return (
     <div className="space-y-4">
-      <Card title="Settings" sub="Everything here is customer-visible branding or money handling" pad={false}>
+      <Card title="Settings" pad={false}>
         <div className="px-4 py-3 flex flex-wrap gap-2 items-center justify-between">
           <Tabs
             tabs={[
@@ -212,20 +218,12 @@ export function Settings() {
             value={tab}
             onChange={setTab}
           />
-          {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && tab !== 'addons' && (
-            <Button variant="primary" size="sm" onClick={save} disabled={busy}>
-              {busy ? <Spinner className="border-t-brand-ink" /> : 'Save changes'}
-            </Button>
-          )}
         </div>
 
         {tab === 'system' && <AndroidTillPanel />}
         {tab === 'store' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2"><LanguageSwitch /></div>
-            <Field label="App name" hint="Shown in the browser title and login screen">
-              <Input value={values.app_name ?? ''} onChange={(e) => set('app_name', e.target.value)} />
-            </Field>
             <Field label="Store name" hint="Printed on receipts and shown in the topbar">
               <Input value={values.store_name ?? ''} onChange={(e) => set('store_name', e.target.value)} />
             </Field>
@@ -313,6 +311,15 @@ export function Settings() {
             <ModulesSettings value={values.modules_off ?? ''} onChange={(v) => set('modules_off', v)} />
 
             <VoidReasonsAdmin />
+
+            <details className="sm:col-span-2 border border-line rounded-input px-3 py-2">
+              <summary className="cursor-pointer text-sm font-semibold text-ink-muted">Advanced</summary>
+              <div className="mt-3 grid sm:grid-cols-2 gap-3">
+                <Field label="Browser tab name" hint="The name shown on the browser tab. Leave as it is unless you have a reason to change it.">
+                  <Input value={values.app_name ?? ''} onChange={(e) => set('app_name', e.target.value)} />
+                </Field>
+              </div>
+            </details>
           </div>
         )}
 
@@ -764,6 +771,17 @@ export function Settings() {
               ))}
             </Table>
           )
+        )}
+
+        {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && tab !== 'addons' && (
+          <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 px-4 py-3 sm:px-5 border-t border-line bg-surface rounded-b-card">
+            <span className="text-sm text-ink-muted" role="status">
+              {JSON.stringify(values) !== savedJson ? 'You have unsaved changes.' : 'All changes saved.'}
+            </span>
+            <Button variant="primary" onClick={save} disabled={busy}>
+              {busy ? <Spinner className="border-t-brand-ink" /> : 'Save changes'}
+            </Button>
+          </div>
         )}
       </Card>
     </div>
