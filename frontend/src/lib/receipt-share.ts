@@ -62,7 +62,7 @@ const IMG_NAME = (order: Order) => `receipt-${order.number}.png`
 
 export function receiptCaption(order: Order, store: string): string {
   const first = (order.customerName || '').trim().split(/\s+/)[0]
-  const base = `Thank you for shopping with ${store} — we're glad you chose us.`
+  const base = `Thank you for shopping with ${store}. We're glad you chose us.`
   return first ? `Hi ${first}! ${base}` : base
 }
 

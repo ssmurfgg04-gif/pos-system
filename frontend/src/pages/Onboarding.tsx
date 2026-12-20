@@ -213,7 +213,7 @@ function PrinterStep({ onSave, onNext, onBack, busy }: { onSave: (v: Record<stri
       <Button variant="primary" className="w-full" disabled={busy} onClick={async () => {
         if (await onSave({ printer_target: '' })) onNext()
       }}>
-        Skip — share receipts on WhatsApp
+        Skip: share receipts on WhatsApp
       </Button>
       <details className="border border-line rounded-input p-3">
         <summary className="min-h-11 flex items-center text-sm font-semibold text-ink cursor-pointer">I have a receipt printer</summary>

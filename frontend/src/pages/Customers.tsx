@@ -345,7 +345,7 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
       <Field label="Notes (optional)">
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Preferences, sizes, delivery notes…" />
       </Field>
-      <Field label="Credit limit (KES, advisory)" hint="Just a note for the counter — tab charges are allowed for every customer regardless of this number.">
+      <Field label="Credit limit (KES, advisory)" hint="A note for the counter only. Tab charges are allowed for every customer, whatever this number says.">
         <Input value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" placeholder="0" />
       </Field>
       <Field label="Price tier" hint="Wholesale customers auto-get each product's wholesale price at the till.">

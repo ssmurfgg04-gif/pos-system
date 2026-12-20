@@ -381,7 +381,7 @@ function ExpirySection() {
   return (
     <Card
       title="Expiry"
-      sub="Dated lots at risk, value at cost — pull and write them off before they sell"
+      sub="Dated lots at risk, valued at cost. Pull them and write them off before they sell."
       actions={
         <Tabs
           compact

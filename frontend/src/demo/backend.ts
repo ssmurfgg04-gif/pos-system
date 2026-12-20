@@ -948,7 +948,7 @@ function demoLaybyTender(d: DemoDB, perms: string[], body: any): { method: 'cash
   const method = String(body?.method || 'cash')
   if (method === 'cash') return { method: 'cash', reference: '' }
   if (method !== 'mpesa') throw new ApiError(400, 'a lay-by payment is cash or M-Pesa')
-  if (!perms.includes('payments.manual')) throw new ApiError(403, 'entering an M-Pesa code needs the payments.manual permission')
+  if (!perms.includes('payments.manual')) throw new ApiError(403, "Your role can't enter M-Pesa codes by hand. Ask a manager.")
   const code = String(body?.reference || '').trim().toUpperCase()
   if (!/^[A-Z0-9]{10}$/.test(code)) throw new ApiError(400, 'receipt code must be 10 letters/digits')
   const used = d.orders.some((o) => o.payments.some((pp) => pp.mpesaReceipt === code)) ||
@@ -2155,7 +2155,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const o = d.orders.find((x) => x.id === Number(waSendMatch[1]))
     if (!o) throw new ApiError(404, 'order not found')
     if (o.status !== 'PAID') throw new ApiError(409, 'only a PAID sale can be sent to the customer’s WhatsApp')
-    throw new ApiError(409, 'WhatsApp gateway not connected on this till — the image is shared from the device instead')
+    throw new ApiError(409, 'WhatsApp sending is not set up on this till. Share the image from this device instead.')
   }
   if (m === 'POST' && p === '/orders/checkout') {
     requirePerm(perms, 'pos.sell')
@@ -2244,7 +2244,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       throw new ApiError(400, `discount out of range (0 to ${t.subtotal - 1})`)
     }
     if (discount > 0 && !perms.includes('payments.apply_discount')) {
-      throw new ApiError(403, 'applying a discount requires payments.apply_discount permission')
+      throw new ApiError(403, "Your role can't give discounts. Ask a manager.")
     }
     // v1.15 discount cap (services/limits.go)
     if (discount > 0) {
@@ -2269,7 +2269,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     let redeemCents = 0
     let redeemSpent = 0
     if (wantPoints > 0) {
-      if (!perms.includes('loyalty.redeem')) throw new ApiError(403, 'redeeming points requires loyalty.redeem permission')
+      if (!perms.includes('loyalty.redeem')) throw new ApiError(403, "Your role can't redeem loyalty points. Ask a manager.")
       if ((d.settings.loyalty_enabled ?? 'true') === 'false') throw new ApiError(400, 'loyalty program is disabled')
       if (!tabCustomer) throw new ApiError(400, 'redeeming points needs a customer')
       const capCents = (totalCents * maxPct) / 100
@@ -4258,15 +4258,15 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   if (/^\/design\/\d+\/files$/.test(p)) {
     if (m === 'GET') requirePerm(perms, 'design.view')
     if (m === 'POST') requirePerm(perms, 'design.manage')
-    throw new ApiError(501, 'Attachments live on a real till — try it there')
+    throw new ApiError(501, 'Attachments work on a real till, not in the demo.')
   }
   if (m === 'DELETE' && /^\/design\/\d+\/files\/\d+$/.test(p)) {
     requirePerm(perms, 'design.manage')
-    throw new ApiError(501, 'Attachments live on a real till — try it there')
+    throw new ApiError(501, 'Attachments work on a real till, not in the demo.')
   }
   if (m === 'POST' && /^\/design-jobs\/\d+\/notify$/.test(p)) {
     requirePermAny(perms, ['orders.notify', 'pos.sell'])
-    throw new ApiError(501, 'WhatsApp notify needs the whapi gateway on a real till')
+    throw new ApiError(501, 'WhatsApp messages need WhatsApp sending set up on a real till.')
   }
   const designMatch = p.match(/^\/design\/(\d+)$/)
   if (designMatch) {

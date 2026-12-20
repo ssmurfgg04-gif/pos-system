@@ -308,7 +308,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
           {demo && (
             <span
               className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-              title="Demo sandbox, a deliberately reduced playground (data lives in your browser only, 3 sample roles). The real app enforces the full role model."
+              title="Demo: data stays in this browser and there are 3 sample roles. The real app has the full role model."
             >
               <FlaskConical size={12} aria-hidden />
               Demo sandbox

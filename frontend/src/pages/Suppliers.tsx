@@ -178,7 +178,7 @@ function POList({ manage }: { manage: boolean }) {
   return (
     <Card
       title="Purchase orders"
-      sub="Receive posts stock + averages cost"
+      sub="Receiving adds the stock and updates the average cost"
       actions={manage ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}>+ Order</Button> : undefined}
       pad={false}
     >
@@ -483,7 +483,7 @@ function TakeList({ manage }: { manage: boolean }) {
   return (
     <Card
       title="Stock takes"
-      sub="Count the shelves, apply the truth"
+      sub="Count what is on the shelves, then update stock to match"
       actions={manage ? <Button variant="primary" size="sm" onClick={create}>+ Start count</Button> : undefined}
       pad={false}
     >

@@ -83,7 +83,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
           </span>
           <div>
             <h1 className="font-bold text-ink text-xl leading-tight">Connect to your till</h1>
-            <p className="text-xs text-ink-muted">One-time setup — the address is remembered on this device.</p>
+            <p className="text-xs text-ink-muted">One-time setup. This device remembers the address.</p>
           </div>
         </div>
 

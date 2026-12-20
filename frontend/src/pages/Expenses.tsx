@@ -80,8 +80,8 @@ export function Expenses() {
             icon={<Wallet size={24} strokeWidth={2.25} />}
             title="No expenses"
             body={date
-              ? `Nothing booked on ${date} — clear the date filter to see recent entries.`
-              : 'Rent, power, airtime, salaries — book them here so the reports show true profit.'}
+              ? `Nothing booked on ${date}. Clear the date filter to see recent entries.`
+              : 'Rent, power, airtime, salaries: book them here so the reports show true profit.'}
           />
         ) : (
           <Table head={['Number', 'Date', 'Type', 'Amount', 'Method', 'Reference', 'Note', 'By', 'Created']}>
@@ -160,7 +160,7 @@ function ExpenseModal({ types, onClose, onDone }: { types: ExpenseType[]; onClos
       <div className="space-y-3">
         {types.length === 0 ? (
           <p role="alert" className="text-danger-text text-sm font-semibold">
-            Expense types could not be loaded — close this dialog and retry.
+            Expense types could not be loaded. Close this dialog and try again.
           </p>
         ) : (
           <>

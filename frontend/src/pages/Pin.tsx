@@ -497,7 +497,7 @@ export function ForgotPinPanel({
     return (
       <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
         <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
-          The owner just set your PIN. Go back and type it — you are in.
+          The owner just set your PIN. Go back and type it, and you are in.
         </div>
         <button
           onClick={onCancel}
@@ -518,7 +518,7 @@ export function ForgotPinPanel({
         </div>
       ) : (
         <div className="bg-brand-soft border border-brand/30 rounded-input px-3 py-2.5 text-xs text-brand font-semibold">
-          Request sent. Now call or message the owner — on their till they open{' '}
+          Request sent. Now call or message the owner. On their till they open{' '}
           <span className="font-semibold">Settings → Team → PIN reset requests</span>, type a 4-digit PIN next to your name and tap{' '}<span className="font-semibold">Approve</span>.
           Your till picks it up by itself.
         </div>

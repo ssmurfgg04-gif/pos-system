@@ -1281,7 +1281,7 @@ function PaymentForm(props: {
           )}
           {!tabCustomer && !tabQuery.trim() && (
             <p className="text-sm text-ink-muted -mt-1">
-              Tap the customer to charge — anyone works. Type a name or phone to search if the list is long.
+              Tap the customer to charge: anyone works. Type a name or phone to search if the list is long.
             </p>
           )}
           {!tabCustomer && tabOptions.length > 0 && (
@@ -1314,12 +1314,12 @@ function PaymentForm(props: {
           )}
           {!tabCustomer && tabQuery.trim() && tabSearchedFor === tabQuery.trim() && tabOptions.length === 0 && (
             <p className="text-sm font-semibold text-ink -mt-1">
-              No customer matches “{tabQuery.trim()}” — add them on the Customers page first, then pick them here.
+              No customer matches “{tabQuery.trim()}” , so add them on the Customers page first, then pick them here.
             </p>
           )}
           {method === 'credit' && tabCustomer && creditOf(tabCustomer) <= 0 && (
             <p className="text-danger-text text-sm font-semibold">
-              {tabCustomer.name} has no store credit — top up from their record on the Customers page first.
+              {tabCustomer.name} has no store credit. Top up from their record on the Customers page first.
             </p>
           )}
           {!online && (
@@ -1487,13 +1487,13 @@ function PaymentPanel({
       if (r.kind === 'cancelled') return
       setWaDone(true)
       if (r.kind === 'queued') {
-        toast.success('Receipt queued', `The branded image goes to ${r.phone} on WhatsApp — check Settings → WhatsApp if it fails.`)
+        toast.success('Receipt queued', `The branded image goes to ${r.phone} on WhatsApp. If it does not arrive, check Settings → WhatsApp.`)
       } else if (r.kind === 'shared') {
         toast.success('Shared', 'The receipt image went to WhatsApp.')
       } else {
         toast.info('WhatsApp opened', r.clipboardOk
           ? 'Press Ctrl+V to paste the receipt into the chat, then Enter.'
-          : 'The receipt saved to Downloads — drag it into the chat, then Enter.')
+          : 'The receipt saved to Downloads. Drag it into the chat, then press Enter.')
       }
     } catch (e) {
       toast.error('Could not share', e instanceof Error ? e.message : 'Open View receipt → Share via WhatsApp instead.')
@@ -1585,7 +1585,7 @@ function PaymentPanel({
             </Button>
             <Button variant="secondary" className="w-full" disabled={waBusy} onClick={sharePaidReceipt}>
               {waDone ? <Check size={15} strokeWidth={2.5} aria-hidden /> : <Share2 size={15} strokeWidth={2.25} aria-hidden />}
-              {waBusy ? 'Preparing…' : waDone ? 'Receipt shared — share again' : 'Share on WhatsApp'}
+              {waBusy ? 'Preparing…' : waDone ? 'Receipt shared. Share again' : 'Share on WhatsApp'}
             </Button>
             <Button variant="ghost" className="w-full" onClick={onReceipt}>
               View receipt

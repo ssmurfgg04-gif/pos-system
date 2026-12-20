@@ -734,7 +734,7 @@ export class ErrorBoundary extends React.Component<
             <AlertTriangle size={22} strokeWidth={2.25} />
           </span>
           <div>
-            <p className="font-semibold text-ink">This panel hit a snag</p>
+            <p className="font-semibold text-ink">This part of the screen stopped working</p>
             <p className="text-xs text-ink-muted mt-1 max-w-[280px]">{error.message || 'Unexpected error'}</p>
             <p className="text-xs text-ink-subtle mt-1">The rest of the POS keeps working, your cart is safe.</p>
           </div>

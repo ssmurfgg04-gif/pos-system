@@ -1062,7 +1062,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
     setTesting(true)
     try {
       const r = await api.post<{ sent: boolean; phone: string }>('/api/v1/whatsapp/test', { phone: testPhone.trim() })
-      toast.success('Test sent', `WhatsApp accepted the message for ${r.phone} — check the phone for the "connected" note.`)
+      toast.success('Test sent', `WhatsApp accepted the message for ${r.phone}. Check the phone for the "connected" note.`)
     } catch (e: any) {
       toast.error('Test failed', e?.message)
     } finally {
@@ -1103,14 +1103,14 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
   return (
     <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
       <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
-        <p><strong className="text-ink">Receipts send themselves — and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When the gateway is off (it is under review), the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share sheet, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
+        <p><strong className="text-ink">Receipts send themselves, and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When the gateway is off (it is under review), the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share sheet, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
         <p><strong className="text-ink">Setup, once:</strong> 1) create a whapi.cloud account and link the shop's WhatsApp number there (scan the QR in their dashboard), 2) copy the API token, 3) paste it below and send a test. No token = no automatic sends; sales are never blocked or delayed by WhatsApp.</p>
-        <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours, unmodified — and whether its total still matches the order. Edited amounts and AI-generated fakes fail.</p>
+        <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours and unmodified, and whether its total still matches the order. Edited amounts and AI-generated fakes fail.</p>
       </div>
       <Field label="whapi.cloud API token" hint={values.whatsapp_api_key ? 'A token is saved (shown masked). Paste a new one to replace it.' : 'From your whapi.cloud dashboard after linking the shop number.'}>
         <Input type="password" value={values.whatsapp_api_key ?? ''} onChange={(e) => set('whatsapp_api_key', e.target.value)} placeholder="__SET__ = keep current" autoComplete="off" />
       </Field>
-      <Field label="Send a test to" hint="Usually the shop's own number — proves the token and the linked number work end to end.">
+      <Field label="Send a test to" hint="Usually the shop's own number. It proves the token and the linked number work.">
         <div className="flex gap-2">
           <Input value={testPhone} onChange={(e) => setTestPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" />
           <Button variant="ghost" onClick={sendTest} disabled={!connected || !testPhone.trim() || testing} title={connected ? 'Send the test message' : 'Paste the token first'}>
@@ -1130,7 +1130,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
       <p className="sm:col-span-2 text-xs text-ink-subtle">
         {connected
           ? 'Connected. Paid sales with a customer phone enqueue exactly one send, retried up to 5 times; failures appear below.'
-          : 'Not connected — sales complete normally and nothing is sent. Paste a token to switch automatic receipts on.'}
+          : 'Not connected. Sales complete normally and nothing is sent. Paste a token to switch automatic receipts on.'}
       </p>
       <div className="sm:col-span-2">
         <p className="text-sm font-semibold text-ink-subtle mb-1">Verify a receipt image</p>
@@ -1154,7 +1154,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
         {verdict && (
           <div className={`mt-2 rounded-input border px-3 py-2 text-sm ${verdict.usable && verdict.totalMatchesOrder ? 'border-paid-text/40 bg-paid-bg' : 'border-pending-text/40 bg-pending-bg'}`}>
             <p className="font-semibold text-ink">
-              {verdict.usable && verdict.totalMatchesOrder ? 'Genuine — issued by this shop, unmodified' : 'Genuine mark, but check the details below'}
+              {verdict.usable && verdict.totalMatchesOrder ? 'Genuine: issued by this shop, unmodified' : 'Genuine mark, but check the details below'}
             </p>
             <p className="text-ink-muted">
               Receipt <strong className="text-ink">{verdict.number || `#${verdict.orderId}`}</strong>
@@ -1174,7 +1174,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
         {!jobs ? (
           <div className="py-6 flex justify-center"><Spinner /></div>
         ) : jobs.length === 0 ? (
-          <p className="text-sm text-ink-subtle py-2">Nothing sent yet — the queue fills as paid sales carry customer numbers.</p>
+          <p className="text-sm text-ink-subtle py-2">Nothing sent yet. The queue fills as paid sales carry customer numbers.</p>
         ) : (
           <Table head={['Phone', 'Receipt', 'Status', 'When', '']}>
             {jobs.map((j) => (
@@ -1374,7 +1374,7 @@ function TeamSyncPanel() {
     setWorkingDevice(d.deviceId)
     try {
       await api.post('/api/v1/team-sync/assign', { deviceId: d.deviceId, teamCode })
-      toast.success('Till assigned', `${d.deviceName || d.deviceId.slice(0, 8)} joins ${status?.stores?.find((s) => s.teamCode === teamCode)?.name || 'the store'} on its next heartbeat.`)
+      toast.success('Till assigned', `${d.deviceName || d.deviceId.slice(0, 8)} joins ${status?.stores?.find((s) => s.teamCode === teamCode)?.name || 'the store'} the next time it checks in.`)
       await load()
     } catch (e: any) {
       toast.error('Could not assign the till', e?.message)
@@ -1410,9 +1410,9 @@ function TeamSyncPanel() {
       await api.post('/api/v1/team-sync/approve', { deviceId: d.deviceId })
       // Approve on a revoked till un-revokes it (owner consent, cloud-side).
       if (d.revoked) {
-        toast.success('Till un-revoked', `${label} is back on the team and syncs again on its next heartbeat.`)
+        toast.success('Till allowed back', `${label} is back on the team and syncs again the next time it checks in.`)
       } else {
-        toast.success('Till approved', `${label} joins the team on its next heartbeat.`)
+        toast.success('Till approved', `${label} joins the team the next time it checks in.`)
       }
       await load()
     } catch (e: any) {
@@ -1661,7 +1661,7 @@ function TeamSyncPanel() {
                             variant="secondary"
                             onClick={() => approveDevice(d)}
                             disabled={workingDevice === d.deviceId}
-                            title="Approve this till, it joins the team on its next heartbeat"
+                            title="Approve this till. It joins the team the next time it checks in."
                           >
                             {workingDevice === d.deviceId ? <Spinner /> : <CircleCheck size={14} strokeWidth={2.5} aria-hidden />}
                             Approve
@@ -1720,7 +1720,7 @@ function TeamSyncPanel() {
                       />
                     </Field>
                   </div>
-                  <Button size="sm" onClick={addStore} disabled={addingStore} title="Creates the store in the cloud; its team code is minted by the database">
+                  <Button size="sm" onClick={addStore} disabled={addingStore} title="Creates the shop in the cloud and gives it a team code">
                     {addingStore ? <Spinner /> : <Store size={15} strokeWidth={2.5} aria-hidden />}
                     Add store
                   </Button>
@@ -1780,7 +1780,7 @@ function TeamSyncPanel() {
                 {grantedTo && (
                   <div className="mb-2 rounded-input border border-paid-text/40 bg-paid-bg p-3">
                     <p className="text-xs font-semibold text-paid-text">
-                      Done. {grantedTo.username}{grantedTo.deviceName ? ` on ${grantedTo.deviceName}` : ''} now signs in with the PIN you typed — tell them, and they are back in. Nothing to type on their till first.
+                      Done. {grantedTo.username}{grantedTo.deviceName ? ` on ${grantedTo.deviceName}` : ''} now signs in with the PIN you typed. Tell them, and they are back in. Nothing to type on their till first.
                     </p>
                   </div>
                 )}
@@ -1843,7 +1843,7 @@ function TeamSyncPanel() {
                   </Table>
                 )}
                 <p className="text-xs text-ink-subtle mt-1.5">
-                  Type the 4-digit PIN you want them to use and tap Approve — their till picks it up by itself. Leave the box empty to hand out a one-time code instead.
+                  Type the 4-digit PIN you want them to use and tap Approve. Their till picks it up by itself. Leave the box empty to hand out a one-time code instead.
                 </p>
               </div>
             )}
@@ -1866,7 +1866,7 @@ function TeamSyncPanel() {
                       <Input value={inviteNote} onChange={(e) => setInviteNote(e.target.value)} placeholder="e.g. Brian, front counter" />
                     </Field>
                   </div>
-                  <Button size="sm" onClick={createInvite} disabled={inviteBusy || !inviteRole} title="Mints a single-use link that expires in 7 days">
+                  <Button size="sm" onClick={createInvite} disabled={inviteBusy || !inviteRole} title="Makes a single-use link that expires in 7 days">
                     {inviteBusy ? <Spinner /> : <UserPlus size={15} strokeWidth={2.5} aria-hidden />}
                     Create join link
                   </Button>

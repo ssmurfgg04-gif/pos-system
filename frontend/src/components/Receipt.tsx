@@ -71,7 +71,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
 
   const caption = () => {
     const first = (order.customerName || '').trim().split(/\s+/)[0]
-    const base = `Thank you for shopping with ${store} — we're glad you chose us.`
+    const base = `Thank you for shopping with ${store}. We're glad you chose us.`
     return first ? `Hi ${first}! ${base}` : base
   }
   // wa.me needs full international form (2547…). A stored 07… number
@@ -128,7 +128,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         const r = await api.post<{ opened: boolean; remote?: boolean }>(`/api/v1/whatsapp-open`, { phone: digits, text: caption() })
         if (r.opened) {
           setShareState('saved')
-          toast.success('WhatsApp opened', digits ? `Chat to ${digits} is open — paste (Ctrl+V) or attach the saved receipt, then send.` : 'Pick the chat, attach the saved receipt image and send.')
+          toast.success('WhatsApp opened', digits ? `Chat to ${digits} is open. Paste (Ctrl+V) or attach the saved receipt, then send.` : 'Pick the chat, attach the saved receipt image and send.')
           return
         }
         // v1.12: opened=false is never a dead end. A cashier PC using the
@@ -208,7 +208,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               : 'Share via WhatsApp'}
           </Button>
           {typeof navigator.share === 'function' && (
-            <Button variant="secondary" disabled={shareState === 'working'} onClick={shareImageSheet} title="The OS share sheet carries the image itself — pick WhatsApp there, the contact is chosen in the sheet">
+            <Button variant="secondary" disabled={shareState === 'working'} onClick={shareImageSheet} title="Your phone's share menu sends the image itself. Pick WhatsApp there, then the contact.">
               <ImageDown size={16} strokeWidth={2.25} aria-hidden />
               Send image…
             </Button>

@@ -458,7 +458,7 @@ function QuoteEditor({
                     Price
                     <MoneyInput value={it.unitPriceCents} onCents={(c) => setLine(idx, { unitPriceCents: c })}
                       className="w-28" readOnly={!canOverridePrice}
-                      title={canOverridePrice ? 'Line price' : 'Price override needs the payments.override_price permission'} />
+                      title={canOverridePrice ? 'Line price' : "Your role can't change prices"} />
                   </label>
                   <span className="w-24 text-right text-sm font-bold text-ink tabular">{money(it.lineTotalCents)}</span>
                   <button onClick={() => setItems((cur) => cur.filter((_, i) => i !== idx))}

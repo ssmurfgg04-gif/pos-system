@@ -91,7 +91,7 @@ export function Join() {
         </div>
 
         <form onSubmit={submit} className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
-          <Field label="Team join link" hint="Looks like https://awesomeposs.netlify.app/join#t=…&r=…&k=… Paste the whole thing.">
+          <Field label="Team join link" hint="It starts with https://awesomeposs.netlify.app/join. Paste the whole link.">
             <textarea
               value={link}
               onChange={(e) => setLink(e.target.value)}

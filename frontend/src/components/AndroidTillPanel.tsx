@@ -43,7 +43,7 @@ export function AndroidTillPanel() {
             <input type="checkbox" checked={st.startOnBoot} onChange={async (e) => setSt(await LedgerTill.setOptions({ startOnBoot: e.target.checked }))} />
           </label>
           <div className={row}>
-            <span>Bluetooth receipt printer<br /><span className="text-ink-muted text-xs">{st.btPrinter ? `${st.btPrinter} — set Printer target to ${st.bridgeTarget}` : 'Pair it in Android Bluetooth settings first'}</span></span>
+            <span>Bluetooth receipt printer<br /><span className="text-ink-muted text-xs">{st.btPrinter ? `${st.btPrinter}. Set the printer target to ${st.bridgeTarget}.` : 'Pair it in Android Bluetooth settings first'}</span></span>
             <button className={b} type="button" onClick={async () => {
               try { const r = await LedgerTill.listPairedPrinters(); setPrinters(r.devices); if (!r.enabled) setMsg('Turn Bluetooth on first.') } catch (e) { setMsg(String(e)) }
             }}>Choose</button>
