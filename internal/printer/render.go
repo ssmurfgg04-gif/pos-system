@@ -302,7 +302,7 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 		}
 	}
 	if o.Status == models.OrderVoided {
-		payLines = append(payLines, "*** VOIDED ***")
+		payLines = append(payLines, "*** CANCELLED ***")
 	}
 	return ReceiptData{
 		StoreName: storeName, StoreAddress: storeAddr, StorePhone: storePhone,

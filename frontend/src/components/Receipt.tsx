@@ -349,7 +349,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           ))}
           {order.customerName && <Row label="Customer" value={order.customerName} />}
           <Row label="Served by" value={order.cashierName} />
-          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** VOIDED **</p>}
+          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** CANCELLED **</p>}
         </div>
 
         {order.etims && (
