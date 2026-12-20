@@ -1,0 +1,21 @@
+{
+  "status": 201,
+  "ok": true,
+  "body": {
+    "id": 1,
+    "name": "Wanjiku Kamau",
+    "phone": "254722000111",
+    "email": "",
+    "notes": "",
+    "creditLimitCents": 500000,
+    "loyaltyPoints": 0,
+    "balanceCents": 0,
+    "storeCreditCents": 0,
+    "priceTier": "retail",
+    "active": true,
+    "marketingOptIn": false,
+    "marketingUpdatedAt": "",
+    "createdAt": "2026-12-20T10:30:00.149Z",
+    "updatedAt": "2026-12-20T10:30:00.150Z"
+  }
+}
