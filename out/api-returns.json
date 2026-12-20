@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "ok": true,
+  "body": [
+    {
+      "id": 1,
+      "number": "RET-202612200007",
+      "orderId": 6,
+      "orderNumber": "ORD202612200006",
+      "totalCents": 15750,
+      "method": "CASH",
+      "reason": "Wrong size",
+      "status": "COMPLETED",
+      "createdBy": 1,
+      "createdByName": "admin",
+      "createdAt": "2026-12-20T07:48:05.287Z",
+      "items": []
+    }
+  ]
+}

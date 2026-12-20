@@ -1,0 +1,63 @@
+{
+  "id": 6,
+  "number": "ORD202612200006",
+  "status": "PAID",
+  "subtotalCents": 15750,
+  "discountCents": 0,
+  "discountLabel": "",
+  "pointsRedeemed": 0,
+  "taxCents": 2172,
+  "totalCents": 15750,
+  "taxPercent": 16,
+  "taxIncluded": true,
+  "cashierId": 1,
+  "customerPhone": "",
+  "cashierName": "System Admin",
+  "customerName": "",
+  "customerId": 0,
+  "note": "",
+  "clientUuid": "web-mxvjm88o-xnph7wz7",
+  "discrepancy": false,
+  "createdAt": "2026-12-20T07:47:08.475Z",
+  "paidAt": "2026-12-20T07:47:08.475Z",
+  "voidedAt": "",
+  "voidReason": "",
+  "deviceId": "dev-ip-10-0-129-196-b32b1807",
+  "items": [
+    {
+      "id": 7,
+      "productId": 12,
+      "name": "Maize Flour, 1kg (scoop)",
+      "sku": "GD-001",
+      "qtyMilli": 750,
+      "unitPriceCents": 21000,
+      "lineTotalCents": 15750,
+      "costCents": 15000,
+      "taxType": "B",
+      "taxRate": 16,
+      "taxCents": 2172,
+      "paidCents": 15750
+    }
+  ],
+  "payments": [
+    {
+      "id": 9,
+      "orderId": 0,
+      "method": "cash",
+      "mode": "",
+      "amountCents": 15750,
+      "status": "COMPLETED",
+      "phone": "",
+      "email": "",
+      "mpesaReceipt": "",
+      "resultDesc": "",
+      "discrepancy": false,
+      "createdAt": "2026-12-20T07:47:08.475Z",
+      "completedAt": "2026-12-20T07:47:08.475Z"
+    }
+  ],
+  "assignedToId": 0,
+  "notifiedAt": "",
+  "buyerPin": "",
+  "invoiceNumber": ""
+}
