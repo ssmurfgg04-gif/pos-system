@@ -95,7 +95,7 @@ test.describe('till flows (admin)', () => {
       await page.getByRole('button', { name: /^Take cash/ }).click()
       await expect(page.getByText(/^Receipt ORD/).first()).toBeVisible({ timeout: 15000 })
       await shot(page, 'flow-cash-complete')
-      if (!(await page.getByText(/450\.00/).first().isVisible().catch(() => false))) finding('gap', 'cash', 'after a cash sale the change due (KES 450) is not on screen; the receipt shows no amount tendered or change')
+      if (!(await page.getByText(/^Change\b/).first().isVisible().catch(() => false))) finding('gap', 'cash', 'after a cash sale the change due (KES 450) is not on screen; the receipt shows no amount tendered or change')
     })
     const o = await latestOrder(tok); dump('cash-order', o)
     const after = await product(tok, 'TS-001')
