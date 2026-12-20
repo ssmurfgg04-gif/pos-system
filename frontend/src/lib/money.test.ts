@@ -54,6 +54,6 @@ describe('quickCashAmounts (v1.16)', () => {
       expect(q[0]).toBe(t)
       expect(q.slice(1).every((v) => v > t)).toBe(true)
     }
-    expect(quickCashAmounts(100000)).toEqual([100000, 110000, 120000, 150000, 200000])
+    expect(quickCashAmounts(100000)).toEqual([100000, 200000, 500000, 1000000])
   })
 })

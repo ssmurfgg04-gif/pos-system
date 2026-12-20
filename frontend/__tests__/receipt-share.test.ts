@@ -127,7 +127,7 @@ describe('receipt-share decision tree', () => {
     expect(d.copyPng).toHaveBeenCalledTimes(1)
     expect(d.download).toHaveBeenCalledTimes(1)
     expect((d.download as ReturnType<typeof vi.fn>).mock.calls[0][1]).toBe('receipt-L-0123.png')
-    expect(d.openExternal).toHaveBeenCalledWith("whatsapp://send?phone=254712345678&text=Hi%20Amina!%20Thank%20you%20for%20shopping%20with%20Duka%20%E2%80%94%20we're%20glad%20you%20chose%20us.")
+    expect(d.openExternal).toHaveBeenCalledWith("whatsapp://send?phone=254712345678&text=Hi%20Amina!%20Thank%20you%20for%20shopping%20with%20Duka.%20We're%20glad%20you%20chose%20us.")
   })
 
   it('v1.6.2 host leg: the Go host opens the app → no in-page hop fires', async () => {
