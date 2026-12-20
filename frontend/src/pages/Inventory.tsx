@@ -59,7 +59,7 @@ function ExpiryCell({ d }: { d: string }) {
   const tone = expiryTone(d)
   return (
     <span
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-pill text-[11px] font-bold tabular whitespace-nowrap ${
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-pill text-xs font-bold tabular whitespace-nowrap ${
         tone === 'danger' ? 'bg-danger-bg text-danger-text' : tone === 'warn' ? 'bg-pending-bg text-pending-text' : 'text-ink-muted'
       }`}
     >
@@ -354,7 +354,7 @@ export function Inventory() {
                   </Select>
                 </div>
               </div>
-              <label className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-muted cursor-pointer select-none whitespace-nowrap">
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted cursor-pointer select-none whitespace-nowrap">
                 <input
                   type="checkbox"
                   className="w-4 h-4 accent-[#0047AB]"
@@ -366,7 +366,7 @@ export function Inventory() {
             </>
           )}
           {tab === 'stockcount' && (
-            <p className="text-[12px] text-ink-subtle">Count sessions, variance and apply-to-stock, nothing leaves the building uncounted.</p>
+            <p className="text-xs text-ink-subtle">Count sessions, variance and apply-to-stock, nothing leaves the building uncounted.</p>
           )}
         </div>
 
@@ -403,23 +403,23 @@ export function Inventory() {
                     <div className="flex items-center gap-2.5">
                       <ProductThumb p={p} />
                       <div className="min-w-0 max-w-64">
-                        <p className="font-bold text-ink text-[13px] leading-tight truncate" title={p.name}>{p.name}</p>
-                        <p className="text-[11px] text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+                        <p className="font-bold text-ink text-sm leading-tight truncate" title={p.name}>{p.name}</p>
+                        <p className="text-xs text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-ink-muted text-[13px]">{p.categoryName}</td>
+                  <td className="px-3 py-2.5 text-ink-muted text-sm">{p.categoryName}</td>
                   <td className="px-3 py-2.5 font-semibold tabular text-ink">{centsToAmount(p.priceCents)}</td>
                   <td className="px-3 py-2.5">
                     {p.trackStock ? (
                       <span
-                        className={`font-bold tabular text-[13px] ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
+                        className={`font-bold tabular text-sm ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
                         title={(p.lowStockUnits ?? 0) > 0 ? `Low-stock alert at ${lowStockAt(p)} ${unitLabel(p.unit)} (product setting)` : undefined}
                       >
                         {fmtQty(p.stockQtyMilli)}{p.unit ? ` ${p.unit}` : ''}
                       </span>
                     ) : (
-                      <span className="text-ink-subtle text-[12px]">service</span>
+                      <span className="text-ink-subtle text-xs">service</span>
                     )}
                   </td>
                   {canManage && (
@@ -478,7 +478,7 @@ export function Inventory() {
             <Table head={['Category', 'Slug', 'Products', ...(canManage ? [''] : [])]}>
               {categories.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-3 py-2.5 font-bold text-ink text-[13px]">
+                  <td className="px-3 py-2.5 font-bold text-ink text-sm">
                     {editCatId === c.id ? (
                       <span className="flex items-center gap-1.5">
                         <Input
@@ -497,7 +497,7 @@ export function Inventory() {
                       </span>
                     ) : c.name}
                   </td>
-                  <td className="px-3 py-2.5 text-ink-muted text-[13px] font-mono">{c.slug}</td>
+                  <td className="px-3 py-2.5 text-ink-muted text-sm font-mono">{c.slug}</td>
                   <td className="px-3 py-2.5 tabular text-ink">{c.productCount ?? 0}</td>
                   {canManage && (
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
@@ -546,19 +546,19 @@ export function Inventory() {
                 const meta = MOVEMENT_META[m.kind] ?? { label: m.kind, cls: 'bg-void-bg text-void-text' }
                 return (
                   <tr key={m.id}>
-                    <td className="px-3 py-2 text-[12px] text-ink-subtle whitespace-nowrap">{fmtDateTime(m.createdAt)}</td>
+                    <td className="px-3 py-2 text-xs text-ink-subtle whitespace-nowrap">{fmtDateTime(m.createdAt)}</td>
                     <td className="px-3 py-2">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-[11px] font-bold whitespace-nowrap ${meta.cls}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-bold whitespace-nowrap ${meta.cls}`}>
                         {meta.label}
                       </span>
                     </td>
-                    <td className={`px-3 py-2 text-[12px] font-bold tabular ${m.deltaMilli > 0 ? 'text-paid-text' : m.deltaMilli < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
+                    <td className={`px-3 py-2 text-xs font-bold tabular ${m.deltaMilli > 0 ? 'text-paid-text' : m.deltaMilli < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
                       {m.deltaMilli > 0 ? `+${fmtQty(m.deltaMilli)}` : fmtQty(m.deltaMilli)}
                     </td>
-                    <td className="px-3 py-2 text-[12px] font-bold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-36 truncate">{m.reference || '-'}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-48 truncate">{m.note || '-'}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted whitespace-nowrap">{m.username}</td>
+                    <td className="px-3 py-2 text-xs font-bold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
+                    <td className="px-3 py-2 text-xs text-ink-muted max-w-36 truncate">{m.reference || '-'}</td>
+                    <td className="px-3 py-2 text-xs text-ink-muted max-w-48 truncate">{m.note || '-'}</td>
+                    <td className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap">{m.username}</td>
                   </tr>
                 )
               })}
@@ -636,7 +636,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
             onChange={(e) => setDelta(e.target.value.replace(/[^\d.-]/g, ''))}
             inputMode="decimal"
             placeholder="e.g. 20"
-            className="tabular text-lg font-bold"
+            className="tabular text-xl font-bold"
             autoFocus
           />
         </Field>
@@ -647,7 +647,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {valid && (
-          <p className="text-[13px] text-ink-muted">
+          <p className="text-sm text-ink-muted">
             New stock level: <strong className={`tabular ${deltaMilli! > 0 ? 'text-paid-text' : 'text-danger-text'}`}>{fmtQty(newStockMilli)}{product.unit ? ` ${product.unit}` : ''}</strong>
           </p>
         )}
@@ -919,10 +919,10 @@ function ProductModal({
                         setPendingPhoto(await normalizeProductImage(f))
                       }}
                     />
-                    {pendingPhoto && <span className="text-[12px] text-ink-muted truncate max-w-44">{pendingPhoto.name}</span>}
+                    {pendingPhoto && <span className="text-xs text-ink-muted truncate max-w-44">{pendingPhoto.name}</span>}
                   </div>
                 )}
-                <p className="text-[11px] text-ink-subtle">
+                <p className="text-xs text-ink-subtle">
                   {product ? 'Photos are public (like the brand logo) and served cache-busted.' : 'The photo uploads right after the product is created.'}
                 </p>
               </div>
@@ -1029,13 +1029,13 @@ function ProductModal({
           Active (sellable)
         </label>
         {form.isGiftCard && (
-          <p className="sm:col-span-2 text-[11px] text-ink-subtle -mt-2">
+          <p className="sm:col-span-2 text-xs text-ink-subtle -mt-2">
             Sells value, mints a redeemable code, never tracks stock. One code per unit is issued when the sale is paid;
             codes are redeemed into a customer's store credit from their profile.
           </p>
         )}
         {form.trackBatches && (
-          <p className="sm:col-span-2 text-[11px] text-ink-subtle -mt-2">
+          <p className="sm:col-span-2 text-xs text-ink-subtle -mt-2">
             Every receipt becomes a dated lot: goods-in captures batch number + expiry, sales consume the
             earliest-expiring lot first, and the Reports page lists anything expired or expiring soon.
           </p>
@@ -1159,7 +1159,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
         <Field label="Note (optional)" hint="e.g. fridge died overnight, torn packaging, suspected theft.">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        {error && <p className="text-[12px] font-bold text-danger-text">{error}</p>}
+        {error && <p className="text-xs font-bold text-danger-text">{error}</p>}
       </div>
     </Modal>
   )
@@ -1253,7 +1253,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
   return (
     <Modal open onClose={onClose} title={`Batches, ${product.name}`} size="lg">
       <div className="space-y-3">
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           Lots sell earliest-expiry-first (FEFO). Current stock:{' '}
           <strong className="text-ink tabular">{fmtQty(product.stockQtyMilli)}{product.unit ? ` ${product.unit}` : ''}</strong>
         </p>
@@ -1267,13 +1267,13 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
             {batches.map((b) => (
               <tr key={b.id} className={b.status === 'RECALLED' ? 'opacity-60' : ''}>
                 <td className="px-3 py-2">
-                  <p className="font-semibold text-ink text-[13px]">{b.batchNo || '(no batch)'}</p>
-                  {b.reference && <p className="text-[11px] text-ink-subtle max-w-40 truncate">{b.reference}</p>}
+                  <p className="font-semibold text-ink text-sm">{b.batchNo || '(no batch)'}</p>
+                  {b.reference && <p className="text-xs text-ink-subtle max-w-40 truncate">{b.reference}</p>}
                 </td>
                 <td className="px-3 py-2"><ExpiryCell d={b.expiryDate} /></td>
-                <td className="px-3 py-2 tabular text-[13px] text-ink-muted">{fmtQty(b.qtyReceivedMilli)}</td>
-                <td className="px-3 py-2 tabular text-[13px] font-bold text-ink">{fmtQty(b.qtyRemainingMilli)}{product.unit ? ` ${product.unit}` : ''}</td>
-                <td className="px-3 py-2 tabular text-[13px] text-ink-muted">{formatMoney(b.costCents)}</td>
+                <td className="px-3 py-2 tabular text-sm text-ink-muted">{fmtQty(b.qtyReceivedMilli)}</td>
+                <td className="px-3 py-2 tabular text-sm font-bold text-ink">{fmtQty(b.qtyRemainingMilli)}{product.unit ? ` ${product.unit}` : ''}</td>
+                <td className="px-3 py-2 tabular text-sm text-ink-muted">{formatMoney(b.costCents)}</td>
                 <td className="px-3 py-2">
                   <StatusPill
                     status={b.status === 'ACTIVE' ? 'paid' : b.status === 'RECALLED' ? 'danger' : 'void'}
@@ -1300,7 +1300,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
 
         {recallFor && (
           <div className="border-2 border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
-            <p className="text-[13px] font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
+            <p className="text-sm font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <Input
@@ -1325,7 +1325,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
           </Button>
         ) : (
           <div className="border-2 border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
-            <p className="text-[13px] font-bold text-ink">Goods-in, new lot</p>
+            <p className="text-sm font-bold text-ink">Goods-in, new lot</p>
             <div className="grid sm:grid-cols-2 gap-2.5">
               <Field label="Batch number (optional)">
                 <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="e.g. LOT-2409B" />
@@ -1349,7 +1349,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
           </div>
         )}
 
-        {error && <p role="alert" className="text-[12px] font-bold text-danger-text">{error}</p>}
+        {error && <p role="alert" className="text-xs font-bold text-danger-text">{error}</p>}
       </div>
     </Modal>
   )
@@ -1358,11 +1358,11 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
 // v1.10 — live "you make KES X on each" under the buying price.
 function UnitProfitHint({ priceCents, costCents }: { priceCents: number; costCents: number }) {
   const b = useBranding((st) => st.branding)
-  if (!costCents) return <p className="mt-1 text-[12px] text-pending-text">No buying price: sales of this item will show as unknown profit.</p>
+  if (!costCents) return <p className="mt-1 text-xs text-pending-text">No buying price: sales of this item will show as unknown profit.</p>
   const u = unitProfit(priceCents, costCents, Number(b.tax_percent) || 0, !!b.tax_included)
   if (!u) return null
   return (
-    <p className={`mt-1 text-[12px] font-semibold ${u.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
+    <p className={`mt-1 text-xs font-semibold ${u.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
       {u.profitCents >= 0 ? 'You make ' : 'You LOSE '}{formatMoney(Math.abs(u.profitCents))} on each ({u.marginPct.toFixed(1)}%){Number(b.tax_percent) > 0 && b.tax_included ? ', after VAT' : ''}
     </p>
   )
@@ -1375,7 +1375,7 @@ function EtimsProductFields({ taxType, clsCd, onChange }: {
   const [picking, setPicking] = useState(false)
   return (
     <div className="sm:col-span-2 rounded-input border border-line p-3 space-y-2">
-      <p className="text-[13px] font-bold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
+      <p className="text-sm font-bold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="Tax type">
           <Select value={taxType} onChange={(e) => onChange({ etimsTaxType: e.target.value })}>
@@ -1384,9 +1384,9 @@ function EtimsProductFields({ taxType, clsCd, onChange }: {
           </Select>
         </Field>
         <div>
-          <span className="block text-[13px] font-semibold text-ink-muted mb-1">Item class</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-1">Item class</span>
           <div className="flex items-center gap-2 min-h-11">
-            <span className="font-mono text-[13px]">{clsCd || 'Shop default'}</span>
+            <span className="font-mono text-sm">{clsCd || 'Shop default'}</span>
             <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)}>{picking ? 'Close' : 'Change'}</Button>
             {clsCd && <Button size="sm" variant="ghost" onClick={() => onChange({ etimsClsCd: '' })}>Use default</Button>}
           </div>

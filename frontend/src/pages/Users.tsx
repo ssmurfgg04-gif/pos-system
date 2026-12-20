@@ -156,7 +156,7 @@ export function Users() {
         </div>
 
         {tab === 'team' && members && members.length > 0 && (
-          <div className="px-4 pb-3 text-[12px] text-ink-muted">
+          <div className="px-4 pb-3 text-xs text-ink-muted">
             <span className="font-bold text-ink">{onlineNow.length} active now</span>
             {onlineNow.length > 0 && <>: {onlineNow.map((m) => m.fullName || m.username).join(', ')}</>}
           </div>
@@ -173,36 +173,36 @@ export function Users() {
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <span
-                        className="w-9 h-9 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-black text-[12px] flex items-center justify-center shrink-0"
+                        className="w-9 h-9 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-black text-xs flex items-center justify-center shrink-0"
                         aria-hidden
                       >
                         {initials(u.fullName || u.username)}
                       </span>
                       <span className="min-w-0">
-                        <p className="font-bold text-ink text-[13px] leading-tight">{u.fullName || u.username}</p>
-                        <p className="text-[11px] text-ink-subtle">@{u.username}</p>
+                        <p className="font-bold text-ink text-sm leading-tight">{u.fullName || u.username}</p>
+                        <p className="text-xs text-ink-subtle">@{u.username}</p>
                       </span>
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className="inline-block bg-surface-muted border border-line rounded-pill px-2 py-0.5 text-[11px] font-bold text-ink-muted whitespace-nowrap">
+                    <span className="inline-block bg-surface-muted border border-line rounded-pill px-2 py-0.5 text-xs font-bold text-ink-muted whitespace-nowrap">
                       {u.roleName}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
                     {u.salesToday > 0 ? (
                       <span>
-                        <span className="font-bold tabular text-ink text-[13px]">{u.salesToday}</span>
-                        <span className="block text-[11px] text-ink-muted tabular">{formatMoney(u.salesTodayCents)}</span>
+                        <span className="font-bold tabular text-ink text-sm">{u.salesToday}</span>
+                        <span className="block text-xs text-ink-muted tabular">{formatMoney(u.salesTodayCents)}</span>
                       </span>
                     ) : (
-                      <span className="text-[12px] text-ink-subtle whitespace-nowrap">None yet</span>
+                      <span className="text-xs text-ink-subtle whitespace-nowrap">None yet</span>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted tabular whitespace-nowrap">
+                  <td className="px-3 py-2.5 text-xs text-ink-muted tabular whitespace-nowrap">
                     {u.lastOrderAt ? fmtDateTime(u.lastOrderAt) : '-'}
                   </td>
-                  <td className="px-3 py-2.5 text-[12px] whitespace-nowrap">
+                  <td className="px-3 py-2.5 text-xs whitespace-nowrap">
                     {isOnline(u.lastSeenAt) ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-ink">
                         <span className="w-2 h-2 rounded-full bg-paid-text" aria-hidden /> Online now
@@ -210,7 +210,7 @@ export function Users() {
                     ) : (
                       <span className="text-ink-muted tabular">{u.lastSeenAt ? seenAgo(u.lastSeenAt) : 'Never'}</span>
                     )}
-                    {u.clockedIn && <span className="block text-[11px] text-ink-subtle">On the clock</span>}
+                    {u.clockedIn && <span className="block text-xs text-ink-subtle">On the clock</span>}
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="inline-flex flex-wrap items-center gap-1">
@@ -245,13 +245,13 @@ export function Users() {
               <Fragment key={r.id}>
                 <tr>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-[13px]">
-                      {r.name} {r.system && <span className="text-[10px] uppercase text-ink-subtle font-bold">system</span>}
+                    <p className="font-bold text-ink text-sm">
+                      {r.name} {r.system && <span className="text-xs uppercase text-ink-subtle font-bold">system</span>}
                     </p>
-                    {r.description && <p className="text-[11px] text-ink-subtle">{r.description}</p>}
+                    {r.description && <p className="text-xs text-ink-subtle">{r.description}</p>}
                   </td>
                   <td className="px-3 py-2.5 tabular text-ink-muted">{r.userCount ?? 0}</td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted">
+                  <td className="px-3 py-2.5 text-xs text-ink-muted">
                     {r.permissions.length} permission{r.permissions.length === 1 ? '' : 's'}
                     <span className="block text-ink-subtle truncate max-w-56">{r.permissions.slice(0, 4).join(', ')}{r.permissions.length > 4 ? '…' : ''}</span>
                   </td>
@@ -390,7 +390,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
 
   return (
     <div className="space-y-3" aria-label={`Dashboard for ${roleName}`}>
-      <p className="text-[12px] uppercase font-bold text-ink-muted">Dashboard, what this role lands on</p>
+      <p className="text-xs uppercase font-bold text-ink-muted">Dashboard, what this role lands on</p>
       <Field label="Landing page" hint="Where members of this role land after signing in.">
         <Select value={homePage} onChange={(e) => setHomePage(e.target.value)}>
           {HOME_PAGES.map((h) => (
@@ -399,7 +399,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
         </Select>
       </Field>
       <div>
-        <p className="text-[13px] font-semibold text-ink-muted mb-1">Main navigation</p>
+        <p className="text-sm font-semibold text-ink-muted mb-1">Main navigation</p>
         <p className="text-xs text-ink-subtle mb-1.5">Checked = visible for this role. Permissions still decide the final say.</p>
         <div className="grid sm:grid-cols-2 gap-1.5">
           {NAV_KEYS.map((n) => (
@@ -411,8 +411,8 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
                 className="w-5 h-5 accent-[#10B981]"
               />
               <span>
-                <span className="block text-[13px] font-semibold text-ink">{n.label}</span>
-                <span className="block text-[11px] text-ink-subtle font-mono">{n.key}</span>
+                <span className="block text-sm font-semibold text-ink">{n.label}</span>
+                <span className="block text-xs text-ink-subtle font-mono">{n.key}</span>
               </span>
             </label>
           ))}
@@ -628,7 +628,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
         <div className="space-y-3">
           {Object.entries(groups).map(([group, items]) => (
             <fieldset key={group} className="border-2 border-line rounded-input p-3">
-              <legend className="text-[12px] uppercase font-bold text-ink-muted px-1.5">{group}</legend>
+              <legend className="text-xs uppercase font-bold text-ink-muted px-1.5">{group}</legend>
               <div className="grid sm:grid-cols-2 gap-1.5">
                 {items.map((p) => (
                   <label key={p.key} className="flex items-start gap-2 p-2 rounded-[5px] hover:bg-surface-muted cursor-pointer min-h-11">
@@ -639,8 +639,8 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
                       className="w-5 h-5 mt-0.5 accent-[#10B981]"
                     />
                     <span>
-                      <span className="block text-[13px] font-semibold text-ink">{p.label}</span>
-                      <span className="block text-[11px] text-ink-subtle font-mono">{p.key}</span>
+                      <span className="block text-sm font-semibold text-ink">{p.label}</span>
+                      <span className="block text-xs text-ink-subtle font-mono">{p.key}</span>
                     </span>
                   </label>
                 ))}

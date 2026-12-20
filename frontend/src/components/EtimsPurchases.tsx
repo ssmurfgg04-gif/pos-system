@@ -81,8 +81,8 @@ export function SupplierInvoicesTab({ manage }: { manage: boolean }) {
           {list.map((v) => (
             <tr key={v.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px]">{v.supplierName || v.supplierTin}</p>
-                <p className="text-[11px] text-ink-subtle tabular">{v.supplierTin} · invoice {v.supplierInvoiceNo}</p>
+                <p className="font-bold text-ink text-sm">{v.supplierName || v.supplierTin}</p>
+                <p className="text-xs text-ink-subtle tabular">{v.supplierTin} · invoice {v.supplierInvoiceNo}</p>
               </td>
               <td className="px-3 py-2.5 text-ink-muted">{kraDate(v.salesDate)}</td>
               <td className="px-3 py-2.5 font-bold tabular text-ink">{formatMoney(v.totalCents)}</td>
@@ -132,15 +132,15 @@ function SupplierInvoiceModal({ inv, manage, onClose, onDone }: { inv: SupplierI
       ) : undefined}
     >
       <div className="space-y-3">
-        {inv.error && <p className="text-[12.5px] text-danger-text">Last try: {inv.error}</p>}
+        {inv.error && <p className="text-xs text-danger-text">Last try: {inv.error}</p>}
         {deciding && (
-          <p className="text-[12.5px] text-ink-muted">
+          <p className="text-xs text-ink-muted">
             KRA needs each line matched to one of your products. Lines with a matching barcode or name are matched already.
             {unmatched > 0 && <b> {unmatched} line(s) still need a product.</b>}
           </p>
         )}
         {inv.status !== 'new' && (
-          <p className="text-[12.5px] text-ink-muted">
+          <p className="text-xs text-ink-muted">
             {labelFor(inv.status)} by {inv.decidedBy}{inv.purchaseNo ? `, KRA purchase number ${inv.purchaseNo}` : ''}.
           </p>
         )}
@@ -148,20 +148,20 @@ function SupplierInvoiceModal({ inv, manage, onClose, onDone }: { inv: SupplierI
           {inv.lines.map((l) => (
             <tr key={l.seq}>
               <td className="px-3 py-2">
-                <p className="text-[13px] text-ink">{l.name}</p>
-                <p className="text-[11px] text-ink-subtle tabular">{l.barcode || l.itemCode} · tax {l.taxType}</p>
+                <p className="text-sm text-ink">{l.name}</p>
+                <p className="text-xs text-ink-subtle tabular">{l.barcode || l.itemCode} · tax {l.taxType}</p>
               </td>
               <td className="px-3 py-2 tabular text-ink-muted">{l.qty} {l.unit}</td>
               <td className="px-3 py-2 tabular font-bold text-ink">{formatMoney(l.totalCents)}</td>
               <td className="px-3 py-2">
                 {deciding
                   ? <ProductSelect value={map[l.seq] || 0} onChange={(id) => setMap((m) => ({ ...m, [l.seq]: id }))} products={products} label={`Product for ${l.name}`} />
-                  : <span className="text-ink-muted text-[12.5px]">{products.find((p) => p.id === (map[l.seq] || 0))?.name ?? '-'}</span>}
+                  : <span className="text-ink-muted text-xs">{products.find((p) => p.id === (map[l.seq] || 0))?.name ?? '-'}</span>}
               </td>
             </tr>
           ))}
         </Table>
-        <p className="text-[11.5px] text-ink-subtle">Accepting tells KRA you received this invoice. To add the goods to stock, receive a purchase order as usual.</p>
+        <p className="text-xs text-ink-subtle">Accepting tells KRA you received this invoice. To add the goods to stock, receive a purchase order as usual.</p>
       </div>
     </Modal>
   )
@@ -211,11 +211,11 @@ export function ImportsTab({ manage }: { manage: boolean }) {
           {list.map((it) => (
             <tr key={it.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px]">{it.name}</p>
-                <p className="text-[11px] text-ink-subtle tabular">
+                <p className="font-bold text-ink text-sm">{it.name}</p>
+                <p className="text-xs text-ink-subtle tabular">
                   {it.declarationNo || it.taskCode} · {kraDate(it.declarationDate)} · HS {it.hsCode}{it.origin ? ` · from ${it.origin}` : ''}
                 </p>
-                {it.error && <p className="text-[11px] text-danger-text">{it.error}</p>}
+                {it.error && <p className="text-xs text-danger-text">{it.error}</p>}
               </td>
               <td className="px-3 py-2.5 tabular text-ink-muted">{it.qty} {it.unit}</td>
               <td className="px-3 py-2.5 tabular text-ink-muted">{it.amount ? `${it.currency} ${it.amount.toLocaleString()}` : '-'}</td>
@@ -262,20 +262,20 @@ export function EtimsNotices() {
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="font-bold text-ink text-[14px] inline-flex items-center gap-1.5">
+        <h4 className="font-bold text-ink text-sm inline-flex items-center gap-1.5">
           <Bell size={15} strokeWidth={2.25} aria-hidden /> Notices from KRA{unread > 0 ? ` (${unread} new)` : ''}
         </h4>
         <RefreshButton path="/api/v1/etims/notices/refresh" what="notices" onDone={load} />
       </div>
       {!list ? <Spinner /> : list.length === 0 ? (
-        <p className="text-[12.5px] text-ink-muted">No notices. KRA uses these for maintenance windows and rule changes.</p>
+        <p className="text-xs text-ink-muted">No notices. KRA uses these for maintenance windows and rule changes.</p>
       ) : (
         <ul className="rounded-input border border-line divide-y divide-line">
           {list.slice(0, 20).map((n) => (
             <li key={n.id}>
               <button type="button" onClick={() => read(n)} className="w-full text-left p-2.5 hover:bg-surface-muted">
-                <p className={`text-[13px] ${n.readAt ? 'text-ink-muted' : 'font-bold text-ink'}`}>{n.title || `Notice ${n.noticeNo}`}</p>
-                <p className="text-[11px] text-ink-subtle">{kraDate(n.date)}</p>
+                <p className={`text-sm ${n.readAt ? 'text-ink-muted' : 'font-bold text-ink'}`}>{n.title || `Notice ${n.noticeNo}`}</p>
+                <p className="text-xs text-ink-subtle">{kraDate(n.date)}</p>
               </button>
             </li>
           ))}
@@ -283,8 +283,8 @@ export function EtimsNotices() {
       )}
       <Modal open={open !== null} onClose={() => setOpen(null)} title={open?.title || 'KRA notice'}>
         {open && (
-          <div className="space-y-2 text-[13px] text-ink">
-            <p className="text-[11px] text-ink-subtle">{kraDate(open.date)} · notice {open.noticeNo}</p>
+          <div className="space-y-2 text-sm text-ink">
+            <p className="text-xs text-ink-subtle">{kraDate(open.date)} · notice {open.noticeNo}</p>
             <p className="whitespace-pre-wrap">{open.body}</p>
             {open.url && <a className="text-brand underline" href={open.url} target="_blank" rel="noreferrer noopener">Open on KRA's site</a>}
           </div>

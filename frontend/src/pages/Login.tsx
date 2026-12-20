@@ -186,7 +186,7 @@ export function Login() {
               <button
                 type="button"
                 onClick={() => { setMode('forgot'); setError('') }}
-                className="w-full min-h-11 flex items-center gap-2 text-left text-[13px] font-semibold text-ink-muted hover:text-ink rounded-input px-1"
+                className="w-full min-h-11 flex items-center gap-2 text-left text-sm font-semibold text-ink-muted hover:text-ink rounded-input px-1"
               >
                 <LifeBuoy size={15} strokeWidth={2.25} aria-hidden />
                 Forgot password?
@@ -194,7 +194,7 @@ export function Login() {
               <button
                 type="button"
                 onClick={() => navigate('/pin')}
-                className="w-full min-h-11 flex items-center gap-2 text-left text-[13px] font-semibold text-ink-muted hover:text-ink rounded-input px-1"
+                className="w-full min-h-11 flex items-center gap-2 text-left text-sm font-semibold text-ink-muted hover:text-ink rounded-input px-1"
                 title="Shared-terminal PIN pad for shift handoffs"
               >
                 <Hash size={15} strokeWidth={2.25} aria-hidden />
@@ -203,7 +203,7 @@ export function Login() {
               <button
                 type="button"
                 onClick={() => navigate('/join')}
-                className="w-full min-h-11 flex items-center gap-2 text-left text-[13px] font-semibold text-ink-muted hover:text-ink rounded-input px-1"
+                className="w-full min-h-11 flex items-center gap-2 text-left text-sm font-semibold text-ink-muted hover:text-ink rounded-input px-1"
               >
                 <Users size={15} strokeWidth={2.25} aria-hidden />
                 Joining a team? Paste your join link
@@ -232,7 +232,7 @@ export function Login() {
 
         {demo && mode === 'login' && (
           <div className="mt-4 bg-surface border border-line rounded-card shadow-brutal p-4">
-            <p className="text-[12px] uppercase font-bold text-ink-muted mb-2.5">
+            <p className="text-xs uppercase font-bold text-ink-muted mb-2.5">
               Demo mode, try a role
             </p>
             <div className="space-y-2">
@@ -250,16 +250,16 @@ export function Login() {
                       <Icon size={17} strokeWidth={2.25} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-bold text-ink">
-                        {a.label} <span className="font-mono font-normal text-ink-subtle text-[11px]">{a.username} / {a.password}</span>
+                      <span className="block text-sm font-bold text-ink">
+                        {a.label} <span className="font-mono font-normal text-ink-subtle text-xs">{a.username} / {a.password}</span>
                       </span>
-                      <span className="block text-[11px] text-ink-muted truncate">{a.hint}</span>
+                      <span className="block text-xs text-ink-muted truncate">{a.hint}</span>
                     </span>
                   </button>
                 )
               })}
             </div>
-            <p className="text-[11px] text-ink-subtle mt-2.5">
+            <p className="text-xs text-ink-subtle mt-2.5">
               Data lives in this browser only, a demo of the full POS. Reset it anytime in Settings → System.
             </p>
           </div>
@@ -278,7 +278,7 @@ function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => v
     <div className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-3">
       <div className="text-center">
         <h2 className="text-ink font-bold">Welcome</h2>
-        <p className="text-[12.5px] text-ink-muted mt-0.5">
+        <p className="text-xs text-ink-muted mt-0.5">
           Sign in to your business, start a new one, or join your team.
         </p>
       </div>
@@ -298,11 +298,11 @@ function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => v
       <button
         type="button"
         onClick={onPassword}
-        className="w-full min-h-11 flex items-center justify-center text-center text-[13px] font-semibold text-ink-muted hover:text-ink"
+        className="w-full min-h-11 flex items-center justify-center text-center text-sm font-semibold text-ink-muted hover:text-ink"
       >
         I use a username &amp; password on this till →
       </button>
-      <p className="text-[11.5px] text-ink-subtle text-center pt-1">
+      <p className="text-xs text-ink-subtle text-center pt-1">
         Your products, customers and history sync safely from the cloud when
         you sign in. Nothing is created until you choose to.
       </p>
@@ -349,7 +349,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
         </span>
         <div>
           <h2 className="text-ink font-bold leading-tight">Sign in to your business</h2>
-          <p className="text-[12px] text-ink-subtle">Your shop syncs down from the cloud, no setup, nothing to create.</p>
+          <p className="text-xs text-ink-subtle">Your shop syncs down from the cloud, no setup, nothing to create.</p>
         </div>
       </div>
       <Field label="Username">
@@ -366,7 +366,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
       <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
         {busy ? <Spinner className="border-t-white" /> : 'Sign in & sync my shop'}
       </Button>
-      <p className="text-[11.5px] text-ink-subtle">
+      <p className="text-xs text-ink-subtle">
         These are your owner credentials (the same ones as the owner web
         portal). Cloud sign-in needs to be activated once from
         Settings → Team on any till of the business, otherwise use a join link.
@@ -438,7 +438,7 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
           </span>
           <h2 className="text-ink font-bold">Owner account created</h2>
         </div>
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           This is your <span className="font-bold text-ink">recovery code</span>, the only way back in if
           the password is ever forgotten. Write it down and store it away from this machine.
           It is shown <span className="font-bold text-ink">only once</span>.
@@ -470,7 +470,7 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
         </span>
         <div>
           <h2 className="text-ink font-bold leading-tight">Set up your store's owner</h2>
-          <p className="text-[12px] text-ink-subtle">This machine has no accounts yet, create the first one.</p>
+          <p className="text-xs text-ink-subtle">This machine has no accounts yet, create the first one.</p>
         </div>
       </div>
       <Field label="Your name">
@@ -551,7 +551,7 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
         </span>
         <div>
           <h2 className="text-ink font-bold leading-tight">Reset your password</h2>
-          <p className="text-[12px] text-ink-subtle">Use the recovery code you saved at setup.</p>
+          <p className="text-xs text-ink-subtle">Use the recovery code you saved at setup.</p>
         </div>
       </div>
       <Field label="Username">
@@ -584,7 +584,7 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
       >
         Back to sign in
       </button>
-      <p className="text-[11.5px] text-ink-subtle">
+      <p className="text-xs text-ink-subtle">
         No recovery code? You are not stuck: the owner can reset your PIN from
         another till (you tap <span className="font-bold text-ink">Forgot PIN?</span> on
         the PIN pad), or whoever set the store up can run{' '}

@@ -27,11 +27,11 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
   const margin = exVat > 0 ? Math.round((f.profitCents / exVat) * 1000) / 10 : 0
   const net = f.netProfitCents ?? f.profitCents
   const row = (label: string, cents: number, sign: '−' | '' = '−', hint?: string) => (
-    <div className="flex items-baseline justify-between gap-3 py-1 text-[13px]">
+    <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
       <span className="text-ink-muted">
         {sign && <span className="inline-block w-3 font-bold">{sign}</span>}
         {label}
-        {hint && <span className="text-ink-subtle text-[11px]"> · {hint}</span>}
+        {hint && <span className="text-ink-subtle text-xs"> · {hint}</span>}
       </span>
       <span className="tabular font-semibold text-ink">{formatMoney(cents)}</span>
     </div>
@@ -41,7 +41,7 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
       <div className="flex items-center gap-2 mb-2">
         <TrendingUp size={16} strokeWidth={2.5} className="text-paid-text" aria-hidden />
         <h3 className="font-bold text-ink">Profit {period === 'day' ? 'today' : 'this month'}</h3>
-        <span className="ml-auto text-[11px] text-ink-subtle">paid sales only</span>
+        <span className="ml-auto text-xs text-ink-subtle">paid sales only</span>
       </div>
       <div className="divide-y divide-line">
         <div>
@@ -53,8 +53,8 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
         </div>
         <div className="flex items-baseline justify-between gap-3 py-2">
           <span className="font-bold text-ink">Profit on goods</span>
-          <span className={`tabular font-black text-lg ${f.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
-            {formatMoney(f.profitCents)} <span className="text-[12px] font-bold text-ink-muted">({margin.toFixed(1)}%)</span>
+          <span className={`tabular font-black text-xl ${f.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
+            {formatMoney(f.profitCents)} <span className="text-xs font-bold text-ink-muted">({margin.toFixed(1)}%)</span>
           </span>
         </div>
         <div>
@@ -67,7 +67,7 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
         </div>
       </div>
       {(f.uncostedLines ?? 0) > 0 && (
-        <div role="note" className="mt-3 flex gap-2 rounded-input border border-pending-text/40 bg-pending-bg p-2.5 text-[12.5px] text-ink">
+        <div role="note" className="mt-3 flex gap-2 rounded-input border border-pending-text/40 bg-pending-bg p-2.5 text-xs text-ink">
           <AlertTriangle size={15} strokeWidth={2.5} className="text-pending-text shrink-0 mt-0.5" aria-hidden />
           <p>
             <b>{f.uncostedLines} sold item{f.uncostedLines === 1 ? ' has' : 's have'} no buying price</b>, so{' '}

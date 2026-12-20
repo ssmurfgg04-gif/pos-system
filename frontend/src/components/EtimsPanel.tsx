@@ -61,7 +61,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
         </span>
         <div>
           <h3 className="font-bold text-ink">KRA eTIMS</h3>
-          <p className="text-[13px] text-ink-muted">
+          <p className="text-sm text-ink-muted">
             Every paid sale is sent to KRA in the background and its receipt becomes a <b>TAX INVOICE</b> with the
             control-unit number, signature and QR code. Returns are sent as credit notes. Checkout never waits on KRA:
             if the internet is down, sales queue and go when it's back.
@@ -72,7 +72,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
       {st?.readiness && <Readiness r={st.readiness} />}
 
       {st?.branchWarning && (
-        <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-3 text-[13px] text-ink space-y-2">
+        <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-3 text-sm text-ink space-y-2">
           <p><b>These tills may be at more than one branch.</b> {st.branchWarning}</p>
           <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
             setBusy(true)
@@ -89,7 +89,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
 
       {!connected ? (
         <section className="rounded-card border-2 border-line p-4 space-y-3">
-          <p className="text-[13px] text-ink">
+          <p className="text-sm text-ink">
             You need an <b>OSCU</b> device for this shop from the KRA eTIMS portal (etims.kra.go.ke). Enter its details below.
             Use <b>Test (sandbox)</b> first if KRA gave you test credentials.
           </p>
@@ -113,14 +113,14 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
               <Input value={form.lastInvcNo} onChange={(e) => setForm({ ...form, lastInvcNo: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
             </Field>
           </div>
-          {(err || st?.cloudError) && <p role="alert" className="text-[13px] font-semibold text-danger-text">{err || st?.cloudError}</p>}
+          {(err || st?.cloudError) && <p role="alert" className="text-sm font-semibold text-danger-text">{err || st?.cloudError}</p>}
           <Button onClick={connect} disabled={busy || !form.tin || !form.dvcSrlNo}>
             {busy ? <Spinner className="border-t-brand-ink" /> : null}Connect to KRA
           </Button>
         </section>
       ) : (
         <>
-          <section className="rounded-card border-2 border-paid-text/30 bg-paid-bg p-4 space-y-1 text-[13px]">
+          <section className="rounded-card border-2 border-paid-text/30 bg-paid-bg p-4 space-y-1 text-sm">
             <div className="flex items-center gap-2">
               <StatusPill status="paid" label={d?.env === 'production' ? 'Connected · Live' : 'Connected · Test'} />
               <span className="font-bold text-ink">{d?.tradeName || d?.tin}</span>
@@ -146,7 +146,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
               <Count label="Need attention" n={st!.failed} tone={st!.failed ? 'text-danger-text' : 'text-ink'} />
             </div>
             {st!.failed > 0 && (
-              <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-2.5 text-[12.5px] text-ink">
+              <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-2.5 text-xs text-ink">
                 <b>KRA said:</b> {st!.lastError}
                 <p className="mt-1 text-ink-muted">Fix the cause (often a missing item class or a wrong tax type), then send again.</p>
               </div>
@@ -178,7 +178,7 @@ function Count({ label, n, tone }: { label: string; n: number; tone: string }) {
   return (
     <div className="rounded-input border border-line bg-surface-muted p-2">
       <p className={`text-xl font-black tabular ${tone}`}>{n}</p>
-      <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
+      <p className="text-xs font-semibold text-ink-muted">{label}</p>
     </div>
   )
 }
@@ -201,17 +201,17 @@ function Defaults({ st, onSaved }: { st: EtimsStatus; onSaved: (s: EtimsStatus) 
   return (
     <section className="rounded-card border-2 border-line p-4 space-y-3">
       <h4 className="font-bold text-ink">Defaults for your products</h4>
-      <p className="text-[12.5px] text-ink-muted">Each product can override these in Inventory. KRA needs both before it accepts an item.</p>
+      <p className="text-xs text-ink-muted">Each product can override these in Inventory. KRA needs both before it accepts an item.</p>
       <Field label="Tax type">
         <Select value={tax} disabled={busy} onChange={(e) => { setTax(e.target.value); void save({ defaultTax: e.target.value }) }}>
           {TAX_TYPES.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
         </Select>
       </Field>
       <div>
-        <span className="block text-[13px] font-semibold text-ink-muted mb-1">KRA item class</span>
-        {cls && <p className="text-[13px] mb-1.5">Current: <b className="font-mono">{cls}</b></p>}
+        <span className="block text-sm font-semibold text-ink-muted mb-1">KRA item class</span>
+        {cls && <p className="text-sm mb-1.5">Current: <b className="font-mono">{cls}</b></p>}
         <ClassPicker onPick={(c) => { setCls(c.code); void save({ defaultClsCd: c.code }) }} />
-        {!cls && <p className="text-[12px] font-semibold text-pending-text mt-1">Pick one: KRA refuses items without a class.</p>}
+        {!cls && <p className="text-xs font-semibold text-pending-text mt-1">Pick one: KRA refuses items without a class.</p>}
       </div>
     </section>
   )
@@ -242,13 +242,13 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
           {busy ? <Spinner /> : <Search size={14} strokeWidth={2.5} aria-hidden />} Search
         </Button>
       </div>
-      {err && <p className="text-[12px] text-danger-text mt-1">{err}</p>}
+      {err && <p className="text-xs text-danger-text mt-1">{err}</p>}
       {list && (
         <ul className="mt-2 max-h-56 overflow-y-auto rounded-input border border-line divide-y divide-line">
-          {list.length === 0 && <li className="p-2 text-[12.5px] text-ink-muted">No match, try another word.</li>}
+          {list.length === 0 && <li className="p-2 text-xs text-ink-muted">No match, try another word.</li>}
           {list.map((c) => (
             <li key={c.code}>
-              <button type="button" onClick={() => { onPick(c); setList(null) }} className="w-full text-left p-2 hover:bg-surface-muted text-[12.5px]">
+              <button type="button" onClick={() => { onPick(c); setList(null) }} className="w-full text-left p-2 hover:bg-surface-muted text-xs">
                 <span className="font-mono font-bold">{c.code}</span> · {c.name}
               </button>
             </li>
@@ -267,9 +267,9 @@ export function Readiness({ r }: { r: KraReadiness }) {
     <section className="rounded-card border-2 border-line p-4 space-y-2" aria-label="KRA readiness">
       <div className="flex items-baseline gap-2">
         <span className={`text-2xl font-bold tabular-nums ${tone}`}>{r.score}</span>
-        <span className="text-[13px] text-ink-muted">/ 100 ready for KRA</span>
+        <span className="text-sm text-ink-muted">/ 100 ready for KRA</span>
       </div>
-      <ul className="space-y-1 text-[13px]">
+      <ul className="space-y-1 text-sm">
         {r.checks.map((c) => (
           <li key={c.key} className="flex gap-2">
             <span aria-hidden className={c.ok ? 'text-paid-text' : 'text-danger-text'}>{c.ok ? '✓' : '•'}</span>

@@ -52,14 +52,26 @@
   --radius-input: 10px;
   --radius-pill: 999px;
 
-  /* Elevation: soft realistic shadows (no hard offset blocks) */
-  --shadow-brutal: 0 1px 2px 0 rgb(15 29 51 / 0.05), 0 2px 6px 0 rgb(15 29 51 / 0.06);
-  --shadow-brutal-sm: 0 1px 2px 0 rgb(15 29 51 / 0.05);
-  --shadow-brutal-brand: 0 1px 2px 0 rgb(0 71 171 / 0.28), 0 2px 6px 0 rgb(0 71 171 / 0.18);
-  --shadow-brutal-danger: 0 1px 2px 0 rgb(220 38 38 / 0.25);
+  /* Elevation: barely there. Cards sit on a 1px line, not a shadow;
+   * shadow-card is kept only for floating layers (modals, menus, toasts). */
+  --shadow-card: 0 1px 2px 0 rgb(15 29 51 / 0.04), 0 4px 12px 0 rgb(15 29 51 / 0.05);
+  --shadow-card-sm: 0 1px 1px 0 rgb(15 29 51 / 0.05);
+  --shadow-brand: 0 1px 1px 0 rgb(0 71 171 / 0.16);
+  --shadow-danger: 0 1px 1px 0 rgb(220 38 38 / 0.16);
   --shadow-inset-line: inset 0 -1px 0 0 #d9dee7;
 
-  /* Type — Inter when online, system stack offline (no layout shift) */
+  /* Type scale: six steps only. 12 / 14 / 16 / 20 / 24 / 32, plus one
+   * display size for hero amounts (PIN pad, customer display). No other
+   * sizes: text-[Npx] and text-lg/3xl are off-system. */
+  --text-xs: 0.75rem;     --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;    --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;      --text-base--line-height: 1.5rem;
+  --text-xl: 1.25rem;     --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;     --text-2xl--line-height: 2rem;
+  --text-4xl: 2rem;       --text-4xl--line-height: 2.5rem;
+  --text-display: 3.5rem; --text-display--line-height: 1;
+
+  /* Type: Inter when online, system stack offline (no layout shift) */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
@@ -78,7 +90,7 @@ body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 /* Focus: 2px ring + offset, visible on both white surfaces and the rail */

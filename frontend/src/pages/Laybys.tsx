@@ -60,10 +60,10 @@ export function Laybys() {
   return (
     <div className="p-4 sm:p-5 space-y-4">
       <div>
-        <h1 className="text-lg font-bold text-ink flex items-center gap-2">
+        <h1 className="text-xl font-bold text-ink flex items-center gap-2">
           <PackageCheck size={19} strokeWidth={2.25} aria-hidden /> Lay-by
         </h1>
-        <p className="text-[12.5px] text-ink-muted mt-0.5">
+        <p className="text-xs text-ink-muted mt-0.5">
           Goods set aside for customers paying in parts. Open one from the till with the Lay-by button.
         </p>
       </div>
@@ -72,7 +72,7 @@ export function Laybys() {
           <button
             key={f.label}
             onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border-2 text-[12.5px] font-bold transition-colors ${
+            className={`min-h-9 px-3 rounded-input border-2 text-xs font-bold transition-colors ${
               status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
             }`}
           >
@@ -95,7 +95,7 @@ export function Laybys() {
                 <td className="px-3 py-2 tabular">{formatMoney(l.totalCents)}</td>
                 <td className="px-3 py-2 tabular">{formatMoney(l.paidCents)}</td>
                 <td className="px-3 py-2 tabular font-semibold">{l.status === 'OPEN' ? formatMoney(l.balanceCents) : '-'}</td>
-                <td className="px-3 py-2 text-[12px] text-ink-muted tabular">{l.dueDate || '-'}</td>
+                <td className="px-3 py-2 text-xs text-ink-muted tabular">{l.dueDate || '-'}</td>
                 <td className="px-3 py-2">{pill(l)}</td>
               </tr>
             ))}
@@ -179,18 +179,18 @@ function LaybyDetail({
           <div><div className="text-xs text-ink-muted">Owed</div><div className="font-bold tabular">{formatMoney(l.balanceCents)}</div></div>
         </div>
         <div>
-          <h3 className="text-[13px] font-bold text-ink mb-1">Items set aside</h3>
+          <h3 className="text-sm font-bold text-ink mb-1">Items set aside</h3>
           {l.items.map((it) => (
-            <div key={it.id} className="flex justify-between text-[13px]">
+            <div key={it.id} className="flex justify-between text-sm">
               <span>{fmtQty(it.qtyMilli)} × {it.name}</span>
               <span className="tabular">{formatMoney(it.lineTotalCents)}</span>
             </div>
           ))}
         </div>
         <div>
-          <h3 className="text-[13px] font-bold text-ink mb-1">Payments</h3>
+          <h3 className="text-sm font-bold text-ink mb-1">Payments</h3>
           {l.payments.map((pm) => (
-            <div key={pm.id} className="flex justify-between text-[13px]">
+            <div key={pm.id} className="flex justify-between text-sm">
               <span className="text-ink-muted">{fmtDateTime(pm.createdAt)} · {pm.amountCents < 0 ? 'handed back' : pm.method === 'mpesa' ? `M-Pesa ${pm.reference}` : 'cash'} · {pm.userName}</span>
               <span className="tabular">{formatMoney(pm.amountCents)}</span>
             </div>
@@ -203,7 +203,7 @@ function LaybyDetail({
 
         {l.status === 'OPEN' && l.balanceCents > 0 && !cancelling && (
           <div className="rounded-card border-2 border-line p-3 space-y-2">
-            <h3 className="text-[13px] font-bold text-ink">Take a payment</h3>
+            <h3 className="text-sm font-bold text-ink">Take a payment</h3>
             <div className="flex gap-2">
               <MoneyInput value={amount} onCents={setAmount} className="flex-1" />
               <Select value={method} onChange={(e) => setMethod(e.target.value as 'cash' | 'mpesa')}>
@@ -225,11 +225,11 @@ function LaybyDetail({
           </Button>
         )}
         {l.status === 'OPEN' && canCancel && !cancelling && (
-          <button className="text-[12.5px] font-semibold text-danger-text" onClick={() => setCancelling(true)}>Cancel this lay-by</button>
+          <button className="text-xs font-semibold text-danger-text" onClick={() => setCancelling(true)}>Cancel this lay-by</button>
         )}
         {cancelling && (
           <div className="rounded-card border-2 border-danger-text/40 p-3 space-y-2">
-            <h3 className="text-[13px] font-bold text-ink">Cancel and put the goods back</h3>
+            <h3 className="text-sm font-bold text-ink">Cancel and put the goods back</h3>
             <Field label="Why">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. customer changed their mind" />
             </Field>

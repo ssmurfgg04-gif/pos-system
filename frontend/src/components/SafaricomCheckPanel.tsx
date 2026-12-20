@@ -93,15 +93,15 @@ export function SafaricomCheckPanel() {
   return (
     <div className="sm:col-span-2 border-2 border-line rounded-input p-3" data-testid="safaricom-check">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12px] uppercase font-bold text-ink-muted inline-flex items-center gap-1.5">
+        <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5">
           <ShieldCheck size={14} strokeWidth={2.25} aria-hidden />Check typed M-Pesa codes with Safaricom
         </p>
         <StatusPill status={d.tone} label={d.label} />
       </div>
-      <p className="text-[13px] text-ink-muted mt-1.5">{d.detail}</p>
+      <p className="text-sm text-ink-muted mt-1.5">{d.detail}</p>
       {c.linked && (
         <>
-          <p className="text-[12px] text-ink-subtle mt-2">
+          <p className="text-xs text-ink-subtle mt-2">
             Needs your own app on the Safaricom Daraja portal with the Transaction Status API, and an initiator
             user from the M-Pesa business portal. The check never stops a sale; it only flags codes that do not match.
           </p>

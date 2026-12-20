@@ -217,7 +217,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
       {updateNote && (
         <button
           onClick={() => navigate('/settings')}
-          className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-[13px] font-bold text-pending-text text-center hover:underline"
+          className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-sm font-bold text-pending-text text-center hover:underline"
         >
           Update {updateNote.latest} is ready, install it in Settings → System
         </button>
@@ -275,7 +275,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                 }
               }
             }}
-            className="hidden sm:block min-h-9 px-2 rounded-input bg-surface text-ink text-[12px] font-semibold border border-line-strong"
+            className="hidden sm:block min-h-9 px-2 rounded-input bg-surface text-ink text-xs font-semibold border border-line-strong"
             title="Switch shop"
           >
             {shops.map((s) => (
@@ -296,18 +296,18 @@ export function AppShell({ current, children }: { current: string; children: Rea
               onKeyDown={(e) => { if (e.key === 'Enter') navigate('/') }}
               placeholder="Search products…"
               aria-label="Search products"
-              className="w-full min-h-10 pl-9 pr-3 bg-surface-muted border border-line rounded-input text-ink text-[13px] placeholder:text-ink-subtle focus:outline-none focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-1"
+              className="w-full min-h-10 pl-9 pr-3 bg-surface-muted border border-line rounded-input text-ink text-sm placeholder:text-ink-subtle focus:outline-none focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-1"
             />
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 ml-auto">
-          <span className="hidden lg:block text-[12.5px] font-semibold text-ink-muted tabular whitespace-nowrap" title="Local time">
+          <span className="hidden lg:block text-xs font-semibold text-ink-muted tabular whitespace-nowrap" title="Local time">
             {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
           {demo && (
             <span
-              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-[13px] md:text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
               title="Demo sandbox, a deliberately reduced playground (data lives in your browser only, 3 sample roles). The real app enforces the full role model."
             >
               <FlaskConical size={12} aria-hidden />
@@ -322,7 +322,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                   ? `${net.pending} offline sale(s) queued, ${net.failed} hit errors and will keep retrying. Click to sync now.`
                   : 'Sync queued offline sales'
               }
-              className={`min-h-9 px-2.5 rounded-input text-[12px] font-bold border inline-flex items-center gap-1.5 ${
+              className={`min-h-9 px-2.5 rounded-input text-xs font-bold border inline-flex items-center gap-1.5 ${
                 net.failed > 0
                   ? 'bg-danger-bg text-danger-text border-danger-text/40'
                   : 'bg-pending-bg text-pending-text border-pending-text/40'
@@ -334,8 +334,8 @@ export function AppShell({ current, children }: { current: string; children: Rea
             </button>
           )}
           <div className="hidden md:flex flex-col items-end leading-tight mr-1">
-            <span className="text-ink text-[13px] font-bold">{user?.fullName || user?.username}</span>
-            <span className="text-ink-subtle text-[13px] md:text-[11px]">{user?.roleName}</span>
+            <span className="text-ink text-sm font-bold">{user?.fullName || user?.username}</span>
+            <span className="text-ink-subtle text-sm">{user?.roleName}</span>
           </div>
           {/* Phones: who is signed in, as a first name (or initials when long). */}
           {user && (
@@ -444,7 +444,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
               key={n.to}
               onClick={() => navigate(n.to)}
               aria-current={on ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold ${on ? 'text-brand' : 'text-ink-muted'}`}
+              className={`flex flex-col items-center justify-center gap-0.5 text-sm font-semibold ${on ? 'text-brand' : 'text-ink-muted'}`}
             >
               <Icon size={22} strokeWidth={2.25} aria-hidden />
               {tr(n.key)}
@@ -454,7 +454,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
         <button
           onClick={() => setMoreOpen(true)}
           aria-haspopup="dialog"
-          className={`flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold ${moreItems.some((n) => active(n.to)) ? 'text-brand' : 'text-ink-muted'}`}
+          className={`flex flex-col items-center justify-center gap-0.5 text-sm font-semibold ${moreItems.some((n) => active(n.to)) ? 'text-brand' : 'text-ink-muted'}`}
         >
           <Menu size={22} strokeWidth={2.25} aria-hidden />
           {tr('nav.more')}
@@ -470,7 +470,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                 key={n.to}
                 onClick={() => { setMoreOpen(false); navigate(n.to) }}
                 aria-current={active(n.to) ? 'page' : undefined}
-                className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
+                className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-base font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
               >
                 <Icon size={18} strokeWidth={2.25} aria-hidden />
                 {n.label}
@@ -479,7 +479,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
           })}
           <button
             onClick={() => { setMoreOpen(false); doLogout() }}
-            className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
+            className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-base font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
           >
             <LogOut size={18} strokeWidth={2.25} aria-hidden />
             Log out
@@ -494,7 +494,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             <div className="w-12 h-12 mx-auto rounded-input bg-surface-muted border border-line flex items-center justify-center mb-3 text-ink-subtle">
               <PowerOff size={22} aria-hidden />
             </div>
-            <h2 className="text-ink font-bold text-lg">
+            <h2 className="text-ink font-bold text-xl">
               {branding.app_name || 'The app'} has stopped
             </h2>
             <p className="text-ink-muted text-sm mt-1.5">

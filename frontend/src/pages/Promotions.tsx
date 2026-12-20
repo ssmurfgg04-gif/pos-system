@@ -65,13 +65,13 @@ export function Promotions() {
           <Table head={['Name', 'Channel', 'Status', 'Sent', 'Failed', 'Left', 'Created']}>
             {list.map((c) => (
               <tr key={c.id} className="cursor-pointer hover:bg-surface-muted" onClick={() => setDetail(c.id)}>
-                <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-[12px] text-danger-text">{c.lastError}</span>}</td>
-                <td className="px-3 py-2.5 uppercase text-[12px] font-bold text-ink-muted">{c.channel}</td>
+                <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-xs text-danger-text">{c.lastError}</span>}</td>
+                <td className="px-3 py-2.5 uppercase text-xs font-bold text-ink-muted">{c.channel}</td>
                 <td className="px-3 py-2.5">{pill(c)}</td>
                 <td className="px-3 py-2.5 tabular">{c.sent}/{c.total}</td>
                 <td className="px-3 py-2.5 tabular">{c.failed || '-'}</td>
                 <td className="px-3 py-2.5 tabular">{c.pending || '-'}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-subtle">{c.createdAt.slice(0, 10)} by {c.createdBy}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{c.createdAt.slice(0, 10)} by {c.createdBy}</td>
               </tr>
             ))}
           </Table>
@@ -144,8 +144,8 @@ function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: (id: nu
             <p className="font-bold text-ink">{aud.count} customer(s) will get it{channel === 'sms' ? ` · ${aud.segments} SMS each (${aud.count * aud.segments} SMS in total)` : ''}</p>
             {aud.noConsent > 0 && <p className="text-ink-muted">{aud.noConsent} matching customer(s) have not agreed to offers and are left out.</p>}
             {aud.badPhone > 0 && <p className="text-ink-muted">{aud.badPhone} have no valid Kenyan mobile number.</p>}
-            <p className="text-[12px] text-ink-subtle mt-2">Preview:</p>
-            <pre className="whitespace-pre-wrap text-[13px] text-ink font-sans">{aud.previewBody}</pre>
+            <p className="text-xs text-ink-subtle mt-2">Preview:</p>
+            <pre className="whitespace-pre-wrap text-sm text-ink font-sans">{aud.previewBody}</pre>
           </div>
         )}
         {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
@@ -208,14 +208,14 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
           {!c.providerSet && <p className="text-sm text-pending-text font-semibold">Set up {c.channel === 'sms' ? 'SMS' : 'WhatsApp'} sending first (Sending setup).</p>}
           {c.quietNow && c.status === 'sending' && <p className="text-sm text-ink-muted">Quiet hours now: sending resumes in the morning.</p>}
           {c.lastError && <p className="text-sm text-danger-text font-semibold">{c.lastError}</p>}
-          <pre className="whitespace-pre-wrap text-[13px] bg-surface-muted rounded-input px-3 py-2 font-sans">{c.body}</pre>
+          <pre className="whitespace-pre-wrap text-sm bg-surface-muted rounded-input px-3 py-2 font-sans">{c.body}</pre>
           <Table head={['Customer', 'Phone', 'Status', '']}>
             {rcp.slice(0, 300).map((r) => (
               <tr key={r.phone}>
-                <td className="px-3 py-2 text-[13px]">{r.name}</td>
-                <td className="px-3 py-2 text-[13px] tabular">{r.phone}</td>
-                <td className="px-3 py-2 text-[12px] font-bold uppercase text-ink-muted">{r.status}</td>
-                <td className="px-3 py-2 text-[12px] text-danger-text">{r.error}</td>
+                <td className="px-3 py-2 text-sm">{r.name}</td>
+                <td className="px-3 py-2 text-sm tabular">{r.phone}</td>
+                <td className="px-3 py-2 text-xs font-bold uppercase text-ink-muted">{r.status}</td>
+                <td className="px-3 py-2 text-xs text-danger-text">{r.error}</td>
               </tr>
             ))}
           </Table>

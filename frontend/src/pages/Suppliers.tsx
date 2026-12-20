@@ -77,10 +77,10 @@ function SupplierList({ manage }: { manage: boolean }) {
           {suppliers.map((s) => (
             <tr key={s.id} className={s.active ? '' : 'opacity-50'}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px]">{s.name}</p>
-                <p className="text-[11px] text-ink-subtle">{s.address || 'no address'}</p>
+                <p className="font-bold text-ink text-sm">{s.name}</p>
+                <p className="text-xs text-ink-subtle">{s.address || 'no address'}</p>
               </td>
-              <td className="px-3 py-2.5 text-[13px] text-ink-muted">{s.phone || s.email || '-'}</td>
+              <td className="px-3 py-2.5 text-sm text-ink-muted">{s.phone || s.email || '-'}</td>
               <td className="px-3 py-2.5">
                 <StatusPill status={s.active ? 'paid' : 'void'} label={s.active ? 'Active' : 'Inactive'} />
               </td>
@@ -138,7 +138,7 @@ function SupplierForm({ initial, onDone }: { initial: Supplier | null; onDone: (
       <Field label="Address"><Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shop, street, town" /></Field>
       <Field label="Notes"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery days, terms…" /></Field>
       {initial && (
-        <label className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <label className="flex items-center gap-2 text-sm font-semibold text-ink">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="w-5 h-5" />
           Active
         </label>
@@ -191,8 +191,8 @@ function POList({ manage }: { manage: boolean }) {
           {orders.map((o) => (
             <tr key={o.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px] tabular">{o.number}</p>
-                <p className="text-[11px] text-ink-subtle">{o.supplierName} · {fmtDate(o.createdAt)}</p>
+                <p className="font-bold text-ink text-sm tabular">{o.number}</p>
+                <p className="text-xs text-ink-subtle">{o.supplierName} · {fmtDate(o.createdAt)}</p>
               </td>
               <td className="px-3 py-2.5">
                 <StatusPill status={o.status === 'RECEIVED' ? 'paid' : o.status === 'PENDING' ? 'pending' : 'void'} label={o.status} />
@@ -222,17 +222,17 @@ function POList({ manage }: { manage: boolean }) {
             {viewing.items.map((i) => (
               <tr key={i.id}>
                 <td className="px-3 py-2">
-                  <p className="font-semibold text-ink text-[13px]">{i.name}</p>
-                  <p className="text-[11px] text-ink-subtle">{i.sku}</p>
+                  <p className="font-semibold text-ink text-sm">{i.name}</p>
+                  <p className="text-xs text-ink-subtle">{i.sku}</p>
                   {(i.expiryDate || i.batchNo) && (
-                    <p className="text-[11px] text-ink-muted">
+                    <p className="text-xs text-ink-muted">
                       lot {i.batchNo || '-'}{i.expiryDate ? ` · exp ${i.expiryDate}` : ''}
                     </p>
                   )}
                 </td>
                 <td className="px-3 py-2 tabular">
                   {fmtQty(i.qtyMilli)}
-                  {i.unitName && i.unitFactorMilli ? <span className="block text-[11px] text-ink-subtle">{fmtQty((i.qtyMilli / i.unitFactorMilli) * 1000)} × {packLabel({ name: i.unitName, factorMilli: i.unitFactorMilli })}</span> : null}
+                  {i.unitName && i.unitFactorMilli ? <span className="block text-xs text-ink-subtle">{fmtQty((i.qtyMilli / i.unitFactorMilli) * 1000)} × {packLabel({ name: i.unitName, factorMilli: i.unitFactorMilli })}</span> : null}
                 </td>
                 <td className="px-3 py-2 tabular text-ink-muted">{formatMoney(i.costCents)}</td>
                 <td className="px-3 py-2 tabular font-semibold">{formatMoney(i.lineTotalCents)}</td>
@@ -496,8 +496,8 @@ function TakeList({ manage }: { manage: boolean }) {
           {takes.map((t) => (
             <tr key={t.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px] tabular">{t.number}</p>
-                <p className="text-[11px] text-ink-subtle">{fmtDate(t.createdAt)}</p>
+                <p className="font-bold text-ink text-sm tabular">{t.number}</p>
+                <p className="text-xs text-ink-subtle">{fmtDate(t.createdAt)}</p>
               </td>
               <td className="px-3 py-2.5">
                 <StatusPill status={t.status === 'APPLIED' ? 'paid' : t.status === 'OPEN' ? 'pending' : 'void'} label={t.status} />
@@ -524,7 +524,7 @@ function TakeList({ manage }: { manage: boolean }) {
               const varianceMilli = countedMilli - i.expectedQtyMilli
               return (
                 <tr key={i.id}>
-                  <td className="px-3 py-2"><p className="font-semibold text-ink text-[13px]">{i.name}</p><p className="text-[11px] text-ink-subtle">{i.sku}</p></td>
+                  <td className="px-3 py-2"><p className="font-semibold text-ink text-sm">{i.name}</p><p className="text-xs text-ink-subtle">{i.sku}</p></td>
                   <td className="px-3 py-2 tabular text-ink-muted">{fmtQty(i.expectedQtyMilli)}</td>
                   <td className="px-3 py-2">
                     {manage && viewing.status === 'OPEN' ? (

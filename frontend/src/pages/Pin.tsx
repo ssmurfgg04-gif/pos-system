@@ -262,7 +262,7 @@ export function Pin() {
                   ))}
                 </div>
                 {grantNote && (
-                  <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-[12.5px] font-semibold text-paid-text mb-3">
+                  <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text mb-3">
                     {grantNote}
                   </div>
                 )}
@@ -452,13 +452,13 @@ export function ForgotPinPanel({
   if (state.step === 'request') {
     return (
       <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5 space-y-4">
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           Send a reset request for <span className="font-bold text-ink">{username}</span>, then the owner sets your
           new PIN from their till. Your till picks it up by itself.
         </p>
         {!(preselect?.username) && (
           <label className="block">
-            <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">Your login name</span>
+            <span className="block text-xs font-bold text-ink-muted uppercase tracking-wide mb-1">Your login name</span>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -480,7 +480,7 @@ export function ForgotPinPanel({
         >
           {busy ? <Spinner className="border-t-brand-ink" /> : 'Send reset request'}
         </button>
-        <p className="text-[11.5px] text-ink-subtle">
+        <p className="text-xs text-ink-subtle">
           Nothing is deleted and no money is touched, this only lets the owner set you a fresh PIN.
         </p>
         <button
@@ -496,7 +496,7 @@ export function ForgotPinPanel({
   if (grantDone) {
     return (
       <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5 space-y-4">
-        <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-[12.5px] font-semibold text-paid-text">
+        <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
           The owner just set your PIN. Go back and type it — you are in.
         </div>
         <button
@@ -512,31 +512,31 @@ export function ForgotPinPanel({
   return (
     <div className="bg-surface border border-line-strong rounded-card shadow-brutal p-5 space-y-4">
       {wifiCode ? (
-        <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-[12.5px] font-semibold text-paid-text">
+        <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
           The owner just approved you, the code arrived on this till over the WiFi.
           Type your new PIN below and you are in.
         </div>
       ) : (
-        <div className="bg-brand-soft border border-brand/30 rounded-input px-3 py-2.5 text-[12.5px] text-brand font-semibold">
+        <div className="bg-brand-soft border border-brand/30 rounded-input px-3 py-2.5 text-xs text-brand font-semibold">
           Request sent. Now call or message the owner — on their till they open{' '}
           <span className="font-bold">Settings → Team → PIN reset requests</span>, type a 4-digit PIN next to your name and tap{' '}<span className="font-bold">Approve</span>.
           Your till picks it up by itself.
         </div>
       )}
       <label className="block">
-        <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">The 8-digit code</span>
+        <span className="block text-xs font-bold text-ink-muted uppercase tracking-wide mb-1">The 8-digit code</span>
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
           inputMode="numeric"
           autoFocus={!wifiCode}
           placeholder="e.g. 48291305"
-          className="w-full min-h-12 rounded-input border border-line bg-surface px-3 text-lg font-mono tracking-widest text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
+          className="w-full min-h-12 rounded-input border border-line bg-surface px-3 text-xl font-mono tracking-widest text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
         />
       </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">New PIN</span>
+          <span className="block text-xs font-bold text-ink-muted uppercase tracking-wide mb-1">New PIN</span>
           <input
             ref={pinRef}
             value={pin}
@@ -548,7 +548,7 @@ export function ForgotPinPanel({
           />
         </label>
         <label className="block">
-          <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">Repeat PIN</span>
+          <span className="block text-xs font-bold text-ink-muted uppercase tracking-wide mb-1">Repeat PIN</span>
           <input
             value={pin2}
             onChange={(e) => setPin2(e.target.value.replace(/\D/g, '').slice(0, 4))}
@@ -571,7 +571,7 @@ export function ForgotPinPanel({
       >
         {busy ? <Spinner className="border-t-brand-ink" /> : 'Set my new PIN'}
       </button>
-      <p className="text-[11.5px] text-ink-subtle">
+      <p className="text-xs text-ink-subtle">
         The code works for 15 minutes, on this till only. Expired or mistyped past the retries? Ask the
         owner to tap Approve again, they'll get a fresh code for the same request.
       </p>

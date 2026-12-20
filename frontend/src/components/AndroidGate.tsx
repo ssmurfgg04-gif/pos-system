@@ -77,7 +77,7 @@ function Starting({ text, sub }: { text: string; sub?: string }) {
       <div className="text-center space-y-3">
         <div className="mx-auto w-10 h-10 border-4 border-line border-t-brand rounded-full animate-spin" aria-hidden />
         <p className="font-black text-ink">{text}</p>
-        {sub && <p className="text-[12.5px] text-ink-muted max-w-xs">{sub}</p>}
+        {sub && <p className="text-xs text-ink-muted max-w-xs">{sub}</p>}
       </div>
     </div>
   )
@@ -87,16 +87,16 @@ function ModeChooser({ onPick }: { onPick: (m: 'standalone' | 'terminal') => voi
   return (
     <div className={shell}>
       <div className={card}>
-        <h1 className="font-black text-ink text-lg">How will you use this phone?</h1>
+        <h1 className="font-black text-ink text-xl">How will you use this phone?</h1>
         <button type="button" onClick={() => onPick('standalone')} className={`${btn} bg-brand text-brand-ink flex-col py-3`}>
           <span className="inline-flex items-center gap-2"><Smartphone size={18} aria-hidden /> This phone is the till</span>
-          <span className="text-[12px] font-semibold opacity-90">Sell, keep stock and work offline right here. Syncs with your other tills.</span>
+          <span className="text-xs font-semibold opacity-90">Sell, keep stock and work offline right here. Syncs with your other tills.</span>
         </button>
         <button type="button" onClick={() => onPick('terminal')} className={`${btn} border-2 border-line-strong text-ink flex-col py-3`}>
           <span className="inline-flex items-center gap-2"><Wifi size={18} aria-hidden /> Connect to a till on this WiFi</span>
-          <span className="text-[12px] font-semibold text-ink-muted">A computer in the shop already runs LedgerPOS.</span>
+          <span className="text-xs font-semibold text-ink-muted">A computer in the shop already runs LedgerPOS.</span>
         </button>
-        <p className="text-[12px] text-ink-muted">You can change this later in Settings → System.</p>
+        <p className="text-xs text-ink-muted">You can change this later in Settings → System.</p>
       </div>
     </div>
   )
@@ -106,18 +106,18 @@ function TillError({ st }: { st: TillState }) {
   return (
     <div className={shell}>
       <div className={card}>
-        <div role="alert" className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-[13px] text-pending-text font-semibold">
+        <div role="alert" className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-sm text-pending-text font-semibold">
           <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden />
           <span>The till could not start on this phone. Your sales data is safe on the phone.</span>
         </div>
-        {st.error && <p className="text-[12px] text-ink-muted break-words font-mono">{st.error}</p>}
+        {st.error && <p className="text-xs text-ink-muted break-words font-mono">{st.error}</p>}
         <button type="button" onClick={() => LedgerTill.start()} className={`${btn} bg-brand text-brand-ink`}>
           <RotateCw size={16} aria-hidden /> Try again
         </button>
         <button type="button" onClick={() => LedgerTill.shareLogs()} className={`${btn} border-2 border-line-strong text-ink`}>
           <Send size={16} aria-hidden /> Send logs to support
         </button>
-        <p className="text-[12px] text-ink-muted">Phone: {st.manufacturer} ({st.abi}). Restarting the phone often helps.</p>
+        <p className="text-xs text-ink-muted">Phone: {st.manufacturer} ({st.abi}). Restarting the phone often helps.</p>
       </div>
     </div>
   )
@@ -129,18 +129,18 @@ export function BatteryHelp({ manufacturer, onDone }: { manufacturer: string; on
       <div className={card}>
         <div className="flex items-center gap-2">
           <BatteryWarning size={20} className="text-brand" aria-hidden />
-          <h1 className="font-black text-ink text-lg">Keep the till running</h1>
+          <h1 className="font-black text-ink text-xl">Keep the till running</h1>
         </div>
-        <p className="text-[13px] text-ink">
+        <p className="text-sm text-ink">
           Android may close LedgerPOS to save battery. Then sales stop syncing and the till takes time to reopen. Allow it to run in the background:
         </p>
         <button type="button" onClick={async () => { await LedgerTill.requestIgnoreBatteryOptimizations(); onDone() }} className={`${btn} bg-brand text-brand-ink`}>
           Allow background running
         </button>
-        <ol className="list-decimal pl-5 space-y-1 text-[12.5px] text-ink-muted">
+        <ol className="list-decimal pl-5 space-y-1 text-xs text-ink-muted">
           {oemBatteryTips(manufacturer).map((t) => <li key={t}>{t}</li>)}
         </ol>
-        <button type="button" onClick={onDone} className="w-full text-[12px] text-ink-muted underline">Later</button>
+        <button type="button" onClick={onDone} className="w-full text-xs text-ink-muted underline">Later</button>
       </div>
     </div>
   )

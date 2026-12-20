@@ -167,7 +167,7 @@ function LogoStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }
   }
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted flex items-center gap-2"><Store size={15} strokeWidth={2.25} aria-hidden />Shown on login, the topbar, and (optionally) printed receipts. PNG or JPEG.</p>
+      <p className="text-sm text-ink-muted flex items-center gap-2"><Store size={15} strokeWidth={2.25} aria-hidden />Shown on login, the topbar, and (optionally) printed receipts. PNG or JPEG.</p>
       <div className="flex gap-2">
         <Button variant="secondary" onClick={() => fileRef.current?.click()} disabled={busy}>
           {busy ? <Spinner /> : 'Upload logo'}
@@ -190,12 +190,12 @@ function ReceiptStep({ onSave, onNext, onBack, busy }: { onSave: (v: Record<stri
   return (
     <div className="space-y-3">
       <Field label="Message at the bottom of receipts"><Input value={footer} onChange={(e) => setFooter(e.target.value)} /></Field>
-      <p className="text-[14px] text-ink">Prices are in <strong>KES</strong>. You can change this later in Settings.</p>
-      <label className="min-h-11 flex items-center gap-2.5 text-[15px] text-ink cursor-pointer">
+      <p className="text-sm text-ink">Prices are in <strong>KES</strong>. You can change this later in Settings.</p>
+      <label className="min-h-11 flex items-center gap-2.5 text-base text-ink cursor-pointer">
         <input type="checkbox" checked={!vat} onChange={(e) => setVat(!e.target.checked)} className="w-5 h-5 accent-[#0047AB]" />
         My shop is not VAT-registered
       </label>
-      <p className="text-[13px] text-ink-muted">{vat ? 'Prices include 16% VAT, shown on each receipt.' : 'No VAT is added or shown on receipts.'}</p>
+      <p className="text-sm text-ink-muted">{vat ? 'Prices include 16% VAT, shown on each receipt.' : 'No VAT is added or shown on receipts.'}</p>
       <Nav onBack={onBack} nextLabel={busy ? 'Saving…' : 'Save & continue'} disabled={busy} onNext={async () => {
         if (await onSave({ receipt_footer: footer, currency_code: 'KES', currency_symbol: 'KES', tax_percent: vat ? '16' : '0' })) onNext()
       }} />
@@ -209,14 +209,14 @@ function PrinterStep({ onSave, onNext, onBack, busy }: { onSave: (v: Record<stri
   const [width, setWidth] = useState('80')
   return (
     <div className="space-y-3">
-      <p className="text-[14px] text-ink">Receipts can go to the customer on WhatsApp. No printer needed.</p>
+      <p className="text-sm text-ink">Receipts can go to the customer on WhatsApp. No printer needed.</p>
       <Button variant="primary" className="w-full" disabled={busy} onClick={async () => {
         if (await onSave({ printer_target: '' })) onNext()
       }}>
         Skip — share receipts on WhatsApp
       </Button>
       <details className="border border-line rounded-input p-3">
-        <summary className="min-h-11 flex items-center text-[14px] font-semibold text-ink cursor-pointer">I have a receipt printer</summary>
+        <summary className="min-h-11 flex items-center text-sm font-semibold text-ink cursor-pointer">I have a receipt printer</summary>
         <div className="space-y-3 pt-2">
           <Field label="Paper width">
             <Select value={width} onChange={(e) => setWidth(e.target.value)}>
@@ -224,7 +224,7 @@ function PrinterStep({ onSave, onNext, onBack, busy }: { onSave: (v: Record<stri
               <option value="58">58mm (narrow)</option>
             </Select>
           </Field>
-          <p className="text-[13px] text-ink-muted">Connect the printer later in Settings → Printer.</p>
+          <p className="text-sm text-ink-muted">Connect the printer later in Settings → Printer.</p>
           <Button variant="secondary" disabled={busy} onClick={async () => {
             if (await onSave({ printer_width: width })) onNext()
           }}>Save & continue</Button>
@@ -295,7 +295,7 @@ function StaffStep({ adminId, onNext, onBack, busy, setBusy }: { adminId: number
     <div className="space-y-3">
       {mustRotate ? (
         <>
-          <p className="text-[13px] text-ink-muted">
+          <p className="text-sm text-ink-muted">
             You're signed in as <strong className="text-ink">{user?.username}</strong>, set your own password + PIN:
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -304,11 +304,11 @@ function StaffStep({ adminId, onNext, onBack, busy, setBusy }: { adminId: number
           </div>
         </>
       ) : (
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           Signed in as <strong className="text-ink">{user?.username}</strong>, you're all set. Add your first cashier below, or open the shop now.
         </p>
       )}
-      <p className="text-[13px] text-ink-muted pt-1">First cashier (optional, they set their own password on first login):</p>
+      <p className="text-sm text-ink-muted pt-1">First cashier (optional, they set their own password on first login):</p>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Name"><Input value={cashierName} onChange={(e) => setCashierName(e.target.value)} placeholder="e.g. Brian" /></Field>
         <Field label="PIN"><Input value={cashierPin} onChange={(e) => setCashierPin(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="4 digits" /></Field>
@@ -330,7 +330,7 @@ function LanguagePicker() {
     <div className="flex gap-2" role="group" aria-label="Language / Lugha">
       {LANGS.map((l) => (
         <button key={l.code} type="button" aria-pressed={lang === l.code} onClick={() => setLang(l.code)}
-          className={`flex-1 min-h-11 rounded-input border text-[15px] font-semibold ${lang === l.code ? 'bg-brand-soft border-brand text-brand' : 'border-line-strong text-ink'}`}>
+          className={`flex-1 min-h-11 rounded-input border text-base font-semibold ${lang === l.code ? 'bg-brand-soft border-brand text-brand' : 'border-line-strong text-ink'}`}>
           {l.label}
         </button>
       ))}

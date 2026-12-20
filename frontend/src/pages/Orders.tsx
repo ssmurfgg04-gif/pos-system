@@ -161,7 +161,7 @@ export function Orders() {
           : (orders ? `${shown.length} shown` : 'Loading…')}
         actions={
           status !== 'RETURNS' ? (
-            <label className="flex items-center gap-2 text-[13px] font-semibold text-ink-muted cursor-pointer">
+            <label className="flex items-center gap-2 text-sm font-semibold text-ink-muted cursor-pointer">
               <input type="checkbox" checked={discrepancyOnly} onChange={(e) => setDiscrepancyOnly(e.target.checked)} className="w-4.5 h-4.5 accent-[#10B981]" />
               Discrepancies only
             </label>
@@ -221,13 +221,13 @@ export function Orders() {
             <Table head={['Number', 'Created', 'Order', 'Total', 'Method', 'By', 'Reason']}>
               {returns.map((r) => (
                 <tr key={r.id}>
-                  <td className="px-3 py-2.5 font-bold text-ink text-[13px] tabular">{r.number}</td>
-                  <td className="px-3 py-2.5 text-[11px] text-ink-subtle">{fmtDateTime(r.createdAt)}</td>
-                  <td className="px-3 py-2.5 tabular text-[13px] text-ink">{r.orderNumber}</td>
+                  <td className="px-3 py-2.5 font-bold text-ink text-sm tabular">{r.number}</td>
+                  <td className="px-3 py-2.5 text-xs text-ink-subtle">{fmtDateTime(r.createdAt)}</td>
+                  <td className="px-3 py-2.5 tabular text-sm text-ink">{r.orderNumber}</td>
                   <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(r.totalCents)}</td>
-                  <td className="px-3 py-2.5 text-[13px] text-ink-muted"><ReturnMethodLabel method={r.method} /></td>
-                  <td className="px-3 py-2.5 text-[13px] text-ink-muted">{r.createdByName}</td>
-                  <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-56 truncate" title={r.reason}>{r.reason || '-'}</td>
+                  <td className="px-3 py-2.5 text-sm text-ink-muted"><ReturnMethodLabel method={r.method} /></td>
+                  <td className="px-3 py-2.5 text-sm text-ink-muted">{r.createdByName}</td>
+                  <td className="px-3 py-2.5 text-sm text-ink-muted max-w-56 truncate" title={r.reason}>{r.reason || '-'}</td>
                 </tr>
               ))}
             </Table>
@@ -247,14 +247,14 @@ export function Orders() {
               return (
                 <tr key={o.id} className={o.discrepancy ? 'bg-pending-bg/50' : ''}>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-[13px] tabular">{o.number}</p>
-                    <p className="text-[11px] text-ink-subtle">{fmtDateTime(o.createdAt)}</p>
+                    <p className="font-bold text-ink text-sm tabular">{o.number}</p>
+                    <p className="text-xs text-ink-subtle">{fmtDateTime(o.createdAt)}</p>
                   </td>
                   <td className="px-3 py-2.5">
                     <StatusPill status={pill.status} label={pill.label} />
                     {owes && <p className="mt-1 text-xs text-ink-muted max-w-44 truncate" title={owes}>{owes}</p>}
                     {o.status === 'VOIDED' && o.voidReason && (
-                      <p className="mt-1 text-[11px] font-bold text-void-text max-w-44 truncate" title={o.voidReason}>
+                      <p className="mt-1 text-xs font-bold text-void-text max-w-44 truncate" title={o.voidReason}>
                         Void reason: {o.voidReason}
                       </p>
                     )}
@@ -267,7 +267,7 @@ export function Orders() {
                       <span className="block font-mono text-xs text-ink" title="Payment reference">{codes.join(', ')}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-[13px] text-ink-muted">{o.cashierName}</td>
+                  <td className="px-3 py-2.5 text-sm text-ink-muted">{o.cashierName}</td>
                   <td className="px-3 py-2.5 text-right">
                     <div className="flex items-center justify-end gap-1">
                       {canRecheck(o) && canSell && (
@@ -304,7 +304,7 @@ export function Orders() {
         {(status !== 'RETURNS' && (offset > 0 || hasMore)) && (
           <div className="flex items-center justify-between px-4 py-3 border-t-2 border-line">
             <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>← Newer</Button>
-            <span className="text-[12px] font-semibold text-ink-muted tabular">
+            <span className="text-xs font-semibold text-ink-muted tabular">
               {shown.length > 0 ? `${offset + 1}–${offset + shown.length}` : '0'}
             </span>
             <Button size="sm" variant="secondary" disabled={!hasMore} onClick={() => setOffset(offset + PAGE)}>Older →</Button>
@@ -475,7 +475,7 @@ function OrderDrawer({
       <div className="flex items-center gap-2 mb-3">
         <StatusPill {...orderPill(live)} />
         {owesLine(live) && <span className="text-sm text-ink-muted">{owesLine(live)}</span>}
-        <span className="text-ink-subtle text-[12px] ml-auto">{fmtDateTime(live.createdAt)}</span>
+        <span className="text-ink-subtle text-xs ml-auto">{fmtDateTime(live.createdAt)}</span>
       </div>
       {voidBlocked && hasReturn && onVoid && (
         <p className="mb-3 text-sm text-ink-muted">{voidBlocked}</p>
@@ -485,8 +485,8 @@ function OrderDrawer({
         {live.items.map((i) => (
           <tr key={i.id}>
             <td className="px-3 py-2">
-              <p className="font-semibold text-ink text-[13px]">{i.name}</p>
-              <p className="text-[11px] text-ink-subtle">{i.sku}</p>
+              <p className="font-semibold text-ink text-sm">{i.name}</p>
+              <p className="text-xs text-ink-subtle">{i.sku}</p>
             </td>
             <td className="px-3 py-2 tabular">{itemQtyLabel(i)}</td>
             <td className="px-3 py-2 tabular text-ink-muted">{centsToAmount(i.unitPriceCents)}</td>
@@ -512,12 +512,12 @@ function OrderDrawer({
         <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="tabular font-semibold">{centsToAmount(live.taxCents)}</span></div>
         <div className="flex justify-between border-t-2 border-line pt-1">
           <span className="font-bold">Total</span>
-          <span className="font-black tabular text-lg">{formatMoney(live.totalCents)}</span>
+          <span className="font-black tabular text-xl">{formatMoney(live.totalCents)}</span>
         </div>
         {canSeeProfit && live.status === 'PAID' && (() => {
           const p = saleProfit(live.totalCents, live.taxCents, live.items)
           return (
-            <div className="flex justify-between pt-1 text-[13px]" title="Total minus VAT minus the buying price of each item at the time of sale">
+            <div className="flex justify-between pt-1 text-sm" title="Total minus VAT minus the buying price of each item at the time of sale">
               <span className="text-ink-muted">Profit on this sale</span>
               {p.profitCents === null ? (
                 <span className="font-semibold text-pending-text">unknown, {p.uncostedLines} item{p.uncostedLines === 1 ? '' : 's'} without a buying price</span>
@@ -534,7 +534,7 @@ function OrderDrawer({
       {live.payments.map((p) => {
         const failed = p.status !== 'COMPLETED' && p.status !== 'PENDING' && p.status !== 'VOIDED'
         return (
-          <div key={p.id} className="mt-3 border-2 border-line rounded-input p-3 text-[13px]">
+          <div key={p.id} className="mt-3 border-2 border-line rounded-input p-3 text-sm">
             <div className="flex justify-between">
               <span className="font-bold"><PaymentLabel method={p.method} /> <span className="text-ink-subtle font-normal">({p.mode || '-'})</span></span>
               <StatusPill status={p.status === 'COMPLETED' ? 'paid' : p.status === 'PENDING' ? 'pending' : p.status === 'VOIDED' ? 'void' : 'danger'} label={p.status} />
@@ -562,12 +562,12 @@ function OrderDrawer({
 
       {giftCards && giftCards.length > 0 && (
         <div className="mt-3">
-          <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Gift cards minted</p>
+          <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Gift cards minted</p>
           <div className="flex flex-wrap gap-2">
             {giftCards.map((g) => (
               <span
                 key={g.id}
-                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-pill border-2 border-line-strong bg-surface text-[12px] font-bold"
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-pill border-2 border-line-strong bg-surface text-xs font-bold"
                 title={g.status === 'ACTIVE' ? 'Redeemable, credit the code to a customer from their profile' : 'Already redeemed to store credit'}
               >
                 <span className="font-mono tracking-wider text-ink">{g.code}</span>
@@ -580,7 +580,7 @@ function OrderDrawer({
       )}
 
       {live.voidReason && (
-        <div className="mt-3 flex items-start gap-2 text-[13px] font-bold text-void-text bg-void-bg border-2 border-void-text/30 rounded-input p-3">
+        <div className="mt-3 flex items-start gap-2 text-sm font-bold text-void-text bg-void-bg border-2 border-void-text/30 rounded-input p-3">
           <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
           <span>
             Voided{live.voidedAt ? ` ${fmtDateTime(live.voidedAt)}` : ''}, reason: {live.voidReason}
@@ -608,7 +608,7 @@ function OrderDrawer({
 
       <div className="mt-4 border-t-2 border-line pt-3">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-[12px] uppercase font-bold text-ink-muted flex items-center gap-1.5">
+          <p className="text-xs uppercase font-bold text-ink-muted flex items-center gap-1.5">
             <Briefcase size={13} strokeWidth={2.5} aria-hidden />
             Fulfilment jobs
           </p>
@@ -617,19 +617,19 @@ function OrderDrawer({
           )}
         </div>
         {(live.jobs ?? []).length === 0 ? (
-          <p className="text-[12px] text-ink-subtle">
+          <p className="text-xs text-ink-subtle">
             No jobs yet{canAssign && live.status === 'PAID' ? ', create one to route this sale to a designer or the branding team.' : '.'}
           </p>
         ) : (
           <ul className="space-y-1.5">
             {(live.jobs ?? []).map((j: DesignJob) => (
-              <li key={j.id} className="flex items-center gap-2 text-[13px] bg-surface-muted border border-line rounded-input px-2.5 py-1.5">
+              <li key={j.id} className="flex items-center gap-2 text-sm bg-surface-muted border border-line rounded-input px-2.5 py-1.5">
                 <StatusPill
                   status={j.status === 'delivered' ? 'paid' : j.status === 'ready' ? 'info' : j.status === 'in_progress' ? 'pending' : 'void'}
                   label={j.status.replace('_', ' ')}
                 />
                 <span className="font-semibold text-ink truncate flex-1">{j.title}</span>
-                <span className="text-ink-subtle text-[12px]">{j.assigneeName || 'unassigned'}</span>
+                <span className="text-ink-subtle text-xs">{j.assigneeName || 'unassigned'}</span>
               </li>
             ))}
           </ul>
@@ -637,16 +637,16 @@ function OrderDrawer({
       </div>
 
       <div className="mt-4 border-t-2 border-line pt-3">
-        <p className="text-[12px] uppercase font-bold text-ink-muted mb-2 flex items-center gap-1.5">
+        <p className="text-xs uppercase font-bold text-ink-muted mb-2 flex items-center gap-1.5">
           <History size={13} strokeWidth={2.5} aria-hidden />
           Activity
         </p>
         {events.length === 0 ? (
-          <p className="text-[12px] text-ink-subtle">Job moves, WhatsApp contacts and notes will appear here.</p>
+          <p className="text-xs text-ink-subtle">Job moves, WhatsApp contacts and notes will appear here.</p>
         ) : (
           <ol className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
             {events.map((e) => (
-              <li key={e.id} className="text-[12.5px] flex gap-2">
+              <li key={e.id} className="text-xs flex gap-2">
                 <span className="text-ink-subtle tabular shrink-0">{fmtTime(e.createdAt)}</span>
                 <span className="text-ink-muted flex-1">
                   {e.kind === 'whatsapp' && <MessageCircle size={12} strokeWidth={2.5} className="inline mr-1 text-paid-text" aria-hidden />}
@@ -663,13 +663,13 @@ function OrderDrawer({
         <Modal open onClose={() => setContact(null)} title="Contact customer on WhatsApp" size="sm"
           footer={<Button variant="primary" onClick={() => setContact(null)}>Close</Button>}>
           <div className="space-y-3">
-            <p className="text-[13px] text-ink-muted">
+            <p className="text-sm text-ink-muted">
               Ready for pickup, message to <span className="font-bold text-ink">{contact.phone}</span>:
             </p>
-            <p className="bg-surface-muted border border-line rounded-input px-3 py-2.5 text-[13px] text-ink select-all">
+            <p className="bg-surface-muted border border-line rounded-input px-3 py-2.5 text-sm text-ink select-all">
               {contact.message}
             </p>
-            <p className="text-[11.5px] text-ink-subtle">
+            <p className="text-xs text-ink-subtle">
               WhatsApp opens straight to this customer with the draft typed (in the desktop app or the
               browser, whichever this machine answers). Review it, attach the receipt image if you like,
               and press send there. The contact attempt is already on the activity timeline; the app never
@@ -767,7 +767,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
           </Field>
           <Field label="Priority">
             <select value={priority} onChange={(e) => setPriority(e.target.value)}
-              className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-[13px]">
+              className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-sm">
               <option value="normal">Normal</option>
               <option value="high">High</option>
               <option value="low">Low</option>
@@ -776,7 +776,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
         </div>
         <Field label="Assign to">
           <select value={assigneeId} onChange={(e) => setAssigneeId(Number(e.target.value))}
-            className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-[13px]">
+            className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-sm">
             <option value={0}>Unassigned (queue)</option>
             {staff.map((m) => (
               <option key={m.id} value={m.id}>{m.fullName || String(m.id)}{m.roleName ? `, ${m.roleName}` : ''}</option>
@@ -817,7 +817,7 @@ function SettleModal({ order, onClose, onDone }: { order: Order; onClose: () => 
         <Button variant="primary" onClick={go} disabled={busy || !valid}>Settle {formatMoney(order.totalCents)}</Button>
       </>
     }>
-      <p className="text-[13px] text-ink-muted mb-3">
+      <p className="text-sm text-ink-muted mb-3">
         Owed <strong className="text-danger-text">{formatMoney(order.totalCents)}</strong>, settling marks the order paid and clears the tab.
       </p>
       <Tabs
@@ -911,7 +911,7 @@ function ManualModal({ order, onClose, onDone }: { order: Order; onClose: () => 
         value={code}
         onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
         placeholder="NLJ7RT61SV"
-        className="tabular tracking-widest font-bold text-center text-lg"
+        className="tabular tracking-widest font-bold text-center text-xl"
         autoFocus
       />
       {error && <p role="alert" className="text-danger-text text-sm font-semibold mt-2">{error}</p>}
@@ -1055,8 +1055,8 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
             {items.map((i) => (
               <tr key={i.id}>
                 <td className="px-3 py-2">
-                  <p className="font-semibold text-ink text-[13px]">{i.name}</p>
-                  <p className="text-[11px] text-ink-subtle">{i.sku}</p>
+                  <p className="font-semibold text-ink text-sm">{i.name}</p>
+                  <p className="text-xs text-ink-subtle">{i.sku}</p>
                 </td>
                 <td className="px-3 py-2 tabular text-ink-muted">{itemQtyLabel(i)}{i.unitName ? ` = ${fmtQty(i.qtyMilli)}` : ''}</td>
                 <td className="px-3 py-2 tabular text-ink-muted">{centsToAmount(i.unitPriceCents)}</td>
@@ -1092,7 +1092,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
               <select
                 value={customerId}
                 onChange={(e) => setCustomerId(Number(e.target.value))}
-                className="w-full min-h-10 px-3 bg-surface border border-line-strong rounded-input text-ink text-[13px]"
+                className="w-full min-h-10 px-3 bg-surface border border-line-strong rounded-input text-ink text-sm"
                 aria-label="Customer to credit"
               >
                 <option value={0}>{customers === null ? 'Loading customers…' : 'Pick a customer…'}</option>
@@ -1100,7 +1100,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
                   <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}{c.active ? '' : ' (inactive)'}</option>
                 ))}
               </select>
-              <p className="text-[11.5px] text-ink-subtle">Refund lands as store credit the customer can spend.</p>
+              <p className="text-xs text-ink-subtle">Refund lands as store credit the customer can spend.</p>
             </div>
           )}
 
@@ -1110,7 +1110,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
 
           <div className="flex justify-between border-t-2 border-line pt-2 text-sm">
             <span className="font-bold">Total refund</span>
-            <span className="font-black tabular text-lg">{formatMoney(refundCents)}</span>
+            <span className="font-black tabular text-xl">{formatMoney(refundCents)}</span>
           </div>
 
           {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}

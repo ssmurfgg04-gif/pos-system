@@ -15,8 +15,8 @@ export function AndroidTillPanel() {
   }, [])
   if (!isAndroidApp() || !st) return null
   const standalone = st.mode === 'standalone'
-  const row = 'flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]'
-  const b = 'px-3 min-h-10 rounded-input border-2 border-line-strong font-bold text-[12.5px]'
+  const row = 'flex items-center justify-between gap-3 py-2 border-b border-line text-sm'
+  const b = 'px-3 min-h-10 rounded-input border-2 border-line-strong font-bold text-xs'
 
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-1">
@@ -35,7 +35,7 @@ export function AndroidTillPanel() {
       {standalone && (
         <>
           <label className={row}>
-            <span>Let other devices on the WiFi use this till<br /><span className="text-ink-muted text-[12px]">Off by default. Restarts the till.</span></span>
+            <span>Let other devices on the WiFi use this till<br /><span className="text-ink-muted text-xs">Off by default. Restarts the till.</span></span>
             <input type="checkbox" checked={st.lan} onChange={async (e) => { setSt(await LedgerTill.setOptions({ lan: e.target.checked })); await LedgerTill.restart() }} />
           </label>
           <label className={row}>
@@ -43,13 +43,13 @@ export function AndroidTillPanel() {
             <input type="checkbox" checked={st.startOnBoot} onChange={async (e) => setSt(await LedgerTill.setOptions({ startOnBoot: e.target.checked }))} />
           </label>
           <div className={row}>
-            <span>Bluetooth receipt printer<br /><span className="text-ink-muted text-[12px]">{st.btPrinter ? `${st.btPrinter} — set Printer target to ${st.bridgeTarget}` : 'Pair it in Android Bluetooth settings first'}</span></span>
+            <span>Bluetooth receipt printer<br /><span className="text-ink-muted text-xs">{st.btPrinter ? `${st.btPrinter} — set Printer target to ${st.bridgeTarget}` : 'Pair it in Android Bluetooth settings first'}</span></span>
             <button className={b} type="button" onClick={async () => {
               try { const r = await LedgerTill.listPairedPrinters(); setPrinters(r.devices); if (!r.enabled) setMsg('Turn Bluetooth on first.') } catch (e) { setMsg(String(e)) }
             }}>Choose</button>
           </div>
           {printers && printers.map((p) => (
-            <button key={p.address} type="button" className="block w-full text-left py-2 text-[13px] underline" onClick={async () => {
+            <button key={p.address} type="button" className="block w-full text-left py-2 text-sm underline" onClick={async () => {
               setSt(await LedgerTill.setOptions({ btPrinter: p.address }))
               setPrinters(null)
               setMsg(`Printer saved. In Printer settings set the target to ${st.bridgeTarget}, save, then Test print.`)
@@ -60,7 +60,7 @@ export function AndroidTillPanel() {
             <span>Battery: {st.batteryOptimized ? 'Android may stop the till' : 'allowed to run in background'}</span>
             <button className={b} type="button" onClick={() => LedgerTill.requestIgnoreBatteryOptimizations()}>Fix</button>
           </div>
-          <details className="py-2 text-[12.5px] text-ink-muted">
+          <details className="py-2 text-xs text-ink-muted">
             <summary className="cursor-pointer font-bold text-ink">Till keeps closing? Steps for {st.manufacturer}</summary>
             <ol className="list-decimal pl-5 space-y-1 pt-1">{oemBatteryTips(st.manufacturer).map((t) => <li key={t}>{t}</li>)}</ol>
             <button className="underline pt-1" type="button" onClick={() => LedgerTill.openAppSettings()}>Open app settings</button>
@@ -71,7 +71,7 @@ export function AndroidTillPanel() {
           </div>
         </>
       )}
-      {msg && <p role="status" className="text-[12.5px] text-ink pt-2">{msg}</p>}
+      {msg && <p role="status" className="text-xs text-ink pt-2">{msg}</p>}
     </div>
   )
 }

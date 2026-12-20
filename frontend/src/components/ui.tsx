@@ -28,8 +28,8 @@ const buttonVariants: Record<ButtonVariant, string> = {
 
 const buttonSizes: Record<ButtonSize, string> = {
   sm: 'min-h-11 md:min-h-9 px-3 text-sm',
-  md: 'min-h-11 px-4 text-[15px]',
-  lg: 'min-h-14 px-6 text-lg',
+  md: 'min-h-11 px-4 text-base',
+  lg: 'min-h-14 px-6 text-xl',
 }
 
 export function Button({
@@ -70,8 +70,8 @@ export function Card({
       {(title || actions) && (
         <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
           <div>
-            <h2 className="text-[15px] font-bold text-ink leading-tight">{title}</h2>
-            {sub && <p className="text-[13px] text-ink-muted mt-0.5">{sub}</p>}
+            <h2 className="text-base font-bold text-ink leading-tight">{title}</h2>
+            {sub && <p className="text-sm text-ink-muted mt-0.5">{sub}</p>}
           </div>
           {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </header>
@@ -132,7 +132,7 @@ export function Modal({
       >
         {title && (
           <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-line">
-            <h2 className="text-lg font-bold text-ink">{title}</h2>
+            <h2 className="text-xl font-bold text-ink">{title}</h2>
             <button
               onClick={onClose}
               aria-label="Close"
@@ -154,7 +154,7 @@ export function Modal({
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="block text-[13px] font-semibold text-ink-muted mb-1">{label}</span>
+      <span className="block text-sm font-semibold text-ink-muted mb-1">{label}</span>
       {children}
       {hint && <span className="block text-xs text-ink-subtle mt-1">{hint}</span>}
     </label>
@@ -270,7 +270,7 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
         <thead>
           <tr className="border-b-2 border-line-strong bg-surface-muted sticky top-0 z-10">
             {head.map((h, i) => (
-              <th key={i} className="text-left px-3 py-2.5 text-[12px] uppercase tracking-wide font-bold text-ink-muted whitespace-nowrap">
+              <th key={i} className="text-left px-3 py-2.5 text-xs uppercase tracking-wide font-bold text-ink-muted whitespace-nowrap">
                 {h}
               </th>
             ))}
@@ -618,7 +618,7 @@ function DialogView({ req }: { req: DialogRequest }) {
           </>
         }
       >
-        {req.body && <p className="text-[15px] text-ink-muted whitespace-pre-line">{req.body}</p>}
+        {req.body && <p className="text-base text-ink-muted whitespace-pre-line">{req.body}</p>}
         {req.kind === 'text' && (
           <form
             id={formId}
@@ -666,7 +666,7 @@ export function ToastHost() {
           </span>
           <div className="min-w-0">
             <p className="font-bold text-ink text-sm">{t.title}</p>
-            {t.body && <p className="text-[13px] text-ink-muted break-words">{t.body}</p>}
+            {t.body && <p className="text-sm text-ink-muted break-words">{t.body}</p>}
           </div>
         </div>
       ))}
@@ -711,8 +711,8 @@ export class ErrorBoundary extends React.Component<
           </span>
           <div>
             <p className="font-bold text-ink">This panel hit a snag</p>
-            <p className="text-[12px] text-ink-muted mt-1 max-w-[280px]">{error.message || 'Unexpected error'}</p>
-            <p className="text-[11px] text-ink-subtle mt-1">The rest of the POS keeps working, your cart is safe.</p>
+            <p className="text-xs text-ink-muted mt-1 max-w-[280px]">{error.message || 'Unexpected error'}</p>
+            <p className="text-xs text-ink-subtle mt-1">The rest of the POS keeps working, your cart is safe.</p>
           </div>
           <div className="flex gap-2">
             <Button size="sm" variant="primary" onClick={this.reset}>Try again</Button>
@@ -728,9 +728,9 @@ export class ErrorBoundary extends React.Component<
             <AlertTriangle size={26} strokeWidth={2.25} />
           </span>
           <div>
-            <p className="font-extrabold text-ink text-lg">Something went wrong</p>
-            <p className="text-[13px] text-ink-muted mt-1">{error.message || 'An unexpected error occurred.'}</p>
-            <p className="text-[12px] text-ink-subtle mt-2">
+            <p className="font-extrabold text-ink text-xl">Something went wrong</p>
+            <p className="text-sm text-ink-muted mt-1">{error.message || 'An unexpected error occurred.'}</p>
+            <p className="text-xs text-ink-subtle mt-2">
               Completed sales are safe on the server. If this keeps happening, note the message above and reload.
             </p>
           </div>

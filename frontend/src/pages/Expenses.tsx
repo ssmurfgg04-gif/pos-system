@@ -88,15 +88,15 @@ export function Expenses() {
           <Table head={['Number', 'Date', 'Type', 'Amount', 'Method', 'Reference', 'Note', 'By', 'Created']}>
             {rows.map((e) => (
               <tr key={e.id}>
-                <td className="px-3 py-2.5 font-bold text-ink text-[13px] tabular">{e.number}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted tabular">{e.spentOn}</td>
-                <td className="px-3 py-2.5 font-semibold text-ink text-[13px]">{e.typeName}</td>
+                <td className="px-3 py-2.5 font-bold text-ink text-sm tabular">{e.number}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted tabular">{e.spentOn}</td>
+                <td className="px-3 py-2.5 font-semibold text-ink text-sm">{e.typeName}</td>
                 <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(e.amountCents)}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted"><MethodLabel method={e.method} /></td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.reference || '-'}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-52 truncate" title={e.note}>{e.note || '-'}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.createdByName}</td>
-                <td className="px-3 py-2.5 text-[11px] text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted"><MethodLabel method={e.method} /></td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{e.reference || '-'}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted max-w-52 truncate" title={e.note}>{e.note || '-'}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{e.createdByName}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
               </tr>
             ))}
           </Table>

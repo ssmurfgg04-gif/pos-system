@@ -25,7 +25,7 @@ export function EtimsReceiptBlock({ stamp }: { stamp: EtimsStamp }) {
 
   if (stamp.status !== 'signed') {
     return (
-      <p className="text-center text-[10px] text-ink-muted">
+      <p className="text-center text-xs text-ink-muted">
         {stamp.status === 'failed' ? 'KRA eTIMS: not signed yet, the shop will resend' : 'KRA eTIMS: sending to KRA…'}
       </p>
     )
@@ -37,7 +37,7 @@ export function EtimsReceiptBlock({ stamp }: { stamp: EtimsStamp }) {
     </div>
   )
   return (
-    <div className="text-[10px] leading-snug" aria-label="KRA eTIMS details">
+    <div className="text-xs leading-snug" aria-label="KRA eTIMS details">
       <p className="text-center font-bold tracking-wide">SCU INFORMATION</p>
       {row('Date', fmtSdcDate(stamp.sdcDateTime))}
       {row('SCU ID', stamp.sdcId)}

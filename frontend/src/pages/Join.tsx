@@ -100,11 +100,11 @@ export function Join() {
               autoFocus
               rows={2}
               placeholder="Paste the join link here"
-              className="w-full min-h-11 rounded-input border-2 border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none font-mono text-[12px]"
+              className="w-full min-h-11 rounded-input border-2 border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none font-mono text-xs"
             />
           </Field>
           {linkHint && (
-            <p className="text-[12px] text-ink-subtle">Link detected: {linkHint}</p>
+            <p className="text-xs text-ink-subtle">Link detected: {linkHint}</p>
           )}
           <Field label="Your name">
             <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Brian" />
@@ -135,7 +135,7 @@ export function Join() {
         </form>
 
         {joined && (
-          <div className="mt-4 bg-paid-bg border-2 border-paid-text/40 rounded-card p-4 text-[13px] font-semibold text-paid-text">
+          <div className="mt-4 bg-paid-bg border-2 border-paid-text/40 rounded-card p-4 text-sm font-semibold text-paid-text">
             Joined {joined.storeName || joined.teamCode} as {joined.roleName}. Syncing the shop…
           </div>
         )}

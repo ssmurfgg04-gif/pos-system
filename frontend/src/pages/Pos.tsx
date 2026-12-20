@@ -450,7 +450,7 @@ export function Pos() {
               <ShoppingCart size={17} strokeWidth={2.25} aria-hidden />
               {formatMoneyCompact(totals.total)}
               {cart.lines.length > 0 && (
-                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-[13px] md:text-[11px] font-bold flex items-center justify-center border-2 border-surface tabular">
+                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-sm font-bold flex items-center justify-center border-2 border-surface tabular">
                   {fmtQty(totals.count * 1000)}
                 </span>
               )}
@@ -559,15 +559,15 @@ export function Pos() {
               className="w-full min-h-14 px-4 rounded-input bg-brand text-white font-bold flex items-center gap-3 shadow-brutal-brand active:bg-brand-strong"
             >
               <span className="flex flex-col items-start leading-tight">
-                <span className="text-[13px] font-semibold opacity-90">{tr('cart.items', { n: fmtQty(totals.count * 1000) })}</span>
-                <span className="text-[18px] tabular">{formatMoney(totals.total)}</span>
+                <span className="text-sm font-semibold opacity-90">{tr('cart.items', { n: fmtQty(totals.count * 1000) })}</span>
+                <span className="text-xl tabular">{formatMoney(totals.total)}</span>
               </span>
-              <span className="ml-auto text-[17px] inline-flex items-center gap-1">{tr('cart.charge')} →</span>
+              <span className="ml-auto text-base inline-flex items-center gap-1">{tr('cart.charge')} →</span>
             </button>
             <button
               type="button"
               onClick={() => setSheetOpen(true)}
-              className="w-full min-h-11 text-[14px] font-semibold text-brand underline"
+              className="w-full min-h-11 text-sm font-semibold text-brand underline"
             >
               {tr('cart.title')} ({fmtQty(totals.count * 1000)})
             </button>
@@ -625,7 +625,7 @@ function CategoryChip({ active, onClick, children }: { active: boolean; onClick:
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`min-h-11 md:min-h-9 px-4 rounded-pill border font-semibold text-[13px] whitespace-nowrap transition-colors ${
+      className={`min-h-11 md:min-h-9 px-4 rounded-pill border font-semibold text-sm whitespace-nowrap transition-colors ${
         active ? 'bg-brand border-brand text-white' : 'bg-surface text-ink-muted border-line hover:text-ink hover:border-line-strong'
       }`}
     >
@@ -677,9 +677,9 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }}
         placeholder="0.5"
         aria-label={`${p.name} quantity in ${unitLabel(p.unit)}`}
-        className="w-14 min-w-0 bg-transparent text-center font-bold text-[13px] tabular text-ink placeholder:text-ink-subtle/50 outline-none"
+        className="w-14 min-w-0 bg-transparent text-center font-bold text-sm tabular text-ink placeholder:text-ink-subtle/50 outline-none"
       />
-      <span className="text-[12px] md:text-[10px] font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
+      <span className="text-sm font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
       {scaleSet && (
         <button
           onClick={weigh}
@@ -789,15 +789,15 @@ function ProductRow({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
         <ProductPhoto p={p} />
       </div>
       <button onClick={onAdd} disabled={out} className="flex-1 min-w-0 text-left">
-        <p className="font-semibold text-[13px] text-ink leading-snug truncate">{p.name}</p>
-        <p className="text-[13px] md:text-[11px] text-ink-subtle">{p.sku || p.categoryName}</p>
+        <p className="font-semibold text-sm text-ink leading-snug truncate">{p.name}</p>
+        <p className="text-sm text-ink-subtle">{p.sku || p.categoryName}</p>
       </button>
       {p.trackStock && (
-        <span className={`text-[12px] md:text-[10px] font-bold tabular whitespace-nowrap px-1.5 py-0.5 rounded-pill ${out ? 'bg-danger-bg text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'}`}>
+        <span className={`text-sm font-bold tabular whitespace-nowrap px-1.5 py-0.5 rounded-pill ${out ? 'bg-danger-bg text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'}`}>
           {out ? 'OUT' : `${fmtQty(p.stockQtyMilli)}${p.unit ? ` ${p.unit}` : ''} left`}
         </span>
       )}
-      <span className={`font-bold text-[14px] tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
+      <span className={`font-bold text-sm tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
       {inCart ? (
         <div className="flex items-center rounded-pill border border-brand overflow-hidden h-11 md:h-8 bg-brand-soft shrink-0" role="group" aria-label={`${p.name} quantity in cart`}>
           <button
@@ -807,7 +807,7 @@ function ProductRow({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
           >
             <Minus size={13} strokeWidth={3} aria-hidden />
           </button>
-          <span className="w-10 text-center font-extrabold text-brand text-[13px] tabular" aria-live="polite">{fmtQty(qty)}</span>
+          <span className="w-10 text-center font-extrabold text-brand text-sm tabular" aria-live="polite">{fmtQty(qty)}</span>
           <button
             onClick={onInc}
             aria-label={`Increase ${p.name} quantity`}

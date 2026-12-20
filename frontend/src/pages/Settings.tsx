@@ -325,7 +325,7 @@ export function Settings() {
 
         {tab === 'payments' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 flex flex-wrap items-start justify-between gap-2 bg-surface-muted border-2 border-line rounded-input p-3 text-[13px] text-ink-muted">
+            <div className="sm:col-span-2 flex flex-wrap items-start justify-between gap-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
               <p className="min-w-56 flex-1">
                 <strong className="text-ink inline-flex items-center gap-1.5"><Smartphone size={15} strokeWidth={2.25} aria-hidden />M-Pesa payments.</strong>{' '}
                 Every shop is paid on its own numbers. Set them below; nothing secret is stored on this machine.
@@ -364,7 +364,7 @@ export function Settings() {
 
         {tab === 'printer' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-[13px] text-ink-muted">
+            <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
               <p>Network thermal printers: <code className="font-mono text-ink">tcp://192.168.1.200:9100</code>. USB: <code className="font-mono text-ink">file:///dev/usb/lp0</code>. Leave blank to disable printing (receipts remain printable from the browser).</p>
             </div>
             <Field label="Printer target">
@@ -441,7 +441,7 @@ export function Settings() {
 
         {tab === 'system' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-[13px] text-ink-muted">
+            <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
               <p><strong className="text-ink">Backups.</strong> A consistent snapshot of the database is written to the
               <code className="font-mono text-ink"> backups/</code> folder daily at 02:00 (SQLite <code className="font-mono text-ink">VACUUM INTO</code>, 
               safe while sales are running). Copy the folder to a USB drive or cloud folder for off-site protection.</p>
@@ -500,11 +500,11 @@ export function Settings() {
                 queue, money/stock projection drift. The SmartPOS health
                 page idea, condensed into one read-only panel. */}
             <div className="sm:col-span-2">
-              <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">System health</p>
+              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">System health</p>
               {!health ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : (
-                <div className="border-2 border-line rounded-input overflow-hidden text-[13px]">
+                <div className="border-2 border-line rounded-input overflow-hidden text-sm">
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
                     <span className="text-ink-muted flex-1">Database schema</span>
                     <span className="font-bold tabular text-ink">v{health.schemaVersion}</span>
@@ -519,7 +519,7 @@ export function Settings() {
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
                     <span className="text-ink-muted flex-1">Sync queue</span>
                     <span className="tabular text-ink font-bold">{health.outboxPending}</span>
-                    <span className="text-[11px] text-ink-subtle">pending</span>
+                    <span className="text-xs text-ink-subtle">pending</span>
                     {(health.outboxFailed > 0 || health.deadLetters > 0) && (
                       <StatusPill status="danger" label={`${health.outboxFailed} failing · ${health.deadLetters} dead`} />
                     )}
@@ -540,10 +540,10 @@ export function Settings() {
                   </div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
                     <span className="text-ink-muted flex-1">Latest snapshot</span>
-                    <span className="font-mono text-[11px] text-ink truncate max-w-48">{health.lastBackupFile || 'none yet'}</span>
+                    <span className="font-mono text-xs text-ink truncate max-w-48">{health.lastBackupFile || 'none yet'}</span>
                   </div>
                   {(health.customerDriftCount > 0 || health.stockDriftCount > 0) && (
-                    <div className="px-3 py-2 bg-danger-bg text-[11.5px] text-danger-text whitespace-pre-wrap">
+                    <div className="px-3 py-2 bg-danger-bg text-xs text-danger-text whitespace-pre-wrap">
                       {[...(health.customerDrift ?? []), ...(health.stockDrift ?? [])].slice(0, 8).join('\n')}
                     </div>
                   )}
@@ -551,7 +551,7 @@ export function Settings() {
               )}
             </div>
             <div className="sm:col-span-2">
-              <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Stored snapshots</p>
+              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Stored snapshots</p>
               {!backups ? (
                 <div className="py-6 flex justify-center"><Spinner /></div>
               ) : backups.length === 0 ? (
@@ -560,21 +560,21 @@ export function Settings() {
                 <Table head={['Snapshot', 'Size', 'When']}>
                   {backups.map((b) => (
                     <tr key={b.file}>
-                      <td className="px-3 py-2 font-mono text-[12px] text-ink">{b.file}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-ink">{b.file}</td>
                       <td className="px-3 py-2 tabular text-ink-muted">{(b.bytes / 1024).toFixed(0)} KB</td>
-                      <td className="px-3 py-2 text-[12px] text-ink-subtle">{fmtDateTime(b.at)}</td>
+                      <td className="px-3 py-2 text-xs text-ink-subtle">{fmtDateTime(b.at)}</td>
                     </tr>
                   ))}
                 </Table>
               )}
             </div>
-            <p className="sm:col-span-2 text-[12px] text-ink-subtle flex items-start gap-1.5">
+            <p className="sm:col-span-2 text-xs text-ink-subtle flex items-start gap-1.5">
               <HardDriveDownload size={13} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
               Snapshots are full SQLite databases, copy the backups folder anywhere and the app can restore from it directly.
             </p>
             <div className="sm:col-span-2 border-t-2 border-line pt-3">
-              <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Software updates</p>
-              <p className="text-[12px] text-ink-subtle mb-2 flex items-start gap-1.5">
+              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Software updates</p>
+              <p className="text-xs text-ink-subtle mb-2 flex items-start gap-1.5">
                 <ShieldCheck size={13} strokeWidth={2.5} className="shrink-0 mt-0.5 text-paid-text" aria-hidden />
                 Updating only swaps the app file, every sale, product and setting on this machine stays
                 exactly as it is. No re-uploading, no data entry, ever.
@@ -583,8 +583,8 @@ export function Settings() {
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : update.updateAvailable ? (
                 <div className="space-y-2">
-                  <p className="text-[13px] font-bold text-pending-text">Version {update.latest} is ready (this box: {update.current || 'dev'}).</p>
-                  {update.notes && <p className="text-[12px] text-ink-muted whitespace-pre-wrap">{update.notes.slice(0, 500)}</p>}
+                  <p className="text-sm font-bold text-pending-text">Version {update.latest} is ready (this box: {update.current || 'dev'}).</p>
+                  {update.notes && <p className="text-xs text-ink-muted whitespace-pre-wrap">{update.notes.slice(0, 500)}</p>}
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="primary" disabled={updating} onClick={async () => {
                       setUpdating(true)
@@ -636,7 +636,7 @@ export function Settings() {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <p className="text-[13px] text-ink-muted">Up to date{update.latest ? ` (${update.latest})` : ''}.</p>
+                  <p className="text-sm text-ink-muted">Up to date{update.latest ? ` (${update.latest})` : ''}.</p>
                   <Button size="sm" variant="ghost" disabled={updating} onClick={async () => {
                     setUpdating(true)
                     try {
@@ -651,7 +651,7 @@ export function Settings() {
                   </Button>
                 </div>
               )}
-              {update && update.lastError && <p className="text-[12px] text-danger-text mt-1">Last check error: {update.lastError}</p>}
+              {update && update.lastError && <p className="text-xs text-danger-text mt-1">Last check error: {update.lastError}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="ghost" disabled={undoing} onClick={async () => {
                   if (!(await askConfirm({
@@ -688,12 +688,12 @@ export function Settings() {
                 }}>
                   {undoing ? <Spinner /> : <><Undo2 size={14} strokeWidth={2.5} aria-hidden />Undo last update</>}
                 </Button>
-                <span className="text-[11px] text-ink-subtle">Restores data + app from the automatic pre-update archive.</span>
+                <span className="text-xs text-ink-subtle">Restores data + app from the automatic pre-update archive.</span>
               </div>
             </div>
             <div className="sm:col-span-2 border-t-2 border-line pt-3">
-              <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Off-site backup (encrypted, automatic)</p>
-              <p className="text-[13px] text-ink-muted mb-3">
+              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Off-site backup (encrypted, automatic)</p>
+              <p className="text-sm text-ink-muted mb-3">
                 Every snapshot is encrypted on this machine before it leaves the shop, and uploads retry
                 by themselves, nobody has to be around.
                 {infraUnlocked
@@ -730,20 +730,20 @@ export function Settings() {
                 </Field>
               </>
             ) : (
-              <p className="sm:col-span-2 text-[12px] text-ink-subtle">
+              <p className="sm:col-span-2 text-xs text-ink-subtle">
                 Off-site backup settings are only visible to LedgerPOS support (open this page with <code className="font-mono">?infra</code> in the address bar while signed in as Admin).
               </p>
             )}
             <div className="sm:col-span-2">
-              <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Upload status</p>
+              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Upload status</p>
               {!offsite ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : !offsite.enabled ? (
                 <p className="text-sm text-ink-muted">Off-site is disabled, enable it above and save.</p>
               ) : (
-                <div className="text-[13px] space-y-1">
+                <div className="text-sm space-y-1">
                   {offsite.pending > 0 && <p className="font-bold text-pending-text">{offsite.pending} upload(s) queued, retrying automatically.</p>}
-                  {offsite.lastOk && <p className="text-paid-text">Last upload: <span className="font-mono text-[12px]">{offsite.lastOk}</span> ({offsite.lastAt ? fmtDateTime(offsite.lastAt) : ''})</p>}
+                  {offsite.lastOk && <p className="text-paid-text">Last upload: <span className="font-mono text-xs">{offsite.lastOk}</span> ({offsite.lastAt ? fmtDateTime(offsite.lastAt) : ''})</p>}
                   {offsite.lastError && <p className="text-danger-text font-semibold">Last error: {offsite.lastError}</p>}
                   {!offsite.lastOk && !offsite.lastError && offsite.pending === 0 && <p className="text-ink-muted">No uploads yet, take a backup above.</p>}
                   <Button size="sm" variant="ghost" onClick={() => api.get<OffsiteStatus>('/api/v1/system/offsite').then(setOffsite).catch(() => undefined)}>Refresh status</Button>
@@ -762,11 +762,11 @@ export function Settings() {
             <Table head={['When', 'Who', 'Action', 'Entity', 'Details']}>
               {audit.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-3 py-2 text-[12px] text-ink-subtle whitespace-nowrap">{fmtDateTime(a.createdAt)}</td>
-                  <td className="px-3 py-2 text-[13px] font-semibold text-ink">{a.username || 'system'}</td>
-                  <td className="px-3 py-2"><span className="font-mono text-[11px] bg-surface-muted border border-line rounded px-1.5 py-0.5">{a.action}</span></td>
-                  <td className="px-3 py-2 text-[12px] text-ink-muted">{a.entity}{a.entityId ? ` #${a.entityId}` : ''}</td>
-                  <td className="px-3 py-2 text-[12px] text-ink-muted max-w-64 truncate">{a.details}</td>
+                  <td className="px-3 py-2 text-xs text-ink-subtle whitespace-nowrap">{fmtDateTime(a.createdAt)}</td>
+                  <td className="px-3 py-2 text-sm font-semibold text-ink">{a.username || 'system'}</td>
+                  <td className="px-3 py-2"><span className="font-mono text-xs bg-surface-muted border border-line rounded px-1.5 py-0.5">{a.action}</span></td>
+                  <td className="px-3 py-2 text-xs text-ink-muted">{a.entity}{a.entityId ? ` #${a.entityId}` : ''}</td>
+                  <td className="px-3 py-2 text-xs text-ink-muted max-w-64 truncate">{a.details}</td>
                 </tr>
               ))}
             </Table>
@@ -957,8 +957,8 @@ function VoidReasonsAdmin() {
 
   return (
     <div className="sm:col-span-2 border-t-2 border-line pt-3 mt-1">
-      <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Void reasons</p>
-      <p className="text-[13px] text-ink-muted mb-3">
+      <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Void reasons</p>
+      <p className="text-sm text-ink-muted mb-3">
         The list cashiers pick from when voiding an order. Inactive reasons stay on past orders but
         can&apos;t be chosen at the till. Changes sync to every linked till.
       </p>
@@ -980,7 +980,7 @@ function VoidReasonsAdmin() {
                     aria-label={`Rename reason ${r.label}`}
                   />
                 ) : (
-                  <span className="text-[13px] font-semibold text-ink">{r.label}</span>
+                  <span className="text-sm font-semibold text-ink">{r.label}</span>
                 )}
               </td>
               <td className="px-3 py-2">
@@ -1101,7 +1101,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
 
   return (
     <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-      <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-[13px] text-ink-muted space-y-1">
+      <div className="sm:col-span-2 bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
         <p><strong className="text-ink">Receipts send themselves — and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When the gateway is off (it is under review), the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share sheet, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
         <p><strong className="text-ink">Setup, once:</strong> 1) create a whapi.cloud account and link the shop's WhatsApp number there (scan the QR in their dashboard), 2) copy the API token, 3) paste it below and send a test. No token = no automatic sends; sales are never blocked or delayed by WhatsApp.</p>
         <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours, unmodified — and whether its total still matches the order. Edited amounts and AI-generated fakes fail.</p>
@@ -1126,19 +1126,19 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
         />
         Auto-send the branded receipt when a sale is paid
       </label>
-      <p className="sm:col-span-2 text-[12px] text-ink-subtle">
+      <p className="sm:col-span-2 text-xs text-ink-subtle">
         {connected
           ? 'Connected. Paid sales with a customer phone enqueue exactly one send, retried up to 5 times; failures appear below.'
           : 'Not connected — sales complete normally and nothing is sent. Paste a token to switch automatic receipts on.'}
       </p>
       <div className="sm:col-span-2">
-        <p className="text-[12px] font-bold uppercase tracking-wide text-ink-subtle mb-1">Verify a receipt image</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-ink-subtle mb-1">Verify a receipt image</p>
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp"
             onChange={(e) => { setVerifyFile(e.target.files?.[0] ?? null); setVerdict(null); setVerdictError('') }}
-            className="text-[13px] text-ink-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-input file:border-2 file:border-line file:bg-surface file:text-[12px] file:font-bold file:text-ink"
+            className="text-sm text-ink-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-input file:border-2 file:border-line file:bg-surface file:text-xs file:font-bold file:text-ink"
             aria-label="Receipt image to verify"
           />
           <Button variant="secondary" disabled={!verifyFile || verifying} onClick={verifyReceipt}>
@@ -1146,12 +1146,12 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
           </Button>
         </div>
         {verdictError && (
-          <p className="mt-2 rounded-input border-2 border-danger-text/30 bg-danger-bg px-3 py-2 text-[12px] font-semibold text-danger-text">
+          <p className="mt-2 rounded-input border-2 border-danger-text/30 bg-danger-bg px-3 py-2 text-xs font-semibold text-danger-text">
             Not verified: {verdictError}
           </p>
         )}
         {verdict && (
-          <div className={`mt-2 rounded-input border-2 px-3 py-2 text-[13px] ${verdict.usable && verdict.totalMatchesOrder ? 'border-paid-text/40 bg-paid-bg' : 'border-pending-text/40 bg-pending-bg'}`}>
+          <div className={`mt-2 rounded-input border-2 px-3 py-2 text-sm ${verdict.usable && verdict.totalMatchesOrder ? 'border-paid-text/40 bg-paid-bg' : 'border-pending-text/40 bg-pending-bg'}`}>
             <p className="font-bold text-ink">
               {verdict.usable && verdict.totalMatchesOrder ? 'Genuine — issued by this shop, unmodified' : 'Genuine mark, but check the details below'}
             </p>
@@ -1167,25 +1167,25 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
       </div>
       <div className="sm:col-span-2">
         <div className="flex items-center justify-between mb-1">
-          <p className="text-[12px] font-bold uppercase tracking-wide text-ink-subtle">Recent sends</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-ink-subtle">Recent sends</p>
           <Button variant="ghost" onClick={loadJobs} title="Refresh"><RefreshCw size={13} strokeWidth={2.25} aria-hidden /> Refresh</Button>
         </div>
         {!jobs ? (
           <div className="py-6 flex justify-center"><Spinner /></div>
         ) : jobs.length === 0 ? (
-          <p className="text-[13px] text-ink-subtle py-2">Nothing sent yet — the queue fills as paid sales carry customer numbers.</p>
+          <p className="text-sm text-ink-subtle py-2">Nothing sent yet — the queue fills as paid sales carry customer numbers.</p>
         ) : (
           <Table head={['Phone', 'Receipt', 'Status', 'When', '']}>
             {jobs.map((j) => (
               <tr key={j.id}>
-                <td className="px-3 py-2 text-[13px] font-bold text-ink">{j.phone}</td>
-                <td className="px-3 py-2 text-[13px] text-ink-muted">{j.orderNumber}</td>
-                <td className="px-3 py-2 text-[12px] font-bold">
+                <td className="px-3 py-2 text-sm font-bold text-ink">{j.phone}</td>
+                <td className="px-3 py-2 text-sm text-ink-muted">{j.orderNumber}</td>
+                <td className="px-3 py-2 text-xs font-bold">
                   {j.status === 'SENT' && <span className="text-paid-text">Sent</span>}
                   {j.status === 'PENDING' && <span className="text-pending-text">Sending{j.attempts > 0 ? ` (retry ${j.attempts})` : ''}</span>}
                   {j.status === 'FAILED' && <span className="text-danger-text" title={j.lastError}>Failed: {j.lastError.slice(0, 60)}</span>}
                 </td>
-                <td className="px-3 py-2 text-[12px] text-ink-subtle">{(j.sentAt || j.createdAt).slice(0, 16).replace('T', ' ')}</td>
+                <td className="px-3 py-2 text-xs text-ink-subtle">{(j.sentAt || j.createdAt).slice(0, 16).replace('T', ' ')}</td>
                 <td className="px-3 py-2 text-right">
                   {j.status === 'FAILED' && (
                     <Button variant="ghost" disabled={busyJob === j.id} onClick={() => retry(j)}>Retry</Button>
@@ -1515,7 +1515,7 @@ function TeamSyncPanel() {
 
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-4">
-      <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-[13px] text-ink-muted">
+      <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
         <p><strong className="text-ink">Multi-store, multi-till syncing.</strong> Every till links itself to the team
         automatically, it finds its team in the cloud database the moment it gets online. No codes to send,
         no keys to paste. Running more than one shop? Add each store below, every store keeps its own
@@ -1523,7 +1523,7 @@ function TeamSyncPanel() {
       </div>
 
       <div>
-        <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5">Status</p>
+        <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Status</p>
         {!status ? (
           <div className="py-6 flex justify-center"><Spinner /></div>
         ) : (
@@ -1542,7 +1542,7 @@ function TeamSyncPanel() {
               {status.source === 'cloud' && (
                 <span className="inline-flex flex-col gap-1">
                   <StatusPill status="paid" label="LedgerPOS Cloud, automatic" />
-                  <span className="text-[12px] text-ink-muted">This till found its team in the cloud database. No codes, no keys.</span>
+                  <span className="text-xs text-ink-muted">This till found its team in the cloud database. No codes, no keys.</span>
                 </span>
               )}
               {status.source === 'manual' && (
@@ -1557,13 +1557,13 @@ function TeamSyncPanel() {
                 </span>
               )}
               {status.teamCode && (
-                <span className="text-[12px] text-ink-muted">
+                <span className="text-xs text-ink-muted">
                   Team code <span className="font-mono font-bold text-ink tracking-wider">{status.teamCode}</span>
                 </span>
               )}
             </div>
             {status.storePending && (
-              <div className="flex items-start gap-2 bg-pending-bg border-2 border-pending-text/30 rounded-input p-3 text-[13px] font-bold text-pending-text">
+              <div className="flex items-start gap-2 bg-pending-bg border-2 border-pending-text/30 rounded-input p-3 text-sm font-bold text-pending-text">
                 <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
                 <span>
                   This till is registered and waiting for the owner to assign it to a store. It will join
@@ -1572,7 +1572,7 @@ function TeamSyncPanel() {
               </div>
             )}
             {status.registered && !status.approved && !status.storePending && (
-              <div className="flex items-start gap-2 bg-pending-bg border-2 border-pending-text/30 rounded-input p-3 text-[13px] font-bold text-pending-text">
+              <div className="flex items-start gap-2 bg-pending-bg border-2 border-pending-text/30 rounded-input p-3 text-sm font-bold text-pending-text">
                 <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
                 <span>
                   This till is waiting for the owner to approve it. It joins the team on its own the moment an
@@ -1580,18 +1580,18 @@ function TeamSyncPanel() {
                 </span>
               </div>
             )}
-            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-[12px] text-ink-muted">
+            <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-ink-muted">
               <span>Last push: <span className="tabular text-ink">{status.lastPush ? fmtDateTime(status.lastPush) : 'never'}</span></span>
               <span>Last pull: <span className="tabular text-ink">{status.lastPull ? fmtDateTime(status.lastPull) : 'never'}</span></span>
             </div>
             {/* The awaiting-approval box above already explains this state calmly; showing
                 the raw sync error in red too read as "something is broken" (VLM round). */}
             {status.lastError && status.approved && (
-              <p className="text-[12px] font-bold text-danger-text">Last error: {status.lastError}</p>
+              <p className="text-xs font-bold text-danger-text">Last error: {status.lastError}</p>
             )}
             {status.restoreRecoveryPending && (
               <div className="rounded-input border border-danger-text/30 bg-danger-bg p-3 flex items-center justify-between gap-2">
-                <p className="text-[12.5px] font-bold text-danger-text">
+                <p className="text-xs font-bold text-danger-text">
                   This till was restored from a backup. Sales it made after that backup are still in the cloud.
                 </p>
                 <Button size="sm" variant="secondary" onClick={recoverRestore} disabled={syncing}>
@@ -1603,7 +1603,7 @@ function TeamSyncPanel() {
             {!!status.failed && status.failed.length > 0 && (
               <div className="rounded-input border border-danger-text/30 bg-danger-bg p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[12.5px] font-bold text-danger-text">
+                  <p className="text-xs font-bold text-danger-text">
                     {status.failedEvents} sync event{status.failedEvents === 1 ? '' : 's'} could not be applied or pushed, they are
                     kept and retried automatically, nothing is lost.
                   </p>
@@ -1612,7 +1612,7 @@ function TeamSyncPanel() {
                     Retry now
                   </Button>
                 </div>
-                <ul className="text-[12px] text-ink-muted space-y-1">
+                <ul className="text-xs text-ink-muted space-y-1">
                   {status.failed.map((f, i) => (
                     <li key={i} className="truncate">
                       <span className="font-bold text-ink">{f.direction === 'push' ? 'Outgoing' : 'Incoming'} {f.entity}/{f.op}</span>
@@ -1627,13 +1627,13 @@ function TeamSyncPanel() {
                 {status.devices.map((d) => (
                   <tr key={d.deviceId} className={d.thisDevice ? 'bg-brand-soft' : ''}>
                     <td className="px-3 py-2">
-                      <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
                         <MonitorSmartphone size={14} strokeWidth={2.25} aria-hidden />
                         {d.deviceName || d.deviceId.slice(0, 8)}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-[12px] text-ink-muted">{d.appVersion || '-'}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-subtle tabular">
+                    <td className="px-3 py-2 font-mono text-xs text-ink-muted">{d.appVersion || '-'}</td>
+                    <td className="px-3 py-2 text-xs text-ink-subtle tabular">
                       {d.lastSeen ? fmtDateTime(d.lastSeen) : 'never'}
                     </td>
                     <td className="px-3 py-2">
@@ -1688,21 +1688,21 @@ function TeamSyncPanel() {
             {/* Stores under this owner's cloud project (multi-store view). */}
             {(status.stores?.length ?? 0) > 0 && (
               <div className="pt-4">
-                <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-xs uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <Store size={13} strokeWidth={2.5} aria-hidden /> Stores in the cloud
                 </p>
                 <Table head={['Store', 'Team code', 'Tills', '']}>
                   {status.stores!.map((st) => (
                     <tr key={st.teamCode} className={st.teamCode === status.teamCode ? 'bg-brand-soft' : ''}>
-                      <td className="px-3 py-2 text-[13px] font-semibold text-ink">
+                      <td className="px-3 py-2 text-sm font-semibold text-ink">
                         {st.name}
                         {st.teamCode === status.teamCode && (
-                          <span className="ml-2 text-[11px] font-bold text-ink-muted">this store</span>
+                          <span className="ml-2 text-xs font-bold text-ink-muted">this store</span>
                         )}
                       </td>
-                      <td className="px-3 py-2 font-mono text-[12px] text-ink-muted tracking-wider">{st.teamCode}</td>
-                      <td className="px-3 py-2 text-[12px] text-ink-muted tabular">{st.devices}</td>
-                      <td className="px-3 py-2 text-right text-[11px] text-ink-subtle">
+                      <td className="px-3 py-2 font-mono text-xs text-ink-muted tracking-wider">{st.teamCode}</td>
+                      <td className="px-3 py-2 text-xs text-ink-muted tabular">{st.devices}</td>
+                      <td className="px-3 py-2 text-right text-xs text-ink-subtle">
                         {st.slug === 'main' ? 'default store' : ''}
                       </td>
                     </tr>
@@ -1724,7 +1724,7 @@ function TeamSyncPanel() {
                     Add store
                   </Button>
                 </div>
-                <p className="text-[12px] text-ink-subtle mt-1.5">
+                <p className="text-xs text-ink-subtle mt-1.5">
                   Each store keeps its own products, sales and tills. New tills join automatically while there is
                   only one store; with several, you assign them below, the database never lets a till see another store's data.
                 </p>
@@ -1734,22 +1734,22 @@ function TeamSyncPanel() {
             {/* Registered tills waiting for a store assignment (owner view). */}
             {(status.pendingDevices?.length ?? 0) > 0 && (
               <div className="pt-4">
-                <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-xs uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <UserPlus size={13} strokeWidth={2.5} aria-hidden /> New tills waiting for a store
                 </p>
                 <Table head={['Till', 'Version', 'Assign to', '']}>
                   {status.pendingDevices!.map((d) => (
                     <tr key={d.deviceId}>
                       <td className="px-3 py-2">
-                        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
                           <MonitorSmartphone size={14} strokeWidth={2.25} aria-hidden />
                           {d.deviceName || d.deviceId.slice(0, 8)}
                         </span>
                       </td>
-                      <td className="px-3 py-2 font-mono text-[12px] text-ink-muted">{d.appVersion || '-'}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-ink-muted">{d.appVersion || '-'}</td>
                       <td className="px-3 py-2">
                         <Select
-                          className="w-44 text-[12px]"
+                          className="w-44 text-xs"
                           value={assignPick[d.deviceId] || ''}
                           onChange={(e) => setAssignPick((m) => ({ ...m, [d.deviceId]: e.target.value }))}
                         >
@@ -1773,26 +1773,26 @@ function TeamSyncPanel() {
             {/* Forgot-PIN recovery: locked tills waiting for an owner code. */}
             {status.approved && (
               <div className="pt-4">
-                <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-xs uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <LifeBuoy size={13} strokeWidth={2.5} aria-hidden /> PIN reset requests
                 </p>
                 {grantedTo && (
                   <div className="mb-2 rounded-input border-2 border-paid-text/40 bg-paid-bg p-3">
-                    <p className="text-[12.5px] font-bold text-paid-text">
+                    <p className="text-xs font-bold text-paid-text">
                       Done. {grantedTo.username}{grantedTo.deviceName ? ` on ${grantedTo.deviceName}` : ''} now signs in with the PIN you typed — tell them, and they are back in. Nothing to type on their till first.
                     </p>
                   </div>
                 )}
                 {approvedCode && (
                   <div className="mb-2 rounded-input border-2 border-paid-text/40 bg-paid-bg p-3">
-                    <p className="text-[12px] font-bold text-paid-text mb-1">
+                    <p className="text-xs font-bold text-paid-text mb-1">
                       Code for <span className="font-bold">{approvedCode.username}</span>
                       {approvedCode.deviceName ? ` on ${approvedCode.deviceName}` : ''}, works 15 minutes, this till only:
                     </p>
                     <p className="text-2xl font-mono font-bold tracking-[0.3em] text-paid-text text-center select-all py-1">
                       {approvedCode.code}
                     </p>
-                    <p className="text-[11px] text-ink-subtle mt-1">
+                    <p className="text-xs text-ink-subtle mt-1">
                       {approvedCode.delivered
                         ? 'Sent straight to that till over the WiFi as well, they only type their new PIN. Shown here too, just in case.'
                         : 'Read it to them, they type it on the PIN screen under “Forgot PIN?”. Shown only once, tap New code on the row for a fresh one.'}
@@ -1801,25 +1801,25 @@ function TeamSyncPanel() {
                 )}
                 {pinResetsError ? (
                   <div className="rounded-input border border-danger-text/30 bg-danger-bg p-2.5 flex items-center justify-between gap-2">
-                    <p className="text-[12px] font-semibold text-danger-text">{pinResetsError}</p>
+                    <p className="text-xs font-semibold text-danger-text">{pinResetsError}</p>
                     <Button size="sm" variant="secondary" onClick={load}>Retry</Button>
                   </div>
                 ) : pinResets.length === 0 ? (
-                  <p className="text-[12px] text-ink-subtle">
+                  <p className="text-xs text-ink-subtle">
                     None right now. When someone forgets their PIN, they tap “Forgot PIN?” on their till and it shows up here.
                   </p>
                 ) : (
                   <Table head={['Who', 'Till', 'Requested', 'New PIN', '']}>
                     {pinResets.map((r) => (
                       <tr key={r.id}>
-                        <td className="px-3 py-2 text-[13px] font-semibold text-ink">
+                        <td className="px-3 py-2 text-sm font-semibold text-ink">
                           {r.username}
                           {r.status === 'approved' && (
-                            <span className="ml-2 text-[11px] font-bold text-pending-text">waiting for them</span>
+                            <span className="ml-2 text-xs font-bold text-pending-text">waiting for them</span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-[12px] text-ink-muted">{r.deviceName || r.deviceId.slice(0, 8)}</td>
-                        <td className="px-3 py-2 text-[12px] text-ink-subtle tabular">{fmtDateTime(r.createdAt)}</td>
+                        <td className="px-3 py-2 text-xs text-ink-muted">{r.deviceName || r.deviceId.slice(0, 8)}</td>
+                        <td className="px-3 py-2 text-xs text-ink-subtle tabular">{fmtDateTime(r.createdAt)}</td>
                         <td className="px-3 py-2">
                           <Input
                             value={resetPins[r.id] ?? ''}
@@ -1841,7 +1841,7 @@ function TeamSyncPanel() {
                     ))}
                   </Table>
                 )}
-                <p className="text-[12px] text-ink-subtle mt-1.5">
+                <p className="text-xs text-ink-subtle mt-1.5">
                   Type the 4-digit PIN you want them to use and tap Approve — their till picks it up by itself. Leave the box empty to hand out a one-time code instead.
                 </p>
               </div>
@@ -1849,7 +1849,7 @@ function TeamSyncPanel() {
             {/* Join-link invites: the owner mints, the worker pastes on a new machine. */}
             {status.approved && (
               <div className="pt-4">
-                <p className="text-[12px] uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-xs uppercase font-bold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <Link2 size={13} strokeWidth={2.5} aria-hidden /> Invite a worker with a join link
                 </p>
                 <div className="flex flex-wrap items-end gap-2">
@@ -1872,17 +1872,17 @@ function TeamSyncPanel() {
                 </div>
                 {invite && (
                   <div className="mt-2 rounded-input border-2 border-paid-text/40 bg-paid-bg p-3">
-                    <p className="text-[12px] font-bold text-paid-text mb-1.5">
+                    <p className="text-xs font-bold text-paid-text mb-1.5">
                       Join link for a {invite.roleName}, shown once, expires in 7 days. Send it to the worker:
                     </p>
                     <div className="flex gap-2 items-center">
-                      <code className="flex-1 min-w-0 text-[11px] font-mono bg-surface border border-line rounded-input px-2 py-1.5 truncate text-ink">{joinLinkFor(invite)}</code>
+                      <code className="flex-1 min-w-0 text-xs font-mono bg-surface border border-line rounded-input px-2 py-1.5 truncate text-ink">{joinLinkFor(invite)}</code>
                       <Button size="sm" variant="secondary" onClick={copyInvite}>
                         {copied ? <Check size={14} strokeWidth={2.5} aria-hidden /> : <Copy size={14} strokeWidth={2.5} aria-hidden />}
                         {copied ? 'Copied' : 'Copy'}
                       </Button>
                     </div>
-                    <p className="text-[11px] text-ink-subtle mt-1.5">
+                    <p className="text-xs text-ink-subtle mt-1.5">
                       The worker installs the app on their machine and pastes this on the login screen, they pick a name + PIN and are selling in a minute, no admin setup.
                     </p>
                   </div>
@@ -1895,9 +1895,9 @@ function TeamSyncPanel() {
                         const state = inv.revoked ? 'revoked' : inv.usedBy ? 'used' : expired ? 'expired' : 'active'
                         return (
                           <tr key={inv.id}>
-                            <td className="px-3 py-2 text-[13px] font-semibold text-ink">{inv.roleName}</td>
-                            <td className="px-3 py-2 text-[12px] text-ink-muted">{inv.note || '-'}</td>
-                            <td className="px-3 py-2 text-[12px] text-ink-subtle tabular">{fmtDate(inv.createdAt)}</td>
+                            <td className="px-3 py-2 text-sm font-semibold text-ink">{inv.roleName}</td>
+                            <td className="px-3 py-2 text-xs text-ink-muted">{inv.note || '-'}</td>
+                            <td className="px-3 py-2 text-xs text-ink-subtle tabular">{fmtDate(inv.createdAt)}</td>
                             <td className="px-3 py-2">
                               <StatusPill status={state === 'active' ? 'paid' : state === 'used' ? 'info' : 'pending'}
                                 label={state === 'active' ? 'Waiting' : state === 'used' ? 'Used' : state} />
@@ -1916,7 +1916,7 @@ function TeamSyncPanel() {
                     </Table>
                   </div>
                 )}
-                <p className="text-[12px] text-ink-subtle mt-1.5">
+                <p className="text-xs text-ink-subtle mt-1.5">
                   The link carries the role: whoever pastes it becomes that role on their own machine, they never touch the admin setup, and the token is single-use.
                 </p>
               </div>
@@ -1946,12 +1946,12 @@ function TeamSyncPanel() {
         </div>
       </div>
 
-      <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-[13px] text-ink-muted">
+      <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-sm text-ink-muted">
         <p>
           Changes to products, prices, customers, orders, void reasons and store settings sync to every
           linked till automatically, no reinstalling. Binary updates still arrive via Settings → Updates.
         </p>
-        <p className="mt-2 text-[12px] text-ink-subtle">
+        <p className="mt-2 text-xs text-ink-subtle">
           Manual key entry was removed for security: the database service key must never be typed into a
           till. Every till finds its team through the cloud database on its own.
         </p>
@@ -1987,7 +1987,7 @@ function ScaleSettings({ values, set }: { values: Record<string, string>; set: (
     <>
       <div className="sm:col-span-2 pt-3 mt-1 border-t-2 border-line">
         <p className="text-sm font-bold text-ink">Shop scale</p>
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           Scale labels: the till reads the item and its weight or price from labels your scale prints. In the format, each symbol is one digit:
           digits are your prefix, <code className="font-mono">I</code> the item code (a product&apos;s barcode or SKU),{' '}
           <code className="font-mono">W</code> the weight in grams, <code className="font-mono">P</code> the price,{' '}

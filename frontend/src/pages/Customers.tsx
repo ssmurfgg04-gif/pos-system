@@ -109,26 +109,26 @@ export function Customers() {
             {customers.map((c) => (
               <tr key={c.id} className={c.active ? '' : 'opacity-50'}>
                 <td className="px-3 py-2.5">
-                  <p className="font-bold text-ink text-[13px]">
+                  <p className="font-bold text-ink text-sm">
                     {c.name}
                     {c.priceTier === 'wholesale' && (
-                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-pill bg-pending-bg text-pending-text text-[10px] font-bold align-middle">
+                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-pill bg-pending-bg text-pending-text text-xs font-bold align-middle">
                         WHOLESALE
                       </span>
                     )}
                   </p>
-                  <p className="text-[11px] text-ink-subtle">{c.phone || 'no phone'}</p>
+                  <p className="text-xs text-ink-subtle">{c.phone || 'no phone'}</p>
                 </td>
-                <td className={`px-3 py-2.5 text-[13px] font-bold ${c.balanceCents > 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
+                <td className={`px-3 py-2.5 text-sm font-bold ${c.balanceCents > 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
                   {formatMoney(c.balanceCents)}
                 </td>
-                <td className={`px-3 py-2.5 text-[13px] font-bold ${(c.storeCreditCents ?? 0) > 0 ? 'text-paid-text' : 'text-ink-subtle'}`}>
+                <td className={`px-3 py-2.5 text-sm font-bold ${(c.storeCreditCents ?? 0) > 0 ? 'text-paid-text' : 'text-ink-subtle'}`}>
                   {c.storeCreditCents !== undefined ? formatMoney(c.storeCreditCents) : '-'}
                 </td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">
+                <td className="px-3 py-2.5 text-sm text-ink-muted">
                   {c.creditLimitCents > 0 ? formatMoney(c.creditLimitCents) : 'None'}
                 </td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{c.loyaltyPoints} pts</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{c.loyaltyPoints} pts</td>
                 <td className="px-3 py-2.5">
                   <StatusPill status={c.active ? 'paid' : 'void'} label={c.active ? 'Active' : 'Inactive'} />
                 </td>
@@ -178,11 +178,11 @@ export function Customers() {
           <Table head={['Order', 'Status', 'When', 'Total']}>
             {history.map((o) => (
               <tr key={o.id}>
-                <td className="px-3 py-2 font-bold text-ink text-[13px] tabular">{o.number}</td>
+                <td className="px-3 py-2 font-bold text-ink text-sm tabular">{o.number}</td>
                 <td className="px-3 py-2">
                   <StatusPill status={o.status === 'PAID' ? 'paid' : o.status === 'PENDING' ? 'pending' : 'void'} label={o.status} />
                 </td>
-                <td className="px-3 py-2 text-[12px] text-ink-subtle">{fmtDateTime(o.paidAt || o.createdAt)}</td>
+                <td className="px-3 py-2 text-xs text-ink-subtle">{fmtDateTime(o.paidAt || o.createdAt)}</td>
                 <td className="px-3 py-2 font-bold tabular text-ink">{formatMoney(o.totalCents)}</td>
               </tr>
             ))}
@@ -203,24 +203,24 @@ export function Customers() {
               const cancelled = reversedIds.has(e.id)
               return (
                 <tr key={e.id} className={cancelled ? 'opacity-50' : ''}>
-                  <td className="px-3 py-2 text-[12px] text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
+                  <td className="px-3 py-2 text-xs text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
                   <td className="px-3 py-2">
                     {kind.cls ? (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-[11px] font-bold ${kind.cls}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-bold ${kind.cls}`}>
                         {kind.label}
                       </span>
                     ) : (
-                      <span className="text-[12px] font-bold text-ink">{kind.label}</span>
+                      <span className="text-xs font-bold text-ink">{kind.label}</span>
                     )}
-                    {e.reversalOf ? <span className="ml-1 text-[10px] text-ink-subtle">reversal</span> : null}
+                    {e.reversalOf ? <span className="ml-1 text-xs text-ink-subtle">reversal</span> : null}
                   </td>
-                  <td className={`px-3 py-2 text-[12px] font-bold ${isCredit ? kind.cls : e.amountCents > 0 ? 'text-danger-text' : 'text-paid-text'}`}>
+                  <td className={`px-3 py-2 text-xs font-bold ${isCredit ? kind.cls : e.amountCents > 0 ? 'text-danger-text' : 'text-paid-text'}`}>
                     {e.amountCents > 0 ? '+' : ''}{formatMoney(e.amountCents)}
                   </td>
-                  <td className="px-3 py-2 text-[12px] font-bold text-ink-muted">
+                  <td className="px-3 py-2 text-xs font-bold text-ink-muted">
                     {e.balanceAfter !== undefined ? formatMoney(e.balanceAfter) : '-'}
                   </td>
-                  <td className="px-3 py-2 text-[12px] text-ink-muted max-w-48 truncate">{e.note}</td>
+                  <td className="px-3 py-2 text-xs text-ink-muted max-w-48 truncate">{e.note}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     {manage && e.orderId === 0 && !cancelled && !e.reversalOf && (
                       <Button size="sm" variant="ghost" onClick={() => setReverseFor(e)}>Reverse</Button>
@@ -355,12 +355,12 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
           <option value="wholesale">Wholesale prices</option>
         </Select>
       </Field>
-      <label className="flex items-start gap-2 text-[13px] font-semibold text-ink">
+      <label className="flex items-start gap-2 text-sm font-semibold text-ink">
         <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} className="w-5 h-5 mt-0.5" />
         <span>OK to send offers by SMS / WhatsApp<span className="block text-xs font-normal text-ink-subtle">Tick only when the customer agreed. They can stop any time.</span></span>
       </label>
       {initial && (
-        <label className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <label className="flex items-center gap-2 text-sm font-semibold text-ink">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="w-5 h-5" />
           Active
         </label>
@@ -491,7 +491,7 @@ function CreditTopUpForm({ customer, onDone }: { customer: CustomerRow; onDone: 
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Store credit is prepaid money the shop owes the customer, they spend it at checkout.
         {customer.storeCreditCents !== undefined && (
           <> Current balance: <strong className="text-paid-text">{formatMoney(customer.storeCreditCents)}</strong>.</>
@@ -571,7 +571,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         The card's remaining value becomes store credit for the customer, one ledger entry, spendable at checkout.
       </p>
       <Field label="Gift card code" hint="Printed on the card, e.g. GC-KQ7P-2MX9. Case doesn't matter.">
@@ -601,10 +601,10 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
               className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-surface-muted active:bg-surface-muted"
             >
               <span>
-                <span className="block text-[13px] font-bold text-ink">{c.name}</span>
-                <span className="block text-[11px] text-ink-subtle">{c.phone || 'no phone'}</span>
+                <span className="block text-sm font-bold text-ink">{c.name}</span>
+                <span className="block text-xs text-ink-subtle">{c.phone || 'no phone'}</span>
               </span>
-              <span className="text-[12px] font-bold text-ink-muted">
+              <span className="text-xs font-bold text-ink-muted">
                 {c.storeCreditCents !== undefined ? `${formatMoney(c.storeCreditCents)} credit` : ''}
               </span>
             </button>
@@ -612,7 +612,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
         </div>
       )}
       {!customer && !options.length && (
-        <p className="text-[11px] text-ink-subtle flex items-center gap-1.5">
+        <p className="text-xs text-ink-subtle flex items-center gap-1.5">
           <Ticket size={13} strokeWidth={2.25} aria-hidden />
           Search above and pick who receives the credit.
         </p>
@@ -652,7 +652,7 @@ function OpeningBalanceForm({ customer, onDone }: { customer: CustomerRow; onDon
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Debt the customer already owes from before the shop started using LedgerPOS
         (an old notebook balance). Positive = they owe the shop. It lands in the
         ledger like any other charge and can be receipted and reversed.
@@ -695,7 +695,7 @@ function ReverseForm({ customer, entry, onDone }: { customer: CustomerRow; entry
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Cancels <strong className="text-ink">{entry.kind}</strong> of{' '}
         <strong className="text-ink">{formatMoney(entry.amountCents)}</strong> with a mirrored
         entry. The original row stays in the ledger for the audit trail.

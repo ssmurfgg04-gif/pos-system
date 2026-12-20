@@ -727,7 +727,7 @@ export function CheckoutRail({
           </span>
           <div className="min-w-0">
             <h2 className="font-bold text-ink leading-tight">Current Sale</h2>
-            <p className="text-[13px] md:text-[11px] text-ink-subtle leading-tight">
+            <p className="text-sm text-ink-subtle leading-tight">
               {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'}
               {canHold && heldCount ? ` · ${heldCount} parked` : ''}
             </p>
@@ -763,14 +763,14 @@ export function CheckoutRail({
         >
           <ChevronLeft size={16} strokeWidth={2.5} className="text-ink-muted shrink-0" aria-hidden />
           <span className="flex-1 min-w-0">
-            <span className="block text-[12.5px] font-bold text-ink">
+            <span className="block text-sm font-bold text-ink">
               {fmtQty(totals.count * 1000)} item{totals.count === 1 ? '' : 's'} · {formatMoney(totals.total)}
             </span>
-            <span className="block text-[13px] md:text-[11px] text-ink-subtle truncate">
+            <span className="block text-sm text-ink-subtle truncate">
               {cart.lines.map((l) => `${fmtQty(l.qtyMilli)}× ${l.name}${l.unitName ? ` (${l.unitName})` : ''}`).join(', ')}
             </span>
           </span>
-          <span className="text-[12px] font-semibold text-brand shrink-0">Edit</span>
+          <span className="text-sm font-semibold text-brand shrink-0">Edit</span>
         </button>
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 py-2.5 space-y-1.5">
@@ -785,7 +785,7 @@ export function CheckoutRail({
                 <Thumb p={productById.get(l.productId)} name={l.name} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-1.5">
-                    <p className="text-[12.5px] font-semibold text-ink leading-snug line-clamp-1">{l.name}</p>
+                    <p className="text-sm font-semibold text-ink leading-snug line-clamp-1">{l.name}</p>
                     <button
                       onClick={() => cart.remove(l.productId, l.unitId)}
                       aria-label={`Remove ${l.name} from cart`}
@@ -802,7 +802,7 @@ export function CheckoutRail({
                         const id = Number(e.target.value)
                         cart.setUnit(l.productId, l.unitId, lineProduct, packs.find((u) => u.id === id))
                       }}
-                      className="mt-0.5 h-11 md:h-6 text-[12px] rounded-input border border-line bg-surface text-ink px-1"
+                      className="mt-0.5 h-11 md:h-6 text-sm rounded-input border border-line bg-surface text-ink px-1"
                     >
                       <option value={0}>Pieces</option>
                       {packs.map((u) => (
@@ -823,7 +823,7 @@ export function CheckoutRail({
                             affordance and made the stepper shape unstable). */}
                         <Minus size={12} strokeWidth={2.75} aria-hidden />
                       </button>
-                      <span className="w-8 text-center font-bold tabular text-ink text-[12.5px]">{fmtQty(l.qtyMilli)}</span>
+                      <span className="w-8 text-center font-bold tabular text-ink text-sm">{fmtQty(l.qtyMilli)}</span>
                       {(() => {
                         const atCap = l.trackStock && (l.unitFactorMilli
                           ? packBaseMilli(l.qtyMilli + 1000, l.unitFactorMilli) > l.stockQtyMilli
@@ -847,11 +847,11 @@ export function CheckoutRail({
                           if (l.unitId) { toast.info('Pack price is fixed', 'Change it in Inventory, or sell the line as pieces'); return }
                           if (canOverride) { setEditing(l.productId); setOverrideVal(l.unitPriceCents) } else toast.error('Price override needs permission')
                         }}
-                        className={`min-h-11 md:min-h-0 text-[13px] md:text-[11px] font-semibold ${canOverride ? 'text-ink-subtle hover:text-ink underline' : 'text-ink-subtle'}`}
+                        className={`min-h-11 md:min-h-0 text-sm font-semibold ${canOverride ? 'text-ink-subtle hover:text-ink underline' : 'text-ink-subtle'}`}
                       >
                         @ {formatMoneyCompact(l.unitPriceCents)}
                       </button>
-                      <p className="font-bold text-[13px] text-ink tabular leading-none">{formatMoneyCompact(lineTotalCents(l.unitPriceCents, l.qtyMilli))}</p>
+                      <p className="font-bold text-sm text-ink tabular leading-none">{formatMoneyCompact(lineTotalCents(l.unitPriceCents, l.qtyMilli))}</p>
                     </div>
                   </div>
                 </div>
@@ -861,7 +861,7 @@ export function CheckoutRail({
         )}
         {editing !== null && (
           <div className="border border-line rounded-input p-2.5 bg-surface-muted space-y-2">
-            <p className="text-[13px] font-bold text-ink">Override unit price</p>
+            <p className="text-sm font-bold text-ink">Override unit price</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <MoneyInput value={overrideVal} onCents={setOverrideVal} autoFocus />
@@ -890,7 +890,7 @@ export function CheckoutRail({
           />
           <div className="flex items-baseline justify-between border-t border-line-strong pt-1.5 mt-1.5">
             <span className="font-bold text-ink">{tr('cart.total')}</span>
-            <span className="font-extrabold text-[25px] leading-none text-ink tabular tracking-tight">{formatMoney(totals.total)}</span>
+            <span className="font-extrabold text-2xl leading-none text-ink tabular tracking-tight">{formatMoney(totals.total)}</span>
           </div>
         </div>
 
@@ -967,7 +967,7 @@ export function CheckoutRail({
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between text-[13px]">
+    <div className="flex justify-between text-sm">
       <span className="text-ink-muted">{label}</span>
       <span className="text-ink font-semibold tabular">{value}</span>
     </div>
@@ -1095,7 +1095,7 @@ function PaymentForm(props: {
         <button
           type="button"
           onClick={() => setMethod('tab')}
-          className={`min-h-11 md:min-h-8 px-3 md:px-2.5 rounded-pill border text-[13px] md:text-[12px] font-semibold inline-flex items-center gap-1.5 ${
+          className={`min-h-11 md:min-h-8 px-3 md:px-2.5 rounded-pill border text-sm font-semibold inline-flex items-center gap-1.5 ${
             method === 'tab' ? 'bg-brand-soft border-brand text-brand' : 'border-line text-ink-muted hover:text-ink'
           }`}
         >
@@ -1105,14 +1105,14 @@ function PaymentForm(props: {
           <button
             type="button"
             onClick={() => setMethod('credit')}
-            className={`min-h-11 md:min-h-8 px-3 md:px-2.5 rounded-pill border text-[13px] md:text-[12px] font-semibold inline-flex items-center gap-1.5 ${
+            className={`min-h-11 md:min-h-8 px-3 md:px-2.5 rounded-pill border text-sm font-semibold inline-flex items-center gap-1.5 ${
               method === 'credit' ? 'bg-brand-soft border-brand text-brand' : 'border-line text-ink-muted hover:text-ink'
             }`}
           >
             <Wallet size={13} strokeWidth={2.25} aria-hidden /> {t('pay.credit')}
           </button>
         )}
-        <label className="min-h-11 md:min-h-0 flex items-center gap-1.5 text-[13px] md:text-[12px] font-semibold text-ink cursor-pointer select-none ml-auto">
+        <label className="min-h-11 md:min-h-0 flex items-center gap-1.5 text-sm font-semibold text-ink cursor-pointer select-none ml-auto">
           <input
             type="checkbox"
             checked={splitMode}
@@ -1137,27 +1137,27 @@ function PaymentForm(props: {
           identifier; the in-rail "valid" check replaces the permanent hint) */}
       {offlineMpesa && (
         <div className="bg-pending-bg border border-pending-text/30 rounded-input p-3 space-y-2" data-testid="offline-mpesa">
-          <p className="text-[14px] font-bold text-pending-text">{t('pay.offlineMpesaTitle')}</p>
-          <p className="text-[13px] text-ink">
+          <p className="text-sm font-bold text-pending-text">{t('pay.offlineMpesaTitle')}</p>
+          <p className="text-sm text-ink">
             {t('pay.offlineMpesaHelp')}
             {(branding.paybill_number || branding.till_number) && (
               <> <strong>{branding.paybill_number ? `Paybill ${branding.paybill_number}` : `Till ${branding.till_number}`}</strong></>
             )}
           </p>
           <label className="block">
-            <span className="block text-[13px] font-semibold text-ink mb-0.5">{t('pay.mpesaCode')}</span>
+            <span className="block text-sm font-semibold text-ink mb-0.5">{t('pay.mpesaCode')}</span>
             <Input
               value={offlineCode}
               onChange={(e) => setOfflineCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10))}
               placeholder="SJK1ABC2DE"
               autoCapitalize="characters"
               autoComplete="off"
-              className="font-mono text-lg tracking-wider"
+              className="font-mono text-xl tracking-wider"
               aria-invalid={offlineCode.length === 10 && !codeOk}
               aria-describedby="offline-code-help"
             />
           </label>
-          <p id="offline-code-help" className={`text-[13px] ${offlineCode.length > 0 && !codeOk ? 'text-danger-text font-semibold' : 'text-ink-muted'}`}>
+          <p id="offline-code-help" className={`text-sm ${offlineCode.length > 0 && !codeOk ? 'text-danger-text font-semibold' : 'text-ink-muted'}`}>
             {offlineCode.length > 0 && !codeOk ? t('pay.mpesaCodeBad') : `${offlineCode.length}/10`}
           </p>
         </div>
@@ -1166,13 +1166,13 @@ function PaymentForm(props: {
         type="button"
         onClick={() => setMore((v) => !v)}
         aria-expanded={more}
-        className="min-h-11 md:min-h-8 text-[13px] font-semibold text-brand underline text-left"
+        className="min-h-11 md:min-h-8 text-sm font-semibold text-brand underline text-left"
       >
         {more ? t('pay.lessOptions') : t('pay.moreOptions')}
       </button>
       <div className="grid grid-cols-2 gap-2">
         <label className={method === 'mpesa' && online && !manualMode && !splitMode ? 'block col-span-2' : more ? 'block' : 'hidden'}>
-          <span className="block text-[13px] md:text-[12px] font-semibold text-ink-muted mb-0.5">{t('pay.phone')} {method === 'mpesa' && online && !manualMode ? <em className="not-italic text-danger-text">(required)</em> : ''}</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-0.5">{t('pay.phone')} {method === 'mpesa' && online && !manualMode ? <em className="not-italic text-danger-text">(required)</em> : ''}</span>
           <Input
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -1183,11 +1183,11 @@ function PaymentForm(props: {
           />
         </label>
         <label className={more ? 'block' : 'hidden'}>
-          <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Name</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-0.5">Name</span>
           <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Walk-in" className="min-h-9" />
         </label>
         <label className={more ? 'block col-span-2 -mt-1' : 'hidden'}>
-          <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Email <span className="font-normal text-ink-subtle">(optional, for the receipt)</span></span>
+          <span className="block text-sm font-semibold text-ink-muted mb-0.5">Email <span className="font-normal text-ink-subtle">(optional, for the receipt)</span></span>
           <Input
             type="email"
             value={email}
@@ -1199,7 +1199,7 @@ function PaymentForm(props: {
         </label>
         {branding.kra_pin && more ? (
           <label className="block col-span-2 -mt-1">
-            <span className="block text-[12px] font-semibold text-ink-muted mb-0.5">Buyer KRA PIN <span className="font-normal text-ink-subtle">(optional, printed on the invoice)</span></span>
+            <span className="block text-sm font-semibold text-ink-muted mb-0.5">Buyer KRA PIN <span className="font-normal text-ink-subtle">(optional, printed on the invoice)</span></span>
             <Input
               value={buyerPin}
               onChange={(e) => setBuyerPin(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())}
@@ -1209,7 +1209,7 @@ function PaymentForm(props: {
           </label>
         ) : null}
         {method === 'mpesa' && !manualMode && normalizedPhone && (
-          <span className="col-span-2 flex items-center gap-1 text-[13px] md:text-[11px] font-bold text-paid-text -mt-1">
+          <span className="col-span-2 flex items-center gap-1 text-sm font-bold text-paid-text -mt-1">
             <Check size={12} strokeWidth={3} aria-hidden /> The payment prompt goes to {phone}
           </span>
         )}
@@ -1227,7 +1227,7 @@ function PaymentForm(props: {
       ) : method === 'cash' ? (
         <>
           <Field label="Cash received">
-            <MoneyInput value={received ?? 0} onCents={(c) => setReceived(c)} placeholder="0.00" className="text-lg font-bold" />
+            <MoneyInput value={received ?? 0} onCents={(c) => setReceived(c)} placeholder="0.00" className="text-xl font-bold" />
           </Field>
           <div className="grid grid-cols-5 gap-2">
             {quick.map((q, i) => (
@@ -1271,16 +1271,16 @@ function PaymentForm(props: {
             />
           </Field>
           {method === 'tab' && !online && tabCustomer && offlineTabIssue && (
-            <p role="alert" className="text-[13px] font-semibold text-danger-text -mt-1">{offlineTabIssue}</p>
+            <p role="alert" className="text-sm font-semibold text-danger-text -mt-1">{offlineTabIssue}</p>
           )}
           {tabCustomer?.priceTier === 'wholesale' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-pending-bg text-pending-text text-[13px] md:text-[11px] font-bold w-fit -mt-1">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-pill bg-pending-bg text-pending-text text-sm font-bold w-fit -mt-1">
               <BadgePercent size={12} strokeWidth={2.5} aria-hidden />
               Wholesale prices
             </span>
           )}
           {!tabCustomer && !tabQuery.trim() && (
-            <p className="text-[12px] text-ink-muted -mt-1">
+            <p className="text-sm text-ink-muted -mt-1">
               Tap the customer to charge — anyone works. Type a name or phone to search if the list is long.
             </p>
           )}
@@ -1294,10 +1294,10 @@ function PaymentForm(props: {
                   className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-surface-muted active:bg-surface-muted"
                 >
                   <span>
-                    <span className="block text-[13px] font-bold text-ink">{c.name}</span>
-                    <span className="block text-[13px] md:text-[11px] text-ink-subtle">{c.phone || 'no phone'}</span>
+                    <span className="block text-sm font-bold text-ink">{c.name}</span>
+                    <span className="block text-sm text-ink-subtle">{c.phone || 'no phone'}</span>
                   </span>
-                  <span className={`text-[12px] font-bold ${
+                  <span className={`text-sm font-bold ${
                     method === 'credit'
                       ? creditOf(c) > 0 ? 'text-paid-text' : 'text-ink-subtle'
                       : c.creditLimitCents > 0 && c.balanceCents >= c.creditLimitCents ? 'text-danger-text' : 'text-ink-muted'
@@ -1313,25 +1313,25 @@ function PaymentForm(props: {
             </div>
           )}
           {!tabCustomer && tabQuery.trim() && tabSearchedFor === tabQuery.trim() && tabOptions.length === 0 && (
-            <p className="text-[13px] font-semibold text-ink -mt-1">
+            <p className="text-sm font-semibold text-ink -mt-1">
               No customer matches “{tabQuery.trim()}” — add them on the Customers page first, then pick them here.
             </p>
           )}
           {method === 'credit' && tabCustomer && creditOf(tabCustomer) <= 0 && (
-            <p className="text-danger-text text-[13px] font-semibold">
+            <p className="text-danger-text text-sm font-semibold">
               {tabCustomer.name} has no store credit — top up from their record on the Customers page first.
             </p>
           )}
           {!online && (
-            <p className="text-pending-text text-[13px] font-bold">You're offline, {method === 'credit' ? 'store credit' : 'tabs'} need the server for checks.</p>
+            <p className="text-pending-text text-sm font-bold">You're offline, {method === 'credit' ? 'store credit' : 'tabs'} need the server for checks.</p>
           )}
         </>
       ) : offlineMpesa ? null : method === 'mpesa' && manualMode ? (
-        <div className="bg-surface-muted border border-line rounded-input p-3 text-[13px] text-ink-muted">
+        <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
           The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + (branding.till_number || '-')} (Account: the order number). You'll enter their receipt code next.
         </div>
       ) : method === 'mpesa' ? (
-        <div className="bg-surface-muted border border-line rounded-input p-3 text-[13px] text-ink-muted space-y-1">
+        <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
           <p>A payment prompt pops up on the customer's phone. They enter their M-Pesa PIN.</p>
         </div>
       ) : null}
@@ -1346,7 +1346,7 @@ function PaymentForm(props: {
             <MoneyInput value={discountCents} onCents={setDiscountCents} placeholder="0.00" />
           </Field>
           {discountCents > 0 && (
-            <p className="col-span-2 text-[12px] text-ink-muted -mt-1">
+            <p className="col-span-2 text-sm text-ink-muted -mt-1">
               New total ≈ <strong className="text-ink tabular">{formatMoney(Math.max(0, tenderDue))}</strong>
             </p>
           )}
@@ -1358,11 +1358,11 @@ function PaymentForm(props: {
       {tabCustomerLoyalty && loyaltyEnabled && canRedeem && (
         <div className="border border-line rounded-input p-3 bg-surface-muted space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-bold text-ink flex items-center gap-1.5">
+            <span className="text-sm font-bold text-ink flex items-center gap-1.5">
               <Star size={14} strokeWidth={2.5} aria-hidden />
               {tabCustomerLoyalty.name}, {tabCustomerLoyalty.loyaltyPoints} point{tabCustomerLoyalty.loyaltyPoints === 1 ? '' : 's'}
             </span>
-            <span className="text-[13px] md:text-[11px] text-ink-subtle">1 pt ≈ {formatMoneyCompact(pointCents)}</span>
+            <span className="text-sm text-ink-subtle">1 pt ≈ {formatMoneyCompact(pointCents)}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1515,15 +1515,15 @@ function PaymentPanel({
       <header className="px-4 pt-4 pb-3 border-b border-line flex items-center justify-between">
         <div>
           <h2 className="font-bold text-ink">Payment, {order.number}</h2>
-          <p className="text-[13px] md:text-[11px] text-ink-subtle">Amount and order number below.</p>
+          <p className="text-sm text-ink-subtle">Amount and order number below.</p>
         </div>
         <StatusPill status={paid ? 'paid' : 'pending'} label={paid ? 'Paid' : 'Pending'} />
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-ink-muted text-[13px] font-semibold">Amount due</span>
-          <span className="text-[30px] leading-none font-extrabold text-ink tabular">{formatMoney(order.totalCents)}</span>
+          <span className="text-ink-muted text-sm font-semibold">Amount due</span>
+          <span className="text-4xl leading-none font-extrabold text-ink tabular">{formatMoney(order.totalCents)}</span>
         </div>
 
         {mode === 'stk' && stkStage !== 'paid' && (
@@ -1553,7 +1553,7 @@ function PaymentPanel({
             </div>
             <div>
               <p className="font-black text-paid-text text-2xl tracking-tight">Sale complete</p>
-              <p className="text-[32px] leading-none font-extrabold text-ink tabular mt-2">{formatMoney(order.totalCents)}</p>
+              <p className="text-4xl leading-none font-extrabold text-ink tabular mt-2">{formatMoney(order.totalCents)}</p>
               <p className="text-ink-muted text-sm mt-2">
                 Order <span className="tabular font-semibold text-ink">{order.number}</span>
                 {lastPayment?.mpesaReceipt
@@ -1642,7 +1642,7 @@ function StkPanel({
             <div className="flex flex-col items-center gap-1">
               <span
                 aria-current={active ? 'step' : undefined}
-                className={`w-6 h-6 rounded-full text-[13px] md:text-[11px] font-bold flex items-center justify-center border transition-colors ${
+                className={`w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center border transition-colors ${
                   failedHere ? 'bg-danger-bg border-danger-text text-danger-text'
                     : done ? 'bg-paid-bg border-paid-text text-paid-text'
                       : active ? 'bg-brand-soft border-brand text-brand anim-pulse-dot'
@@ -1651,7 +1651,7 @@ function StkPanel({
               >
                 {done ? <Check size={12} strokeWidth={3.5} aria-hidden /> : failedHere ? '!' : i + 1}
               </span>
-              <span className={`text-[12px] md:text-[10px] font-bold whitespace-nowrap ${failedHere ? 'text-danger-text' : done || active ? 'text-ink' : 'text-ink-subtle'}`}>
+              <span className={`text-sm font-bold whitespace-nowrap ${failedHere ? 'text-danger-text' : done || active ? 'text-ink' : 'text-ink-subtle'}`}>
                 {label}
               </span>
             </div>
@@ -1679,7 +1679,7 @@ function StkPanel({
       <div className="space-y-5">
         {stepEl}
         <div className="text-center py-6 space-y-2">
-          <p className="font-bold text-ink text-lg">Prompt sent ✓</p>
+          <p className="font-bold text-ink text-xl">Prompt sent ✓</p>
           <p className="text-ink-muted text-sm">The M-Pesa request is on its way to <strong className="text-ink tabular">{phone}</strong></p>
         </div>
       </div>
@@ -1696,7 +1696,7 @@ function StkPanel({
           </span>
         </div>
         <div>
-          <p className="font-bold text-ink text-lg">{tr('pay.waiting')}</p>
+          <p className="font-bold text-ink text-xl">{tr('pay.waiting')}</p>
           <p className="text-ink-muted text-sm mt-1">An M-Pesa prompt was sent to this number, ask them to enter their PIN:</p>
           <p className="mt-2 inline-block tabular font-extrabold text-2xl text-ink bg-surface border border-line rounded-input px-4 py-2 select-none" aria-label="Customer phone number (read-only)">
             {phone}
@@ -1707,15 +1707,15 @@ function StkPanel({
         <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
           {tr('pay.checkAgain')}
         </Button>
-        <p className="text-[13px] md:text-[11px] text-ink-subtle max-w-xs mx-auto leading-relaxed">
+        <p className="text-sm text-ink-subtle max-w-xs mx-auto leading-relaxed">
           On their phone the prompt shows <strong className="text-ink">7853959-CDC</strong>
           {branding.store_name ? <> for <strong className="text-ink">{branding.store_name}</strong></> : null}
           {' '}, sent through KCB Buni. Money lands in the shop account.
         </p>
         {till && (
           <div className="text-left bg-surface-muted border border-line rounded-input p-3">
-            <p className="text-[13px] font-bold text-ink">No prompt? Pay manually:</p>
-            <p className="text-[13px] text-ink-muted mt-1">
+            <p className="text-sm font-bold text-ink">No prompt? Pay manually:</p>
+            <p className="text-sm text-ink-muted mt-1">
               Send to <strong className="text-ink">{branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + till}</strong>
               {' '}(Account: <strong className="text-ink">{orderNumber}</strong>), then enter the receipt code below.
             </p>
@@ -1740,7 +1740,7 @@ function StkPanel({
           </span>
         </div>
         <div>
-          <p className="font-bold text-ink text-lg">{tr('pay.waiting')}</p>
+          <p className="font-bold text-ink text-xl">{tr('pay.waiting')}</p>
           <p className="text-ink-muted text-sm mt-1 max-w-xs mx-auto">
             Taking longer than usual. If the customer already entered their PIN, this screen
             confirms by itself the moment the money shows up.
@@ -1750,8 +1750,8 @@ function StkPanel({
           </p>
         </div>
         <div className="text-left bg-pending-bg border border-pending-text/30 rounded-input p-3">
-          <p className="text-[13px] font-bold text-pending-text">While you wait:</p>
-          <ul className="text-[13px] text-ink-muted mt-1 space-y-0.5 list-disc pl-4">
+          <p className="text-sm font-bold text-pending-text">While you wait:</p>
+          <ul className="text-sm text-ink-muted mt-1 space-y-0.5 list-disc pl-4">
             <li>Ask them to look for the M-Pesa pop-up, or check their SIM toolkit messages.</li>
             <li>They can also pay from their M-Pesa menu, then you type the code below.</li>
             <li>A prompt is already on their phone. Wait, or ask them to cancel it before you send another.</li>
@@ -1786,14 +1786,14 @@ function StkPanel({
           <AlertTriangle size={20} strokeWidth={2.5} className="text-pending-text shrink-0 mt-0.5" aria-hidden />
           <div>
             <p className="font-bold text-pending-text text-sm">Payment not confirmed yet</p>
-            <p role="alert" className="text-[13px] text-ink-muted mt-0.5">{payError || 'The customer may have cancelled, or the request timed out. The order stays pending, nothing was marked paid.'}</p>
+            <p role="alert" className="text-sm text-ink-muted mt-0.5">{payError || 'The customer may have cancelled, or the request timed out. The order stays pending, nothing was marked paid.'}</p>
           </div>
         </div>
       )}
       <Button variant="primary" size="lg" className="w-full" onClick={onRecheck} disabled={busy}>
         {tr('pay.checkAgain')}
       </Button>
-      <p className="text-[13px] md:text-[12px] text-ink-muted text-center -mt-2">
+      <p className="text-sm text-ink-muted text-center -mt-2">
         Looks again for the customer’s M-Pesa payment and finishes the sale if it arrived.
       </p>
       <Field label="Change M-Pesa number" hint="Wrong number? Fix it here, the cart is safe and the order stays put.">
@@ -1805,8 +1805,8 @@ function StkPanel({
       </Button>
       {till && (
         <div className="bg-surface-muted border border-line rounded-input p-3">
-          <p className="text-[13px] font-bold text-ink">No prompt? Pay manually:</p>
-          <p className="text-[13px] text-ink-muted mt-1">
+          <p className="text-sm font-bold text-ink">No prompt? Pay manually:</p>
+          <p className="text-sm text-ink-muted mt-1">
             Send to <strong className="text-ink">{branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + till}</strong>
             {' '}(Account: <strong className="text-ink">{orderNumber}</strong>), then enter the receipt code below.
           </p>
@@ -1839,7 +1839,7 @@ function ManualEntry({
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
           placeholder="e.g. NLJ7RT61SV"
-          className="tabular tracking-widest font-bold text-center text-lg"
+          className="tabular tracking-widest font-bold text-center text-xl"
           autoComplete="off"
         />
       </Field>
@@ -1906,7 +1906,7 @@ export function VoidReasonPicker({
         <Ban size={20} strokeWidth={2.5} className="text-danger-text shrink-0 mt-0.5" aria-hidden />
         <div>
           <p className="font-bold text-danger-text text-sm">Void order {order.number}</p>
-          <p className="text-[13px] text-ink-muted mt-0.5">Cancels the pending checkout. The reason is recorded in the audit log.</p>
+          <p className="text-sm text-ink-muted mt-0.5">Cancels the pending checkout. The reason is recorded in the audit log.</p>
         </div>
       </div>
 

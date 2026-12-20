@@ -217,7 +217,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       }
     >
       {shareError && (
-        <p className="mb-2 rounded-input border-2 bg-danger-bg px-3 py-2 text-[12px] font-semibold text-danger-text border-danger-text/30">
+        <p className="mb-2 rounded-input border-2 bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text border-danger-text/30">
           {shareError}
         </p>
       )}
@@ -227,16 +227,16 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
         </div>
       )}
-      <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border-2 border-line-strong rounded-input p-5 font-mono text-[12px] leading-relaxed text-ink">
+      <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border-2 border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
-          <p className="font-bold text-[15px] uppercase tracking-wide">{store}</p>
+          <p className="font-bold text-base uppercase tracking-wide">{store}</p>
           {(branding.store_address || branding.store_phone) && (
-            <p className="text-[12px] md:text-[10px] text-ink-muted">
+            <p className="text-xs text-ink-muted">
               {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
             </p>
           )}
           {branding.app_name && branding.app_name !== store && (
-            <p className="text-[12px] md:text-[10px] text-ink-muted">{branding.app_name}</p>
+            <p className="text-xs text-ink-muted">{branding.app_name}</p>
           )}
           {/* A buyer KRA PIN makes this an INVOICE with both PINs on it, but
               NOT a tax invoice: only an invoice transmitted to KRA eTIMS
@@ -244,21 +244,21 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               LedgerPOS does not transmit yet. Saying "TAX INVOICE" here
               would mislead the buyer's accountant. */}
           {order.etims?.status === 'signed' ? (
-            <p className="font-bold text-[12px] tracking-widest uppercase mt-1">Tax invoice</p>
+            <p className="font-bold text-xs tracking-widest uppercase mt-1">Tax invoice</p>
           ) : order.buyerPin && (
             <>
-              <p className="font-bold text-[12px] tracking-widest uppercase mt-1">Invoice</p>
-              <p className="text-[12px] md:text-[10px] text-ink-muted">Not an eTIMS tax invoice</p>
+              <p className="font-bold text-xs tracking-widest uppercase mt-1">Invoice</p>
+              <p className="text-xs text-ink-muted">Not an eTIMS tax invoice</p>
             </>
           )}
           {branding.kra_pin && (
-            <p className="text-[12px] md:text-[10px] text-ink-muted">KRA PIN: {branding.kra_pin}</p>
+            <p className="text-xs text-ink-muted">KRA PIN: {branding.kra_pin}</p>
           )}
-          {order.buyerPin && <p className="text-[12px] md:text-[10px] text-ink-muted">Buyer PIN: {order.buyerPin}</p>}
-          <p className="text-[12px] md:text-[10px] text-ink-muted mt-0.5">
+          {order.buyerPin && <p className="text-xs text-ink-muted">Buyer PIN: {order.buyerPin}</p>}
+          <p className="text-xs text-ink-muted mt-0.5">
             {new Date(order.paidAt || order.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
           </p>
-          <p className="text-[12px] md:text-[10px] text-ink-muted">Order {order.number}</p>
+          <p className="text-xs text-ink-muted">Order {order.number}</p>
         </div>
 
         <div className="border-t-2 border-dashed border-line my-2.5" />
@@ -269,7 +269,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               <tr key={i.id} className="align-top">
                 <td className="py-0.5 pr-2">
                   <span className="block">{i.name}</span>
-                  <span className="text-[12px] md:text-[10px] text-ink-muted">
+                  <span className="text-xs text-ink-muted">
                     {i.unitName && i.unitQtyMilli
                       ? `${itemQtyLabel(i)} × ${centsToAmount(Math.round(i.lineTotalCents / (i.unitQtyMilli / 1000)))}`
                       : `${fmtQty(i.qtyMilli)} × ${centsToAmount(i.unitPriceCents)}`}
@@ -303,7 +303,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
                   value={centsToAmount(order.taxCents)}
                 />
                 {groups?.map((g) => (
-                  <div key={g.rate} className="flex justify-between text-[12px] md:text-[10.5px] text-ink-muted pl-2">
+                  <div key={g.rate} className="flex justify-between text-xs text-ink-muted pl-2">
                     <span>{g.label} on {centsToAmount(g.grossCents)}</span>
                     <span className="tabular">{centsToAmount(g.taxCents)}</span>
                   </div>
@@ -311,7 +311,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               </>
             )
           })()}
-          <div className="flex justify-between font-bold text-[14px] border-t-2 border-line mt-1 pt-1">
+          <div className="flex justify-between font-bold text-sm border-t-2 border-line mt-1 pt-1">
             <span>TOTAL</span>
             <span className="tabular">{branding.currency_code} {centsToAmount(order.totalCents)}</span>
           </div>
@@ -334,12 +334,12 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
                 </>
               )}
               {p.method === 'account' && (
-                <p className="text-center text-sm md:text-xs text-ink-muted">
+                <p className="text-center text-sm text-ink-muted">
                   {order.customerName ? `Added to ${order.customerName}'s account` : 'Added to the customer\'s account'}
                 </p>
               )}
               {p.mpesaReceipt && <Row label="M-Pesa receipt" value={p.mpesaReceipt} />}
-              {p.method === 'credit' && <p className="text-center text-[13px] md:text-[11px] font-semibold text-ink-muted">Paid from store credit</p>}
+              {p.method === 'credit' && <p className="text-center text-sm font-semibold text-ink-muted">Paid from store credit</p>}
             </div>
           ))}
           {(order.giftCards ?? []).map((code) => (
@@ -359,7 +359,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         )}
 
         <div className="border-t-2 border-dashed border-line my-2.5" />
-        <p className="text-center text-[12px] md:text-[10px] text-ink-muted leading-snug">
+        <p className="text-center text-xs text-ink-muted leading-snug">
           {branding.store_name || store}, thank you!
           <br />
           {settingFooter(branding)}

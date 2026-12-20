@@ -82,20 +82,20 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
             <Store size={20} strokeWidth={2.25} />
           </span>
           <div>
-            <h1 className="font-black text-ink text-lg leading-tight">Connect to your till</h1>
-            <p className="text-[12.5px] text-ink-muted">One-time setup — the address is remembered on this device.</p>
+            <h1 className="font-black text-ink text-xl leading-tight">Connect to your till</h1>
+            <p className="text-xs text-ink-muted">One-time setup — the address is remembered on this device.</p>
           </div>
         </div>
 
         {state === 'error' && (
-          <div role="alert" className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-[13px] text-pending-text font-semibold">
+          <div role="alert" className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-sm text-pending-text font-semibold">
             <AlertTriangle size={16} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
             <span>{message}</span>
           </div>
         )}
 
         <label className="block space-y-1">
-          <span className="text-[12px] uppercase font-bold text-ink-muted">Till server address</span>
+          <span className="text-xs uppercase font-bold text-ink-muted">Till server address</span>
           <input
             value={url}
             onChange={(e) => { setUrl(e.target.value); setState('idle') }}
@@ -108,7 +108,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
             className="w-full min-h-12 px-3 rounded-input border-2 border-line-strong bg-surface text-ink font-semibold focus:border-brand outline-none"
           />
         </label>
-        <p className="text-[12px] text-ink-muted leading-relaxed">
+        <p className="text-xs text-ink-muted leading-relaxed">
           Find it on the till computer: the server window shows the address, or Settings → Network on any already-connected terminal.
         </p>
 
@@ -127,7 +127,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
           <button
             type="button"
             onClick={async () => { clearServerUrl(); await LedgerTill.setMode({ mode: 'standalone' }); window.location.reload() }}
-            className="w-full text-[12px] text-ink-muted underline"
+            className="w-full text-xs text-ink-muted underline"
           >
             No till computer? Use this phone as the till
           </button>
@@ -137,7 +137,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
           <button
             type="button"
             onClick={() => { clearServerUrl(); window.location.reload() }}
-            className="w-full text-[12px] text-ink-muted underline"
+            className="w-full text-xs text-ink-muted underline"
           >
             Forget this till and use the browser address instead
           </button>

@@ -109,11 +109,11 @@ function MyClock() {
           <Table head={['In', 'Out', 'Break', 'Hours', '']}>
             {rep.entries.map((e) => (
               <tr key={e.id}>
-                <td className="px-3 py-2.5 text-[13px] tabular">{when(e.clockIn)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{Math.round(e.breakSeconds / 60)} min</td>
+                <td className="px-3 py-2.5 text-sm tabular">{when(e.clockIn)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{Math.round(e.breakSeconds / 60)} min</td>
                 <td className="px-3 py-2.5 font-bold tabular">{hm(e.workedSeconds)}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-subtle">{e.editedBy ? `edited by ${e.editedBy}: ${e.editReason}` : ''}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{e.editedBy ? `edited by ${e.editedBy}: ${e.editReason}` : ''}</td>
               </tr>
             ))}
           </Table>
@@ -201,12 +201,12 @@ function TeamTimecards() {
           <Table head={['Person', 'In', 'Out', 'Break', 'Hours', 'Note', '']}>
             {rep.entries.map((e) => (
               <tr key={e.id} className={e.status === 'void' ? 'opacity-50 line-through' : ''}>
-                <td className="px-3 py-2.5 font-semibold text-[13px]">{e.fullName}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{when(e.clockIn)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{Math.round(e.breakSeconds / 60)} min</td>
+                <td className="px-3 py-2.5 font-semibold text-sm">{e.fullName}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{when(e.clockIn)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{Math.round(e.breakSeconds / 60)} min</td>
                 <td className="px-3 py-2.5 font-bold tabular">{hm(e.workedSeconds)}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-muted max-w-64">
+                <td className="px-3 py-2.5 text-xs text-ink-muted max-w-64">
                   {e.flag && <span className="block text-danger-text font-semibold">{e.flag}</span>}
                   {e.note}{e.editedBy && <span className="block text-ink-subtle">edited by {e.editedBy}: {e.editReason}</span>}
                 </td>

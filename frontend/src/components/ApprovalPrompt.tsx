@@ -75,9 +75,9 @@ export function ApprovalPrompt({ reason, permission, onDone }: { reason: string;
         <Button variant="primary" onClick={ok}>Approve</Button>
       </>
     }>
-      <p className="text-[13px] text-ink mb-3">{reason}</p>
+      <p className="text-sm text-ink mb-3">{reason}</p>
       {people === null ? <Spinner /> : people.length === 0 ? (
-        <p role="alert" className="text-[13px] font-semibold text-danger-text">
+        <p role="alert" className="text-sm font-semibold text-danger-text">
           Nobody with a PIN on this till can approve this. The owner can give a role this permission in Users → Roles.
         </p>
       ) : (
