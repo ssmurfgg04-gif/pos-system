@@ -3,7 +3,7 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
-## v1.16.0: Cleaner till, fewer surprises at the counter
+## v1.16.0 - Cleaner till, fewer surprises at the counter
 
 Every finding from the December UI and end-to-end audit is fixed. The
 update keeps every sale, payment, return and stock count: it was tested by
