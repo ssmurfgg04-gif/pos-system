@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { Megaphone, Pause, Play, Plus, Send, Settings2, UserX, X } from 'lucide-react'
@@ -46,9 +46,8 @@ export function Promotions() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Promotions"
-        sub="Offers by SMS or WhatsApp to customers who agreed to receive them."
+      <PageHeader title="Promotions"
+        subtitle="Offers by SMS or WhatsApp to customers who agreed to receive them."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setOptOut(true)}><UserX size={15} aria-hidden />Opt someone out</Button>
@@ -56,8 +55,8 @@ export function Promotions() {
             <Button variant="primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden />New promotion</Button>
           </div>
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         {!list ? <div className="py-10 flex justify-center"><Spinner /></div> : list.length === 0 ? (
           <EmptyState icon={<Megaphone size={24} />} title="No promotions yet"
             body="Mark customers who agree to offers (Customers → edit → 'OK to send offers'), then create a promotion." />

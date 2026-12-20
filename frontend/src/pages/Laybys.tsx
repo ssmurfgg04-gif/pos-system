@@ -9,7 +9,7 @@ import { formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { fmtDateTime } from '../lib/when'
 import { toast } from '../stores/toasts'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, PageHeader, Tabs } from '../components/ui'
 import { PackageCheck } from 'lucide-react'
 
 const FILTERS: { key: '' | LaybyStatus; label: string }[] = [
@@ -58,27 +58,13 @@ export function Laybys() {
   }
 
   return (
-    <div className="p-4 sm:p-5 space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-ink flex items-center gap-2">
-          <PackageCheck size={19} strokeWidth={2.25} aria-hidden /> Lay-by
-        </h1>
-        <p className="text-xs text-ink-muted mt-0.5">
-          Goods set aside for customers paying in parts. Open one from the till with the Lay-by button.
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.label}
-            onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border text-xs font-semibold transition-colors ${
-              status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+    <div className="space-y-4">
+      <PageHeader
+        title="Lay-by"
+        subtitle="Goods set aside for customers paying in parts. Open one from the till with the Lay-by button."
+      />
+      <div className="flex">
+        <Tabs compact tabs={FILTERS} value={status} onChange={setStatus} />
       </div>
       {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
       {rows === null ? (

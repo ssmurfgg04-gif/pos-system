@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api, Product } from '../lib/api'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { ArrowRightLeft, PackageCheck, Plus, Send, Trash2, Undo2, WifiOff } from 'lucide-react'
@@ -62,6 +62,10 @@ export function Transfers() {
 
   return (
     <div className="space-y-4">
+      <PageHeader title="Stock transfers"
+        subtitle="Move stock between the shops of your business."
+        actions={<Button variant="primary" disabled={!data || !data.myTeam || (data.shops.length === 0 && data.online)} onClick={() => setSending(true)}><Send size={15} aria-hidden />Send stock</Button>}
+      />
       {data && !data.online && (
         <div className="flex items-start gap-2 bg-pending-bg text-pending-text rounded-input px-3 py-2.5 text-sm font-semibold">
           <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden />
@@ -83,12 +87,7 @@ export function Transfers() {
           </div>
         </Card>
       )}
-      <Card
-        title="Stock transfers"
-        sub="Move stock between the shops of your business."
-        actions={<Button variant="primary" disabled={!data || !data.myTeam || (data.shops.length === 0 && data.online)} onClick={() => setSending(true)}><Send size={15} aria-hidden />Send stock</Button>}
-        pad={false}
-      >
+      <Card title="History" pad={false}>
         {!data ? <div className="py-10 flex justify-center"><Spinner /></div> : data.transfers.length === 0 ? (
           <EmptyState
             icon={<ArrowRightLeft size={24} />}

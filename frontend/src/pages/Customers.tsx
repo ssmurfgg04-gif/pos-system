@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
 import { api, Customer, CustomerStatement, LedgerEntry, OrderSummary } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
-import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { BookUser, Ticket, ReceiptText, Banknote, Smartphone, BellRing } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
@@ -91,12 +91,11 @@ export function Customers() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Customers"
-        sub="Tabs, store credit and loyalty points"
+      <PageHeader title="Customers"
+        subtitle="Tabs, store credit and loyalty points"
         actions={manage ? <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ Customer</Button> : undefined}
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3">
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" aria-label="Search customers" />
         </div>

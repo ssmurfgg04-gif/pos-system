@@ -12,7 +12,8 @@ import { navigate, homeFor } from '../lib/router'
 import { reconnectWs } from '../ws/client'
 import { Button, Field, Input, Spinner } from '../components/ui'
 import { toast } from '../stores/toasts'
-import { Link2, Users } from 'lucide-react'
+import { Link2 } from 'lucide-react'
+import { BrandMark } from '../components/BrandMark'
 
 export function Join() {
   const [link, setLink] = useState('')
@@ -84,10 +85,8 @@ export function Join() {
     <div className="min-h-full flex flex-col items-center justify-center bg-shell px-4 py-10 overflow-y-auto">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-6">
-          <div className="w-16 h-16 rounded-card bg-brand border border-brand-strong flex items-center justify-center text-brand-ink mb-4" aria-hidden>
-            <Users size={28} strokeWidth={2.25} />
-          </div>
-          <h1 className="text-ink text-xl font-bold text-center">Join a team</h1>
+          <BrandMark size="lg" />
+          <h1 className="text-ink text-xl font-bold text-center mt-3">Join a team</h1>
           <p className="text-ink-muted text-sm mt-0.5">Paste the link the owner sent you</p>
         </div>
 

@@ -10,7 +10,7 @@ import { productPhotoCandidates } from '../lib/photos'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
 import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
 import { PackSizes } from '../components/PackSizes'
@@ -274,9 +274,8 @@ export function Inventory() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Inventory"
-        sub={products ? `${products.filter((p) => p.active).length} active products` : 'Loading…'}
+      <PageHeader title="Inventory"
+        subtitle={products ? `${products.filter((p) => p.active).length} active products` : 'Loading…'}
         actions={
           canManage && (
             <>
@@ -325,8 +324,8 @@ export function Inventory() {
             </>
           )
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3 flex flex-wrap gap-2 items-center">
           <Tabs
             tabs={[

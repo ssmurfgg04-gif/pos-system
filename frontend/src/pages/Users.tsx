@@ -9,7 +9,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { api, PermissionDef, Role, TeamMember, User } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
-import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
 import { errText } from '../lib/errors'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
@@ -132,9 +132,7 @@ export function Users() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="People"
-        sub="The team, what they moved today, and what they're allowed to do"
+      <PageHeader title="People"
         actions={
           tab === 'team' ? (
             <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ User</Button>
@@ -142,8 +140,8 @@ export function Users() {
             <Button variant="primary" size="sm" onClick={() => setRoleEditor('new')}>+ Role</Button>
           )
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3">
           <Tabs
             tabs={[

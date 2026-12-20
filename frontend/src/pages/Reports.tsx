@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { api, downloadFile, DailySummary, ExpiryBatchRow, ExpiryReport, MonthlySummary } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, StatusPill, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, StatusPill, Tabs, PageHeader } from '../components/ui'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { todayLocal, thisMonthLocal } from '../lib/katime'
@@ -94,9 +94,8 @@ function Daily() {
 
   return (
     <>
-      <Card
-        title="Daily report"
-        sub={data?.consolidated ? 'All shops combined' : undefined}
+      <PageHeader title="Daily report"
+        subtitle={data?.consolidated ? 'All shops combined' : undefined}
         actions={
           <div className="flex gap-2 items-center">
             {shops && shops.length > 1 && (
@@ -114,7 +113,8 @@ function Daily() {
             <Button size="sm" variant="secondary" onClick={() => setDate(today())}>Today</Button>
           </div>
         }
-      >
+      />
+      <Card>
       {loading && !data ? (
         <div className="py-12 flex justify-center"><Spinner /></div>
       ) : loadError ? (
@@ -383,20 +383,12 @@ function ExpirySection() {
       title="Expiry"
       sub="Dated lots at risk, value at cost — pull and write them off before they sell"
       actions={
-        <div className="flex gap-1.5" role="group" aria-label="Expiry window">
-          {[7, 30, 60, 90].map((d) => (
-            <button
-              key={d}
-              onClick={() => setDays(d)}
-              aria-pressed={days === d}
-              className={`min-h-9 px-3.5 rounded-pill border font-semibold text-sm transition-colors ${
-                days === d ? 'bg-brand border-brand text-white' : 'bg-surface text-ink-muted border-line hover:text-ink hover:border-line-strong'
-              }`}
-            >
-              {d}d
-            </button>
-          ))}
-        </div>
+        <Tabs
+          compact
+          tabs={[7, 30, 60, 90].map((d) => ({ key: String(d), label: `${d} days` }))}
+          value={String(days)}
+          onChange={(k) => setDays(Number(k))}
+        />
       }
     >
       {error ? (

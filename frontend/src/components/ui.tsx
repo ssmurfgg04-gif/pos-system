@@ -81,6 +81,30 @@ export function Card({
   )
 }
 
+// ---- PageHeader ----
+// The one page header: title, an optional one-line subtitle, actions on the
+// right. Every back-office page uses it; no icon tiles, no second style.
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: React.ReactNode
+  subtitle?: React.ReactNode
+  actions?: React.ReactNode
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold text-ink leading-tight">{title}</h1>
+        {subtitle && <p className="text-sm text-ink-muted mt-0.5">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  )
+}
+
 // ---- Modal ----
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'

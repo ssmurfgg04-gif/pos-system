@@ -5,7 +5,8 @@
 // for the person at the counter: no developer terms, no em dashes.
 
 import { useState } from 'react'
-import { ChevronDown, LifeBuoy } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
+import { PageHeader } from '../components/ui'
 
 export const HELP_TOPICS: { q: string; a: string }[] = [
   {
@@ -53,16 +54,8 @@ export const HELP_TOPICS: { q: string; a: string }[] = [
 export function Help() {
   const [open, setOpen] = useState<number | null>(0)
   return (
-    <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-4">
-      <div className="flex items-center gap-3">
-        <span className="w-10 h-10 rounded-input bg-brand-soft text-brand flex items-center justify-center" aria-hidden>
-          <LifeBuoy size={19} strokeWidth={2.25} />
-        </span>
-        <div>
-          <h1 className="font-bold text-ink text-2xl leading-tight">Help</h1>
-          <p className="text-sm text-ink-muted">Quick answers for the counter.</p>
-        </div>
-      </div>
+    <div className="max-w-2xl mx-auto space-y-4">
+      <PageHeader title="Help" subtitle="Quick answers for the counter." />
 
       <div className="space-y-2">
         {HELP_TOPICS.map((t, i) => (

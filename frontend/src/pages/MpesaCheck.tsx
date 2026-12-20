@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, Upload, AlertTriangle } from 'lucide-react'
 import { api } from '../lib/api'
-import { Button, Card, EmptyState, Spinner } from '../components/ui'
+import { Button, Card, EmptyState, Spinner, PageHeader } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { fmtDateTime } from '../lib/when'
 import { useT, MsgKey } from '../lib/i18n'
@@ -93,9 +93,8 @@ export function MpesaCheck() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title={t('mc.title')}
-        sub={t('mc.sub')}
+      <PageHeader title={t('mc.title')}
+        subtitle={t('mc.sub')}
         actions={
           <>
             <input
@@ -113,7 +112,8 @@ export function MpesaCheck() {
             </Button>
           </>
         }
-      >
+      />
+      <Card>
         <p className="text-sm text-ink-muted">{t('mc.importHelp')}</p>
         <p className="text-sm text-ink mt-2 font-semibold" data-testid="mc-last">
           {last ? t('mc.lastImport', { from: fmtDateTime(last.periodFrom), to: fmtDateTime(last.periodTo) }) : t('mc.noImport')}

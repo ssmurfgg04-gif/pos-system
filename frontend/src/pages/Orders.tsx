@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, Customer, DesignJob, GiftCard, Order, OrderEvent, OrderItem, ReturnDoc, WhatsAppContact } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
 import { openWhatsAppChat } from '../lib/whatsapp'
-import { Button, Card, DateField, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field } from '../components/ui'
+import { Button, Card, DateField, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field, PageHeader } from '../components/ui'
 import { ReceiptModal } from '../components/Receipt'
 import { useBranding } from '../stores/branding'
 import { centsToAmount, formatMoney, spread } from '../lib/money'
@@ -154,9 +154,8 @@ export function Orders() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Orders"
-        sub={status === 'RETURNS'
+      <PageHeader title="Orders"
+        subtitle={status === 'RETURNS'
           ? (returns ? `${returns.length} shown` : 'Loading…')
           : (orders ? `${shown.length} shown` : 'Loading…')}
         actions={
@@ -167,8 +166,8 @@ export function Orders() {
             </label>
           ) : undefined
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3 flex flex-wrap xl:flex-nowrap items-center gap-2">
           <Tabs
             compact

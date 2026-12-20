@@ -7,7 +7,7 @@ import { t } from '../lib/i18n'
 import { useNet } from '../offline/heartbeat'
 import { api, Shift, ShiftReport } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
 import { useApproval } from '../components/ApprovalPrompt'
 import { cleanCounts, Counts, countTotalCents, DENOMINATIONS } from '../lib/cashup'
 import { centsToAmount, formatMoney } from '../lib/money'
@@ -57,9 +57,8 @@ export function Shifts() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Cash drawer shift"
-        sub={current ? `Opened ${fmtTime(current.openedAt)}` : 'No open shift'}
+      <PageHeader title="Cash drawer shift"
+        subtitle={current ? `Opened ${fmtTime(current.openedAt)}` : 'No open shift'}
         actions={
           <div className="flex items-center gap-2">
             {current && (
@@ -74,7 +73,8 @@ export function Shifts() {
             )}
           </div>
         }
-      >
+      />
+      <Card>
         {current ? (
           <div className="grid grid-cols-3 gap-3">
             <Stat label={t('shift.startCash')} value={formatMoney(current.openingFloatCents)} />

@@ -8,7 +8,7 @@ import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
 import { fmtQty, unitLabel } from '../lib/qty'
 import { packLabel } from '../lib/packs'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { Truck, X } from 'lucide-react'
 import { fmtDate } from '../lib/when'
@@ -59,42 +59,42 @@ function SupplierList({ manage }: { manage: boolean }) {
   }, [search])
 
   return (
-    <Card
-      title="Suppliers"
-      sub="Who you buy stock from"
-      actions={manage ? <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ Supplier</Button> : undefined}
-      pad={false}
-    >
-      <div className="px-4 py-3">
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone…" />
-      </div>
-      {!suppliers ? (
-        <div className="py-12 flex justify-center"><Spinner /></div>
-      ) : suppliers.length === 0 ? (
-        <EmptyState icon={<Truck size={24} strokeWidth={2.25} />} title="No suppliers" />
-      ) : (
-        <Table head={['Supplier', 'Contact', 'Status', '']}>
-          {suppliers.map((s) => (
-            <tr key={s.id} className={s.active ? '' : 'opacity-50'}>
-              <td className="px-3 py-2.5">
-                <p className="font-semibold text-ink text-sm">{s.name}</p>
-                <p className="text-xs text-ink-subtle">{s.address || 'no address'}</p>
-              </td>
-              <td className="px-3 py-2.5 text-sm text-ink-muted">{s.phone || s.email || '-'}</td>
-              <td className="px-3 py-2.5">
-                <StatusPill status={s.active ? 'paid' : 'void'} label={s.active ? 'Active' : 'Inactive'} />
-              </td>
-              <td className="px-3 py-2.5 text-right">
-                {manage && <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>Edit</Button>}
-              </td>
-            </tr>
-          ))}
-        </Table>
-      )}
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New supplier' : 'Edit supplier'}>
-        {editing && <SupplierForm initial={editing === 'new' ? null : editing} onDone={() => { setEditing(null); load() }} />}
-      </Modal>
-    </Card>
+    <div className="space-y-4">
+      <PageHeader title="Suppliers"
+        actions={manage ? <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ Supplier</Button> : undefined}
+      />
+      <Card pad={false}>
+        <div className="px-4 py-3">
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone…" />
+        </div>
+        {!suppliers ? (
+          <div className="py-12 flex justify-center"><Spinner /></div>
+        ) : suppliers.length === 0 ? (
+          <EmptyState icon={<Truck size={24} strokeWidth={2.25} />} title="No suppliers" />
+        ) : (
+          <Table head={['Supplier', 'Contact', 'Status', '']}>
+            {suppliers.map((s) => (
+              <tr key={s.id} className={s.active ? '' : 'opacity-50'}>
+                <td className="px-3 py-2.5">
+                  <p className="font-semibold text-ink text-sm">{s.name}</p>
+                  <p className="text-xs text-ink-subtle">{s.address || 'no address'}</p>
+                </td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{s.phone || s.email || '-'}</td>
+                <td className="px-3 py-2.5">
+                  <StatusPill status={s.active ? 'paid' : 'void'} label={s.active ? 'Active' : 'Inactive'} />
+                </td>
+                <td className="px-3 py-2.5 text-right">
+                  {manage && <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>Edit</Button>}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New supplier' : 'Edit supplier'}>
+          {editing && <SupplierForm initial={editing === 'new' ? null : editing} onDone={() => { setEditing(null); load() }} />}
+        </Modal>
+      </Card>
+    </div>
   )
 }
 

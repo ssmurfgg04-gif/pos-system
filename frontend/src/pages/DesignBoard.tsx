@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, backendMode, DesignFile, DesignJob, WhatsAppContact, token } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
 import { openWhatsAppChat } from '../lib/whatsapp'
-import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { onWsEvent } from '../ws/client'
@@ -104,11 +104,11 @@ export function DesignBoard() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Design & production board"
-        sub={canDelegate ? 'Custom work: artwork, branding runs, custom merch' : 'Your assigned jobs, move them as you progress'}
+      <PageHeader title="Design & production board"
+        subtitle={canDelegate ? 'Custom work: artwork, branding runs, custom merch' : 'Your assigned jobs. Move each one along as you work on it.'}
         actions={canDelegate && <Button variant="primary" size="sm" onClick={() => setCreating(true)}>+ Job</Button>}
-      >
+      />
+      <Card>
         {empty && (
           <div className="mb-3">
             <EmptyState

@@ -21,8 +21,7 @@ import { useBranding } from '../stores/branding'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import {
   Button, Card, EmptyState, Field, Input, Modal, MoneyInput,
-  Spinner, StatusPill, Table, Textarea,
-} from '../components/ui'
+  Spinner, StatusPill, Table, Textarea, PageHeader, Tabs } from '../components/ui'
 import { toast } from '../stores/toasts'
 import {
   FileText, Plus, Printer, Search, Trash2, Send, CircleCheck, CircleX,
@@ -123,35 +122,19 @@ export function Quotes() {
   }
 
   return (
-    <div className="p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-ink flex items-center gap-2">
-            <FileText size={19} strokeWidth={2.25} aria-hidden /> Quotations
-          </h1>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Priced offers for custom work, send, track, and move the yes to a till.
-          </p>
-        </div>
-        {canManage && (
+    <div className="space-y-4">
+      <PageHeader
+        title="Quotations"
+        subtitle="Priced offers for custom work. Send one, track the reply, and turn an accepted quote into a sale."
+        actions={canManage && (
           <Button variant="primary" onClick={() => { setCreating(true); setEditing({} as Quote) }}>
             <Plus size={15} strokeWidth={2.5} aria-hidden /> New quotation
           </Button>
         )}
-      </div>
+      />
 
       <div className="flex flex-wrap items-center gap-2">
-        {STATUS_FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border text-xs font-semibold transition-colors ${
-              status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+        <Tabs compact tabs={STATUS_FILTERS} value={status} onChange={setStatus} />
         <div className="relative ml-auto w-56">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle" aria-hidden />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, customer, phone" className="pl-8" />

@@ -27,7 +27,7 @@ import {
 import { resetDemo } from '../demo/backend'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { EtimsPanel } from '../components/EtimsPanel'
@@ -201,7 +201,8 @@ export function Settings() {
 
   return (
     <div className="space-y-4">
-      <Card title="Settings" pad={false}>
+      <PageHeader title="Settings" />
+      <Card pad={false}>
         <div className="px-4 py-3 flex flex-wrap gap-2 items-center justify-between">
           <Tabs
             tabs={[

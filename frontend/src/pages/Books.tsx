@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, Table } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, Table, PageHeader } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -60,16 +60,16 @@ export function Books() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="The books"
-        sub="One balanced entry per day: sales, VAT, payments, returns, cost of goods, expenses and customer accounts."
+      <PageHeader title="The books"
+        subtitle="One balanced entry per day: sales, VAT, payments, returns, cost of goods, expenses and customer accounts."
         actions={
           <div className="flex flex-wrap gap-2 items-center">
             <div className="w-36"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /></div>
             <div className="w-36"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" /></div>
           </div>
         }
-      >
+      />
+      <Card>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => exportAs('quickbooks')}><Download size={15} aria-hidden />QuickBooks CSV</Button>
           <Button variant="primary" onClick={() => exportAs('xero')}><Download size={15} aria-hidden />Xero CSV</Button>

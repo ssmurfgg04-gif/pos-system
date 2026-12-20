@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { api, Expense, ExpenseType } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, Table, Textarea, PageHeader } from '../components/ui'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -53,9 +53,8 @@ export function Expenses() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Expenses"
-        sub={rows
+      <PageHeader title="Expenses"
+        subtitle={rows
           ? `${rows.length} shown · total ${formatMoney(totalCents)}${date ? ` on ${date}` : ' across recent entries'}`
           : 'Loading…'}
         actions={
@@ -72,8 +71,8 @@ export function Expenses() {
             )}
           </div>
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         {!rows ? (
           <div className="py-12 flex justify-center"><Spinner /></div>
         ) : rows.length === 0 ? (

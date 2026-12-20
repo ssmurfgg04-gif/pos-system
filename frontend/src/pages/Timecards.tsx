@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -84,7 +84,10 @@ function MyClock() {
 
   return (
     <>
-      <Card title="Time clock" sub={open ? (open.onBreak ? 'On a break' : `Clocked in since ${when(open.clockIn)}`) : 'You are clocked out'}>
+      <PageHeader title="Time clock"
+        subtitle={open ? (open.onBreak ? 'On a break' : `Clocked in since ${when(open.clockIn)}`) : 'You are clocked out'}
+      />
+      <Card>
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-4xl font-bold tabular text-ink mr-4" aria-live="polite">{open ? hm(liveSeconds) : '0:00'}</div>
           {!open && (
