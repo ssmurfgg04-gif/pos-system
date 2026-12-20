@@ -226,7 +226,7 @@ function POList({ manage }: { manage: boolean }) {
                   <p className="text-[11px] text-ink-subtle">{i.sku}</p>
                   {(i.expiryDate || i.batchNo) && (
                     <p className="text-[11px] text-ink-muted">
-                      lot {i.batchNo || '—'}{i.expiryDate ? ` · exp ${i.expiryDate}` : ''}
+                      lot {i.batchNo || '-'}{i.expiryDate ? ` · exp ${i.expiryDate}` : ''}
                     </p>
                   )}
                 </td>

@@ -93,8 +93,8 @@ export function Expenses() {
                 <td className="px-3 py-2.5 font-semibold text-ink text-[13px]">{e.typeName}</td>
                 <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(e.amountCents)}</td>
                 <td className="px-3 py-2.5 text-[13px] text-ink-muted"><MethodLabel method={e.method} /></td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.reference || '—'}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-52 truncate" title={e.note}>{e.note || '—'}</td>
+                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.reference || '-'}</td>
+                <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-52 truncate" title={e.note}>{e.note || '-'}</td>
                 <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.createdByName}</td>
                 <td className="px-3 py-2.5 text-[11px] text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
               </tr>

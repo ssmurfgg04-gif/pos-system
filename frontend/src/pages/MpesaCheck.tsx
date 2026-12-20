@@ -131,7 +131,7 @@ export function MpesaCheck() {
               <ul className="divide-y divide-line">
                 {rep.cashiers.map((c) => (
                   <li key={c.cashier} className="px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 min-h-11" data-testid="mc-cashier">
-                    <span className="font-bold text-ink flex-1 min-w-32">{c.cashier || '—'}</span>
+                    <span className="font-bold text-ink flex-1 min-w-32">{c.cashier || '-'}</span>
                     <span className="text-sm text-ink-muted tabular">{t('mc.codes')}: {c.codes}</span>
                     <span className="text-sm text-ink-muted tabular">{t('mc.ok')}: {c.matched}</span>
                     <span className={`text-sm tabular font-bold ${c.problems ? 'text-danger-text' : 'text-ink-muted'}`}>{t('mc.bad')}: {c.problems}</span>
@@ -175,14 +175,14 @@ function ItemList({ items }: { items: MpesaCheckItem[] }) {
               <span className="font-mono font-bold text-ink">{i.receipt}</span>
               <span className="text-sm text-ink-muted">{t('mc.sale')} <b className="text-ink">{i.orderNumber}</b></span>            </div>
             <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-4 text-sm text-ink-muted">
-              <span>{t('mc.cashier')}: <b className="text-ink">{i.cashier || '—'}</b></span>
+              <span>{t('mc.cashier')}: <b className="text-ink">{i.cashier || '-'}</b></span>
               <span>{t('mc.amount')}: <b className="text-ink tabular">{formatMoney(i.amountCents)}</b></span>
               <span>{t('mc.when')}: {fmtDateTime(i.at)}</span>
               <span>
                 {t('mc.statementSays')}:{' '}
                 {i.statementAt
                   ? <b className="text-ink tabular">{formatMoney(i.statementCents)} · {fmtDateTime(i.statementAt)}</b>
-                  : <b className="text-ink">{i.status === 'pending' ? '—' : t('mc.notOnStatement')}</b>}
+                  : <b className="text-ink">{i.status === 'pending' ? '-' : t('mc.notOnStatement')}</b>}
               </span>
             </div>
           </li>

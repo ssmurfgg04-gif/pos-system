@@ -69,8 +69,8 @@ export function Promotions() {
                 <td className="px-3 py-2.5 uppercase text-[12px] font-bold text-ink-muted">{c.channel}</td>
                 <td className="px-3 py-2.5">{pill(c)}</td>
                 <td className="px-3 py-2.5 tabular">{c.sent}/{c.total}</td>
-                <td className="px-3 py-2.5 tabular">{c.failed || '—'}</td>
-                <td className="px-3 py-2.5 tabular">{c.pending || '—'}</td>
+                <td className="px-3 py-2.5 tabular">{c.failed || '-'}</td>
+                <td className="px-3 py-2.5 tabular">{c.pending || '-'}</td>
                 <td className="px-3 py-2.5 text-[12px] text-ink-subtle">{c.createdAt.slice(0, 10)} by {c.createdBy}</td>
               </tr>
             ))}
