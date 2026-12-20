@@ -129,6 +129,18 @@ func TestUpgradeCheckNew(t *testing.T) {
 	if oldReceipt != 1 || oldKick != 0 {
 		t.Fatalf("old queued job receipt=%d kick=%d, want 1 and 0", oldReceipt, oldKick)
 	}
+	var oldKind string
+	db.QueryRow(`SELECT kind FROM print_jobs WHERE order_id = ? ORDER BY id LIMIT 1`, facts["disc"]).Scan(&oldKind)
+	if oldKind != "sale" {
+		t.Fatalf("old queued job kind = %q, want sale", oldKind)
+	}
+	// v1.17: VAT and loyalty settings an old shop had are untouched.
+	if pct := st.GetFloat("tax_percent", -1); pct != 16 {
+		t.Fatalf("tax_percent = %v after the update, want 16", pct)
+	}
+	if !st.GetBool("loyalty_enabled", false) || st.Get("etims_default_tax") != "" {
+		t.Fatalf("loyalty or default VAT changed by the update")
+	}
 	st.Set("printer_target", "tcp://127.0.0.1:9")
 	o2, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
 		Items: []models.CheckoutItem{{ProductID: facts["prod"], QtyMilli: 1000}}, PaymentMethod: models.MethodCash,
@@ -143,6 +155,21 @@ func TestUpgradeCheckNew(t *testing.T) {
 	if rec != 1 || kick != 1 {
 		t.Fatalf("cash sale job receipt=%d kick=%d, want 1 and 1", rec, kick)
 	}
+	// v1.17: a return queues a refund slip, and a slip with no sale (a
+	// lay-by payment) can be queued on the rebuilt table.
+	s.printer.LoadSlip = s.LoadSlip
+	if _, err := s.CreateReturn(models.CreateReturnRequest{OrderID: o2.ID, Method: models.RefundCash,
+		Lines: []models.CreateReturnLine{{OrderItemID: o2.Items[0].ID, QtyMilli: 1000}}}, p); err != nil {
+		t.Fatalf("return after the update: %v", err)
+	}
+	var slips int
+	db.QueryRow(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'return' AND order_id = ?`, o2.ID).Scan(&slips)
+	if slips != 1 {
+		t.Fatalf("refund slips queued = %d, want 1", slips)
+	}
+	if _, err := s.printer.QueueSlip(printer.KindLayby, 999, 0); err != nil {
+		t.Fatalf("slip with no sale on the upgraded queue: %v", err)
+	}
 	s.BackfillMissingEvents()
-	t.Logf("upgrade OK: %d orders kept, refund 75000, tab cleared by M-Pesa, cash given kept, print queue kept, drawer queued", facts["orders"])
+	t.Logf("upgrade OK: %d orders kept, refund 75000, tab cleared by M-Pesa, cash given kept, print queue kept, drawer queued, refund slip queued, VAT settings unchanged", facts["orders"])
 }
