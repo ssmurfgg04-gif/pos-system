@@ -1,0 +1,2 @@
+{"label":"firstrun","errs":["http 422 POST /api/v1/team-sync/register-business","console: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"]}
+{"label":"offline","errs":["console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED","console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED","console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"]}
