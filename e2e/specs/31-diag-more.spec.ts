@@ -15,28 +15,17 @@ const list = (b: any, k: string) => (Array.isArray(b) ? b : b?.[k] || b?.items |
 test('diag2', async ({ page }) => {
   const tok = (await loginToken(CREDS.admin.username, CREDS.admin.password)).token
   await signIn(page, 'admin')
-  await page.setViewportSize({ width: 1366, height: 3200 })
-  await page.goto('/settings'); await page.waitForLoadState('networkidle')
-  for (const t of ['Store', 'Payments', 'eTIMS', 'Printer', 'WhatsApp', 'Team', 'Add-ons', 'System']) {
-    await page.getByRole('tab', { name: t, exact: true }).click().catch(() => undefined)
-    await page.waitForTimeout(1200)
-    await page.screenshot({ path: path.join(D, `tall-${t.replace(/\W+/g, '')}.png`) })
-  }
-  await page.setViewportSize({ width: 390, height: 3200 })
-  await page.goto('/settings'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(800)
-  await page.screenshot({ path: path.join(D, 'tall-Store-phone.png') })
-  await page.setViewportSize({ width: 1366, height: 768 })
-
   // Leaving Settings with an unsaved change.
   await page.goto('/settings'); await page.waitForLoadState('networkidle')
   await page.getByLabel('Store phone').fill('0700 000 000')
   let dialog = ''
   page.once('dialog', (d) => { dialog = d.message(); d.dismiss().catch(() => undefined) })
-  await page.locator('a[href="/orders"]').first().click()
+  await page.getByRole('button', { name: 'Orders', exact: true }).first().click()
   await page.waitForTimeout(1000)
   await page.goto('/settings'); await page.waitForLoadState('networkidle')
   note('settings', 'leave with unsaved change', { dialog, phoneAfterComingBack: await page.getByLabel('Store phone').inputValue() })
 
+  try {
   // A sale, then a return through the screen: what does the customer get?
   const prods = list((await api(tok, 'GET', '/api/v1/products')).body, 'products')
   const tee = prods.find((p: any) => p.sku === 'TS-001')
@@ -66,6 +55,8 @@ test('diag2', async ({ page }) => {
   await page.getByRole('button', { name: 'View' }).first().click().catch(() => undefined)
   await page.waitForTimeout(800)
   await page.screenshot({ path: path.join(D, 'original-order-after-return.png') })
+
+  } catch (e: any) { note('return', 'failed', { e: String(e?.message || e).slice(0, 300) }); await page.screenshot({ path: path.join(D, 'return-FAIL.png') }) }
 
   // Lay-by: open with a deposit, pay an instalment.
   const cust = await api(tok, 'POST', '/api/v1/customers', { name: 'Njoki Wambui', phone: '0711222333' })
