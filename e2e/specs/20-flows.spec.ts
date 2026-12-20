@@ -29,7 +29,21 @@ async function freshSell(page: Page) {
     if (await ok.isVisible({ timeout: 800 }).catch(() => false)) await ok.click().catch(() => undefined)
   }
 }
+const BARCODES: Record<string, string> = {
+  'Classic Cotton Tee, Black': '4001234500011', 'Classic Cotton Tee, White': '4001234500028',
+  'Premium Heavyweight Tee': '4001234500035', 'Oversized Streetwear Tee': '4001234500042',
+  'Ceramic Mug, 11oz': '4001234500059', 'Enamel Camping Mug': '4001234500066',
+  'Insulated Travel Tumbler': '4001234500073', 'Silicone Wristband': '4001234500080',
+  'Fabric Wristband': '4001234500097', 'Canvas Tote Bag': '4001234500103', 'Embroidered Cap': '4001234500110',
+}
+// Add by scanning (what a real till does); falls back to tapping the tile.
 async function add(page: Page, name: string) {
+  const s = page.getByPlaceholder(/Scan barcode/)
+  const code = BARCODES[name]
+  if (code && await s.isVisible().catch(() => false)) {
+    await s.fill(code); await s.press('Enter'); await page.waitForTimeout(250)
+    return
+  }
   await page.getByRole('button', { name: new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click()
 }
 async function openPay(page: Page) {
@@ -37,7 +51,7 @@ async function openPay(page: Page) {
   await page.waitForTimeout(400)
 }
 
-test.describe.serial('till flows (admin)', () => {
+test.describe('till flows (admin)', () => {
   let tok = ''
   test.beforeAll(async () => { tok = await adminToken() })
 
@@ -140,8 +154,8 @@ test.describe.serial('till flows (admin)', () => {
   test('M-Pesa typed receipt code (manual fallback)', async ({ page }) => {
     const w = watch(page, 'mpesa-manual'); await signIn(page, 'admin')
     // Switch the till to manual so the cashier types the code.
-    const s = await api(tok, 'PUT', '/api/v1/settings', { values: { mpesa_payment_mode: 'manual' } })
-    if (!s.ok) finding('rough', 'mpesa-manual', `could not set mpesa_payment_mode=manual: ${s.status}`)
+    const s = await api(tok, 'PUT', '/api/v1/settings', { values: { payment_mode: 'manual' } })
+    if (!s.ok) finding('rough', 'mpesa-manual', `could not set payment_mode=manual: ${s.status}`)
     await freshSell(page)
     await step(page, 'mpesa-manual', 'type code and confirm', async () => {
       await add(page, 'Silicone Wristband')
@@ -163,7 +177,7 @@ test.describe.serial('till flows (admin)', () => {
       await shot(page, 'flow-mpesa-manual-complete')
     })
     dump('mpesa-manual-order', await latestOrder(tok))
-    await api(tok, 'PUT', '/api/v1/settings', { values: { mpesa_payment_mode: 'auto' } })
+    await api(tok, 'PUT', '/api/v1/settings', { values: { payment_mode: 'auto' } })
     w.flush()
   })
 

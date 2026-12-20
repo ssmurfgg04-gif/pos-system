@@ -13,6 +13,8 @@ export default defineConfig({
     baseURL: process.env.BASE_URL || 'http://127.0.0.1:3000',
     viewport: { width: 1366, height: 768 },
     trace: 'retain-on-failure',
+    actionTimeout: 15_000,
+    navigationTimeout: 20_000,
     screenshot: 'only-on-failure',
     locale: 'en-KE',
     timezoneId: 'Africa/Nairobi',

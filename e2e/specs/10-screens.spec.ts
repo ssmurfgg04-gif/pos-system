@@ -9,6 +9,7 @@ const ROUTES = ['/', '/orders', '/quotes', '/laybys', '/customers', '/design', '
 const VIEWPORTS = [
   { name: 'desk1366', width: 1366, height: 768 },
   { name: 'till1024', width: 1024, height: 768 },
+  { name: 'tab800', width: 800, height: 1280 },
   { name: 'phone390', width: 390, height: 844 },
 ]
 
@@ -75,9 +76,9 @@ for (const role of ['admin', 'cashier'] as Role[]) {
     await signIn(page, role)
     const rows: any[] = []
     for (const vp of VIEWPORTS) {
-      if (role === 'cashier' && vp.name === 'till1024') continue
+      if (role === 'cashier' && (vp.name === 'till1024' || vp.name === 'tab800')) continue
       await page.setViewportSize({ width: vp.width, height: vp.height })
-      for (const r of ROUTES) {
+      for (const r of (vp.name === 'tab800' ? ['/', '/orders', '/inventory', '/shifts'] : ROUTES)) {
         const w = watch(page, `${role} ${vp.name} ${r}`)
         await page.goto(r)
         await page.waitForLoadState('networkidle').catch(() => undefined)
@@ -97,7 +98,7 @@ for (const role of ['admin', 'cashier'] as Role[]) {
         w.flush()
       }
       // Settings sub-sections: click through every tab-like control and screenshot.
-      if (role === 'admin' && vp.name !== 'till1024') {
+      if (role === 'admin' && (vp.name === 'desk1366' || vp.name === 'phone390')) {
         await page.goto('/settings')
         await page.waitForLoadState('networkidle').catch(() => undefined)
         const tabs = page.locator('[role=tab], [role=tablist] button, nav[aria-label*="ettings"] button')
