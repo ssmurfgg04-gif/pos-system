@@ -29,6 +29,8 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -81,6 +83,21 @@ jobs:
           ls -la e2e/out | head -50
           echo "### findings" >> "$GITHUB_STEP_SUMMARY"
           cat e2e/out/findings.jsonl >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      # Artifacts can't be fetched from the review machine, so the results
+      # also land on a throwaway branch: e2e-results/<run id>.
+      - name: Publish results branch
+        if: always()
+        run: |
+          set -e
+          dir=$(mktemp -d)
+          cp -r e2e/out "$dir/out"
+          rm -rf "$dir/out/html" "$dir/out/test-results"/*/trace.zip
+          cd "$dir"
+          git init -q -b results
+          git config user.name "e2e-bot"; git config user.email "e2e-bot@users.noreply.github.com"
+          git add -A && git commit -qm "e2e results run ${{ github.run_id }} (${{ github.sha }})"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "results:refs/heads/e2e-results/${{ github.run_id }}"
 
       - uses: actions/upload-artifact@v4
         if: always()

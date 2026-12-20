@@ -26,9 +26,9 @@ export async function apiCtx(base = BASE, token?: string): Promise<APIRequestCon
 export async function loginToken(username: string, password: string, base = BASE): Promise<{ token: string; user: any }> {
   const ctx = await apiCtx(base)
   const r = await ctx.post('/api/v1/auth/login', { data: { username, password } })
-  const body = await r.json().catch(() => ({}))
-  if (!r.ok()) throw new Error(`login ${username}: ${r.status()} ${JSON.stringify(body)}`)
-  return body
+  const raw = await r.json().catch(() => ({}))
+  if (!r.ok()) throw new Error(`login ${username}: ${r.status()} ${JSON.stringify(raw)}`)
+  return raw?.data ?? raw
 }
 
 export async function api(token: string, method: string, url: string, data?: unknown, base = BASE) {
@@ -36,6 +36,8 @@ export async function api(token: string, method: string, url: string, data?: unk
   const r = await ctx.fetch(url, { method, data: data as any })
   let body: any = null
   try { body = await r.json() } catch { body = await r.text().catch(() => null) }
+  // The API wraps every success in {"data": ...}.
+  if (body && typeof body === 'object' && 'data' in body) body = body.data
   return { status: r.status(), ok: r.ok(), body }
 }
 
