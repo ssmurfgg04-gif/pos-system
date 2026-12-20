@@ -90,7 +90,7 @@ function Cart({ s }: { s: Extract<DisplayState, { kind: 'cart' }> }) {
           </p>
         )}
         <div>
-          <p className="text-xl uppercase tracking-widest text-ink-muted font-semibold">Total · {s.itemCount} item{s.itemCount === 1 ? '' : 's'}</p>
+          <p className="text-xl text-ink-muted font-semibold">Total · {s.itemCount} item{s.itemCount === 1 ? '' : 's'}</p>
           <p className="text-display leading-none font-bold tabular whitespace-nowrap mt-2" data-testid="display-total">{s.total}</p>
         </div>
         {s.received && (
@@ -111,7 +111,7 @@ function Cart({ s }: { s: Extract<DisplayState, { kind: 'cart' }> }) {
 function Pay({ s }: { s: Extract<DisplayState, { kind: 'pay' }> }) {
   return (
     <div className="m-auto text-center px-8 max-w-3xl">
-      <p className="text-2xl uppercase tracking-widest font-semibold text-ink-muted">Lipa na M-Pesa · Pay with M-Pesa</p>
+      <p className="text-2xl font-semibold text-ink-muted">Lipa na M-Pesa · Pay with M-Pesa</p>
       <p className="text-display leading-none font-bold tabular whitespace-nowrap mt-4" data-testid="display-amount">{s.amount}</p>
       {s.stkSent ? (
         <div className="mt-8 inline-flex items-center gap-4 rounded-card bg-surface border border-brand px-8 py-5">

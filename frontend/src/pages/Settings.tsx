@@ -500,7 +500,7 @@ export function Settings() {
                 queue, money/stock projection drift. The SmartPOS health
                 page idea, condensed into one read-only panel. */}
             <div className="sm:col-span-2">
-              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">System health</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">System health</p>
               {!health ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : (
@@ -551,7 +551,7 @@ export function Settings() {
               )}
             </div>
             <div className="sm:col-span-2">
-              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Stored snapshots</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">Stored snapshots</p>
               {!backups ? (
                 <div className="py-6 flex justify-center"><Spinner /></div>
               ) : backups.length === 0 ? (
@@ -573,7 +573,7 @@ export function Settings() {
               Snapshots are full SQLite databases, copy the backups folder anywhere and the app can restore from it directly.
             </p>
             <div className="sm:col-span-2 border-t border-line pt-3">
-              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Software updates</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">Software updates</p>
               <p className="text-xs text-ink-subtle mb-2 flex items-start gap-1.5">
                 <ShieldCheck size={13} strokeWidth={2.5} className="shrink-0 mt-0.5 text-paid-text" aria-hidden />
                 Updating only swaps the app file, every sale, product and setting on this machine stays
@@ -692,7 +692,7 @@ export function Settings() {
               </div>
             </div>
             <div className="sm:col-span-2 border-t border-line pt-3">
-              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Off-site backup (encrypted, automatic)</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">Off-site backup (encrypted, automatic)</p>
               <p className="text-sm text-ink-muted mb-3">
                 Every snapshot is encrypted on this machine before it leaves the shop, and uploads retry
                 by themselves, nobody has to be around.
@@ -735,7 +735,7 @@ export function Settings() {
               </p>
             )}
             <div className="sm:col-span-2">
-              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Upload status</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">Upload status</p>
               {!offsite ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : !offsite.enabled ? (
@@ -957,7 +957,7 @@ function VoidReasonsAdmin() {
 
   return (
     <div className="sm:col-span-2 border-t border-line pt-3 mt-1">
-      <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Void reasons</p>
+      <p className="text-sm font-semibold text-ink-muted mb-1.5">Void reasons</p>
       <p className="text-sm text-ink-muted mb-3">
         The list cashiers pick from when voiding an order. Inactive reasons stay on past orders but
         can&apos;t be chosen at the till. Changes sync to every linked till.
@@ -1132,7 +1132,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
           : 'Not connected — sales complete normally and nothing is sent. Paste a token to switch automatic receipts on.'}
       </p>
       <div className="sm:col-span-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-subtle mb-1">Verify a receipt image</p>
+        <p className="text-sm font-semibold text-ink-subtle mb-1">Verify a receipt image</p>
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="file"
@@ -1167,7 +1167,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
       </div>
       <div className="sm:col-span-2">
         <div className="flex items-center justify-between mb-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Recent sends</p>
+          <p className="text-sm font-semibold text-ink-subtle">Recent sends</p>
           <Button variant="ghost" onClick={loadJobs} title="Refresh"><RefreshCw size={13} strokeWidth={2.25} aria-hidden /> Refresh</Button>
         </div>
         {!jobs ? (
@@ -1523,7 +1523,7 @@ function TeamSyncPanel() {
       </div>
 
       <div>
-        <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Status</p>
+        <p className="text-sm font-semibold text-ink-muted mb-1.5">Status</p>
         {!status ? (
           <div className="py-6 flex justify-center"><Spinner /></div>
         ) : (
@@ -1688,7 +1688,7 @@ function TeamSyncPanel() {
             {/* Stores under this owner's cloud project (multi-store view). */}
             {(status.stores?.length ?? 0) > 0 && (
               <div className="pt-4">
-                <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <Store size={13} strokeWidth={2.5} aria-hidden /> Stores in the cloud
                 </p>
                 <Table head={['Store', 'Team code', 'Tills', '']}>
@@ -1734,7 +1734,7 @@ function TeamSyncPanel() {
             {/* Registered tills waiting for a store assignment (owner view). */}
             {(status.pendingDevices?.length ?? 0) > 0 && (
               <div className="pt-4">
-                <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <UserPlus size={13} strokeWidth={2.5} aria-hidden /> New tills waiting for a store
                 </p>
                 <Table head={['Till', 'Version', 'Assign to', '']}>
@@ -1773,7 +1773,7 @@ function TeamSyncPanel() {
             {/* Forgot-PIN recovery: locked tills waiting for an owner code. */}
             {status.approved && (
               <div className="pt-4">
-                <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <LifeBuoy size={13} strokeWidth={2.5} aria-hidden /> PIN reset requests
                 </p>
                 {grantedTo && (
@@ -1849,7 +1849,7 @@ function TeamSyncPanel() {
             {/* Join-link invites: the owner mints, the worker pastes on a new machine. */}
             {status.approved && (
               <div className="pt-4">
-                <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
                   <Link2 size={13} strokeWidth={2.5} aria-hidden /> Invite a worker with a join link
                 </p>
                 <div className="flex flex-wrap items-end gap-2">

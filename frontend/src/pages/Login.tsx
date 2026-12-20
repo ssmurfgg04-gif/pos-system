@@ -232,7 +232,7 @@ export function Login() {
 
         {demo && mode === 'login' && (
           <div className="mt-4 bg-surface border border-line rounded-card p-4">
-            <p className="text-xs uppercase font-semibold text-ink-muted mb-2.5">
+            <p className="text-sm font-semibold text-ink-muted mb-2.5">
               Demo mode, try a role
             </p>
             <div className="space-y-2">

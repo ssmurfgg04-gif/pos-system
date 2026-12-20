@@ -562,7 +562,7 @@ function OrderDrawer({
 
       {giftCards && giftCards.length > 0 && (
         <div className="mt-3">
-          <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Gift cards minted</p>
+          <p className="text-sm font-semibold text-ink-muted mb-1.5">Gift cards minted</p>
           <div className="flex flex-wrap gap-2">
             {giftCards.map((g) => (
               <span
@@ -608,7 +608,7 @@ function OrderDrawer({
 
       <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-xs uppercase font-semibold text-ink-muted flex items-center gap-1.5">
+          <p className="text-sm font-semibold text-ink-muted flex items-center gap-1.5">
             <Briefcase size={13} strokeWidth={2.5} aria-hidden />
             Fulfilment jobs
           </p>
@@ -637,7 +637,7 @@ function OrderDrawer({
       </div>
 
       <div className="mt-4 border-t border-line pt-3">
-        <p className="text-xs uppercase font-semibold text-ink-muted mb-2 flex items-center gap-1.5">
+        <p className="text-sm font-semibold text-ink-muted mb-2 flex items-center gap-1.5">
           <History size={13} strokeWidth={2.5} aria-hidden />
           Activity
         </p>

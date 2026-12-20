@@ -423,7 +423,7 @@ function QuoteEditor({
         </Field>
 
         <div>
-          <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-1.5">Line items</p>
+          <p className="text-sm font-semibold text-ink-muted mb-1.5">Line items</p>
           <div className="flex gap-2 mb-2">
             <Input
               value={prodQ}
@@ -553,12 +553,12 @@ function QuoteDetail({
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <p className="text-xs font-semibold text-ink-muted uppercase">Customer</p>
+            <p className="text-sm font-semibold text-ink-muted">Customer</p>
             <p className="font-semibold text-ink">{quote.customerName}</p>
             {quote.customerPhone && <p className="text-ink-muted">{quote.customerPhone}</p>}
           </div>
           <div>
-            <p className="text-xs font-semibold text-ink-muted uppercase">Created</p>
+            <p className="text-sm font-semibold text-ink-muted">Created</p>
             <p className="text-ink">{fmtDateTime(quote.createdAt)}</p>
             <p className="text-xs text-ink-muted">by {quote.createdByName}</p>
           </div>
@@ -696,13 +696,13 @@ function QuotePrint({ quote, onClose }: { quote: Quote; onClose: () => void }) {
           </div>
         </div>
         <div className="mb-3">
-          <p className="text-xs uppercase tracking-wide text-black/60 font-bold">Prepared for</p>
+          <p className="text-xs text-black/60 font-bold">Prepared for</p>
           <p className="font-bold">{quote.customerName}</p>
           {quote.customerPhone && <p className="text-black/70">{quote.customerPhone}</p>}
         </div>
         <table className="w-full border-collapse mb-3">
           <thead>
-            <tr className="border-b border-black/20 text-left text-xs uppercase tracking-wide text-black/60">
+            <tr className="border-b border-black/20 text-left text-xs text-black/60">
               <th className="py-1.5">Item</th>
               <th className="py-1.5 text-right">Qty</th>
               <th className="py-1.5 text-right">Unit price</th>

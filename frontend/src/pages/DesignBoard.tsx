@@ -124,7 +124,7 @@ export function DesignBoard() {
             const items = (jobs ?? []).filter((j) => j.status === col.key)
             return (
               <div key={col.key} className="bg-surface-muted border border-line rounded-input p-2 min-h-40">
-                <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted px-1.5 py-1 flex items-center justify-between">
+                <p className="text-sm font-semibold text-ink-muted px-1.5 py-1 flex items-center justify-between">
                   {col.label}
                   <span className="tabular bg-surface border border-line rounded-pill px-2">{items.length}</span>
                 </p>

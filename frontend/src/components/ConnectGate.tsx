@@ -95,7 +95,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
         )}
 
         <label className="block space-y-1">
-          <span className="text-xs uppercase font-semibold text-ink-muted">Till server address</span>
+          <span className="text-sm font-semibold text-ink-muted">Till server address</span>
           <input
             value={url}
             onChange={(e) => { setUrl(e.target.value); setState('idle') }}

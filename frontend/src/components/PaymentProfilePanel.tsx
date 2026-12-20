@@ -166,7 +166,7 @@ export function PaymentProfilePanel() {
     <>
       <div className="sm:col-span-2 border border-line rounded-input p-3 bg-surface-muted">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs uppercase font-semibold text-ink-muted inline-flex items-center gap-1.5">
+          <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5">
             <Smartphone size={14} strokeWidth={2.25} aria-hidden />Where customers pay
           </p>
           <StatusPill status={d.tone} label={d.label} />
@@ -189,7 +189,7 @@ export function PaymentProfilePanel() {
       </Field>
       {p.linked && p.stkMode !== 'shared' && (
         <div className="sm:col-span-2 border-t border-line pt-3">
-          <p className="text-xs uppercase font-semibold text-ink-muted mb-2">How customers pay</p>
+          <p className="text-sm font-semibold text-ink-muted mb-2">How customers pay</p>
           <div className="grid gap-2" role="radiogroup" aria-label="How customers pay">
             {([
               ['manual', 'Customers pay my till number', 'The cashier types the M-Pesa code. Always works, even offline.'],

@@ -214,7 +214,7 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
               <tr key={r.phone}>
                 <td className="px-3 py-2 text-sm">{r.name}</td>
                 <td className="px-3 py-2 text-sm tabular">{r.phone}</td>
-                <td className="px-3 py-2 text-xs font-semibold uppercase text-ink-muted">{r.status}</td>
+                <td className="px-3 py-2 text-xs font-semibold text-ink-muted capitalize">{r.status}</td>
                 <td className="px-3 py-2 text-xs text-danger-text">{r.error}</td>
               </tr>
             ))}

@@ -458,7 +458,7 @@ export function ForgotPinPanel({
         </p>
         {!(preselect?.username) && (
           <label className="block">
-            <span className="block text-xs font-semibold text-ink-muted uppercase tracking-wide mb-1">Your login name</span>
+            <span className="block text-sm font-semibold text-ink-muted mb-1">Your login name</span>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -524,7 +524,7 @@ export function ForgotPinPanel({
         </div>
       )}
       <label className="block">
-        <span className="block text-xs font-semibold text-ink-muted uppercase tracking-wide mb-1">The 8-digit code</span>
+        <span className="block text-sm font-semibold text-ink-muted mb-1">The 8-digit code</span>
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
@@ -536,7 +536,7 @@ export function ForgotPinPanel({
       </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="block text-xs font-semibold text-ink-muted uppercase tracking-wide mb-1">New PIN</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-1">New PIN</span>
           <input
             ref={pinRef}
             value={pin}
@@ -548,7 +548,7 @@ export function ForgotPinPanel({
           />
         </label>
         <label className="block">
-          <span className="block text-xs font-semibold text-ink-muted uppercase tracking-wide mb-1">Repeat PIN</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-1">Repeat PIN</span>
           <input
             value={pin2}
             onChange={(e) => setPin2(e.target.value.replace(/\D/g, '').slice(0, 4))}

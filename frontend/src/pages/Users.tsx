@@ -246,7 +246,7 @@ export function Users() {
                 <tr>
                   <td className="px-3 py-2.5">
                     <p className="font-semibold text-ink text-sm">
-                      {r.name} {r.system && <span className="text-xs uppercase text-ink-subtle font-semibold">system</span>}
+                      {r.name} {r.system && <span className="text-xs text-ink-subtle font-semibold">System</span>}
                     </p>
                     {r.description && <p className="text-xs text-ink-subtle">{r.description}</p>}
                   </td>
@@ -390,7 +390,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
 
   return (
     <div className="space-y-3" aria-label={`Dashboard for ${roleName}`}>
-      <p className="text-xs uppercase font-semibold text-ink-muted">Dashboard, what this role lands on</p>
+      <p className="text-sm font-semibold text-ink-muted">Dashboard, what this role lands on</p>
       <Field label="Landing page" hint="Where members of this role land after signing in.">
         <Select value={homePage} onChange={(e) => setHomePage(e.target.value)}>
           {HOME_PAGES.map((h) => (
@@ -628,7 +628,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
         <div className="space-y-3">
           {Object.entries(groups).map(([group, items]) => (
             <fieldset key={group} className="border border-line rounded-input p-3">
-              <legend className="text-xs uppercase font-semibold text-ink-muted px-1.5">{group}</legend>
+              <legend className="text-sm font-semibold text-ink-muted px-1.5">{group}</legend>
               <div className="grid sm:grid-cols-2 gap-1.5">
                 {items.map((p) => (
                   <label key={p.key} className="flex items-start gap-2 p-2 rounded-[5px] hover:bg-surface-muted cursor-pointer min-h-11">

@@ -270,7 +270,7 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
         <thead>
           <tr className="border-b border-line-strong bg-surface-muted sticky top-0 z-10">
             {head.map((h, i) => (
-              <th key={i} className="text-left px-3 py-2.5 text-xs uppercase tracking-wide font-semibold text-ink-muted whitespace-nowrap">
+              <th key={i} className="text-left px-3 py-2.5 text-sm font-semibold text-ink-muted whitespace-nowrap">
                 {h}
               </th>
             ))}

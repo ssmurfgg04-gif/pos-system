@@ -137,7 +137,7 @@ export function AddonsPanel() {
       )}
 
       <section>
-        <p className="text-xs uppercase font-semibold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
+        <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
         <p className="text-sm text-ink-muted mt-1">
           LedgerPOS sends each event to the add-on's address, signed with a secret, and tries again if the add-on is offline. Sales are never held up waiting for it.
         </p>
@@ -181,7 +181,7 @@ export function AddonsPanel() {
       </section>
 
       <section className="border-t border-line pt-4">
-        <p className="text-xs uppercase font-semibold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
+        <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
         <p className="text-sm text-ink-muted mt-1">
           An assistant that supports MCP can read this shop: items running low, products, sales and totals. It cannot sell, change stock, prices or settings, and each question is in the audit log.
         </p>

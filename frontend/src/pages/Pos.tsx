@@ -679,7 +679,7 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         aria-label={`${p.name} quantity in ${unitLabel(p.unit)}`}
         className="w-14 min-w-0 bg-transparent text-center font-semibold text-sm tabular text-ink placeholder:text-ink-subtle/50 outline-none"
       />
-      <span className="text-sm font-semibold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
+      <span className="text-sm font-semibold text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
       {scaleSet && (
         <button
           onClick={weigh}
