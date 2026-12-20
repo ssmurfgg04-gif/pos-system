@@ -10,7 +10,8 @@ import { productPhotoCandidates } from '../lib/photos'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
 import { PackSizes } from '../components/PackSizes'
 import { printBarcodeLabels } from '../lib/labels'
@@ -21,7 +22,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { unitProfit } from '../lib/profit'
 import { lowStockAt } from '../lib/stock'
-import { Package, Upload, Download, Plus, PackagePlus, Image as ImageIcon, Pencil, Trash2, Printer, History, PackageMinus, Layers, TriangleAlert } from 'lucide-react'
+import { Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 import { ClassPicker, TAX_TYPES } from '../components/EtimsPanel'
 import { useApproval } from '../components/ApprovalPrompt'
@@ -63,7 +64,7 @@ function ExpiryCell({ d }: { d: string }) {
       }`}
     >
       {tone === 'danger' && <TriangleAlert size={11} strokeWidth={2.5} aria-hidden />}
-      {d || '—'}
+      {d || '-'}
     </span>
   )
 }
@@ -117,7 +118,7 @@ export function Inventory() {
       setProducts(p)
       setCategories(c)
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load() }, [])
@@ -150,7 +151,7 @@ export function Inventory() {
       toast.success('Product removed', `${p.name} is archived, restore it anytime.`)
       load()
     } catch (e: any) {
-      toast.error('Remove failed', e?.message)
+      toast.error('Remove failed', errText(e))
     } finally {
       setRemoving(null)
     }
@@ -183,7 +184,7 @@ export function Inventory() {
       toast.success('Product restored', p.name)
       load()
     } catch (e: any) {
-      toast.error('Restore failed', e?.message)
+      toast.error('Restore failed', errText(e))
     } finally {
       setRemoving(null)
     }
@@ -195,7 +196,7 @@ export function Inventory() {
     try {
       setMovements(await api.get<StockMovement[]>(`/api/v1/products/${p.id}/movements?limit=100`))
     } catch (e: any) {
-      toast.error('History failed', e?.message)
+      toast.error('History failed', errText(e))
     }
   }
 
@@ -207,7 +208,7 @@ export function Inventory() {
       toast.success('Import complete', `${res.created} created, ${res.updated} updated`)
       load()
     } catch (e: any) {
-      toast.error('Import failed', e?.message)
+      toast.error('Import failed', errText(e))
     }
   }
 
@@ -238,7 +239,7 @@ export function Inventory() {
       setNewCat('')
       load()
     } catch (e: any) {
-      toast.error('Could not add category', e?.message)
+      toast.error('Could not add category', errText(e))
     } finally {
       setAddingCat(false)
     }
@@ -253,7 +254,7 @@ export function Inventory() {
       setEditCatId(null)
       load()
     } catch (e: any) {
-      toast.error('Rename failed', e?.message)
+      toast.error('Rename failed', errText(e))
     }
   }
 
@@ -266,7 +267,7 @@ export function Inventory() {
       if (e?.status === 409) {
         toast.error('Category still has products', 'Move or reassign its products first.')
       } else {
-        toast.error('Delete failed', e?.message)
+        toast.error('Delete failed', errText(e))
       }
     }
   }
@@ -310,7 +311,7 @@ export function Inventory() {
                     await downloadFile('/api/v1/products/export', 'products.csv')
                     toast.success('Export downloaded', 'products.csv')
                   } catch (e: any) {
-                    toast.error('Export failed', e?.message)
+                    toast.error('Export failed', errText(e))
                   }
                 }}
               >
@@ -338,16 +339,21 @@ export function Inventory() {
           />
           {tab === 'products' && (
             <>
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name / SKU / barcode"
-                className="flex-1 min-w-44"
-              />
-              <Select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-44">
-                <option value="all">All categories</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </Select>
+              <div className="flex flex-1 min-w-64 items-center gap-2">
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name, SKU or barcode"
+                  aria-label="Search products"
+                  className="flex-1 min-w-0"
+                />
+                <div className="w-40 shrink-0">
+                  <Select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Category">
+                    <option value="all">All categories</option>
+                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </Select>
+                </div>
+              </div>
               <label className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-muted cursor-pointer select-none whitespace-nowrap">
                 <input
                   type="checkbox"
@@ -396,9 +402,9 @@ export function Inventory() {
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <ProductThumb p={p} />
-                      <div className="min-w-0">
-                        <p className="font-bold text-ink text-[13px] leading-tight">{p.name}</p>
-                        <p className="text-[11px] text-ink-subtle">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+                      <div className="min-w-0 max-w-64">
+                        <p className="font-bold text-ink text-[13px] leading-tight truncate" title={p.name}>{p.name}</p>
+                        <p className="text-[11px] text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
                       </div>
                     </div>
                   </td>
@@ -419,45 +425,10 @@ export function Inventory() {
                   {canManage && (
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
-                        {p.active && (
+                        {p.active ? (
                           <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
                             <Pencil size={14} strokeWidth={2.5} aria-hidden />
                             Edit
-                          </Button>
-                        )}
-                        <Button size="sm" variant="ghost" onClick={() => openHistory(p)} title="Stock ledger — sales, adjustments, counts">
-                          <History size={14} strokeWidth={2.5} aria-hidden />
-                          History
-                        </Button>
-                        {p.trackStock && p.active && (
-                          <Button size="sm" variant="ghost" onClick={() => setStockFor(p)} title="Receive / adjust stock">
-                            <PackagePlus size={14} strokeWidth={2.5} aria-hidden />
-                            Stock
-                          </Button>
-                        )}
-                        {p.trackStock && p.active && (
-                          <Button size="sm" variant="ghost" onClick={() => setDisposeFor(p)} title="Record a loss — expired, spoilt, lost or damaged">
-                            <PackageMinus size={14} strokeWidth={2.5} aria-hidden />
-                            Loss
-                          </Button>
-                        )}
-                        {p.trackBatches && p.active && (
-                          <Button size="sm" variant="ghost" onClick={() => setBatchesFor(p)} title="Batches and expiry lots">
-                            <Layers size={14} strokeWidth={2.5} aria-hidden />
-                            Batches
-                          </Button>
-                        )}
-                        {p.active ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-danger-text hover:bg-danger-bg"
-                            onClick={() => removeProduct(p)}
-                            disabled={removing === p.id}
-                            title="Remove from the POS (archived, restorable)"
-                          >
-                            {removing === p.id ? <Spinner className="w-4 h-4 border-t-danger-text" /> : <Trash2 size={14} strokeWidth={2.5} aria-hidden />}
-                            Remove
                           </Button>
                         ) : (
                           <Button
@@ -470,6 +441,16 @@ export function Inventory() {
                             Restore
                           </Button>
                         )}
+                        <RowMenu
+                          ariaLabel={`More actions for ${p.name}`}
+                          items={[
+                            { label: 'Stock history', onSelect: () => openHistory(p) },
+                            p.trackStock && p.active && { label: 'Receive or adjust stock', onSelect: () => setStockFor(p) },
+                            p.trackStock && p.active && { label: 'Record a loss', onSelect: () => setDisposeFor(p), hint: 'Expired, spoilt, lost or damaged stock' },
+                            p.trackBatches && p.active && { label: 'Batches and expiry', onSelect: () => setBatchesFor(p) },
+                            p.active && { label: 'Remove from the till', onSelect: () => removeProduct(p), danger: true, disabled: removing === p.id, hint: 'Archived, you can restore it later' },
+                          ]}
+                        />
                       </span>
                     </td>
                   )}
@@ -575,8 +556,8 @@ export function Inventory() {
                       {m.deltaMilli > 0 ? `+${fmtQty(m.deltaMilli)}` : fmtQty(m.deltaMilli)}
                     </td>
                     <td className="px-3 py-2 text-[12px] font-bold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-36 truncate">{m.reference || '—'}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-48 truncate">{m.note || '—'}</td>
+                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-36 truncate">{m.reference || '-'}</td>
+                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-48 truncate">{m.note || '-'}</td>
                     <td className="px-3 py-2 text-[12px] text-ink-muted whitespace-nowrap">{m.username}</td>
                   </tr>
                 )
@@ -627,7 +608,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
       onSaved()
       onClose()
     } catch (e: any) {
-      setError(e?.message || 'Adjust failed')
+      setError(errText(e, 'Adjust failed.'))
     } finally {
       setBusy(false)
     }
@@ -780,7 +761,7 @@ function ProductModal({
           toast.success('Photo uploaded', form.name)
         } catch (e: any) {
           // The product itself is saved — surface the photo failure softly.
-          toast.error('Photo upload failed', e?.message)
+          toast.error('Photo upload failed', errText(e))
         }
       }
       onSaved()
@@ -833,7 +814,7 @@ function ProductModal({
       toast.success('Photo updated', product.name)
       onSaved()
     } catch (e: any) {
-      toast.error('Photo upload failed', e?.message)
+      toast.error('Photo upload failed', errText(e))
     } finally {
       setPhotoBusy(false)
     }
@@ -852,7 +833,7 @@ function ProductModal({
       toast.success('Photo removed', product.name)
       onSaved()
     } catch (e: any) {
-      toast.error('Could not remove photo', e?.message)
+      toast.error('Could not remove photo', errText(e))
     } finally {
       setPhotoBusy(false)
     }
@@ -1132,7 +1113,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
       onSaved()
       onClose()
     } catch (e: any) {
-      setError(e?.message || 'Disposal failed')
+      setError(errText(e, 'Disposal failed.'))
     } finally {
       setBusy(false)
     }
@@ -1164,7 +1145,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
               <option value={0}>{batches === null ? 'Loading lots…' : 'No specific lot'}</option>
               {(batches ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
-                  {`${b.batchNo || '(no batch)'} · exp ${b.expiryDate || '—'} · ${fmtQty(b.qtyRemainingMilli)} left`}
+                  {`${b.batchNo || '(no batch)'} · exp ${b.expiryDate || '-'} · ${fmtQty(b.qtyRemainingMilli)} left`}
                 </option>
               ))}
             </Select>
@@ -1208,7 +1189,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
       const list = await api.get<ProductBatch[]>(`/api/v1/products/${product.id}/batches`)
       setBatches(Array.isArray(list) ? list : [])
     } catch (e: any) {
-      toast.error('Could not load batches', e?.message)
+      toast.error('Could not load batches', errText(e))
       setBatches([])
     }
   }
@@ -1241,7 +1222,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
       await load()
       onChanged()
     } catch (e: any) {
-      setError(e?.message || 'Could not record the batch')
+      setError(errText(e, 'Could not record the batch.'))
     } finally {
       setBusy(false)
     }
@@ -1263,7 +1244,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
       await load()
       onChanged()
     } catch (e: any) {
-      setError(e?.message || 'Recall failed')
+      setError(errText(e, 'Recall failed.'))
     } finally {
       setBusy(false)
     }
@@ -1306,7 +1287,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
                       variant="ghost"
                       className="text-danger-text hover:bg-danger-bg"
                       onClick={() => { setRecallFor(b); setRecallReason('') }}
-                      title="Pull this lot off the shelf — remaining stock is written off"
+                      title="Pull this lot off the shelf. Remaining stock is written off."
                     >
                       Recall
                     </Button>
@@ -1319,7 +1300,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
 
         {recallFor && (
           <div className="border-2 border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
-            <p className="text-[13px] font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'} — {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
+            <p className="text-[13px] font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <Input
@@ -1344,7 +1325,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
           </Button>
         ) : (
           <div className="border-2 border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
-            <p className="text-[13px] font-bold text-ink">Goods-in — new lot</p>
+            <p className="text-[13px] font-bold text-ink">Goods-in, new lot</p>
             <div className="grid sm:grid-cols-2 gap-2.5">
               <Field label="Batch number (optional)">
                 <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="e.g. LOT-2409B" />

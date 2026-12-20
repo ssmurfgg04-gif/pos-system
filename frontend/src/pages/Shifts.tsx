@@ -15,6 +15,7 @@ import { toast } from '../stores/toasts'
 import { onWsEvent } from '../ws/client'
 import { Coins, FileText } from 'lucide-react'
 import { fmtDate, fmtDateTime, fmtTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 export function Shifts() {
   const { user } = useAuth()
@@ -32,7 +33,7 @@ export function Shifts() {
       const all = await api.get<Shift[]>('/api/v1/shifts')
       setHistory(all)
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => {
@@ -48,7 +49,7 @@ export function Shifts() {
       setReport({ rep, loading: false })
     } catch (e: any) {
       setReport(null)
-      toast.error('Report failed', e?.message)
+      toast.error('Report failed', errText(e))
     }
   }
 
@@ -114,15 +115,15 @@ export function Shifts() {
                 </td>
                 <td className="px-3 py-2.5 text-[13px] font-semibold text-ink">{s.userName}</td>
                 <td className="px-3 py-2.5 tabular text-ink-muted">{centsToAmount(s.openingFloatCents)}</td>
-                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.expectedCents) : ', '}</td>
-                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.countedCents) : ', '}</td>
+                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.expectedCents) : '-'}</td>
+                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.countedCents) : '-'}</td>
                 <td className="px-3 py-2.5">
                   {s.closedAt ? (
                     <span className={`font-bold tabular text-[13px] ${s.varianceCents === 0 ? 'text-paid-text' : Math.abs(s.varianceCents) > 10000 ? 'text-danger-text' : 'text-pending-text'}`}>
                       {s.varianceCents > 0 ? '+' : ''}{centsToAmount(s.varianceCents)}
                     </span>
                   ) : (
-                    <span className="text-ink-subtle">,</span>
+                    <span className="text-sm text-ink-subtle whitespace-nowrap">Not closed yet</span>
                   )}
                 </td>
                 <td className="px-3 py-2.5">
@@ -131,10 +132,10 @@ export function Shifts() {
                 <td className="px-3 py-2.5">
                   <button
                     onClick={() => openReport(s.id)}
-                    className="text-[12px] font-bold text-brand hover:underline"
-                    title={s.closedAt ? 'Day closed' : 'Today so far'}
+                    className="text-sm font-semibold text-brand hover:underline whitespace-nowrap"
+                    title={s.closedAt ? 'End-of-day report (Z report) for this shift' : 'Report for this shift so far (X report)'}
                   >
-                    {s.closedAt ? 'Z' : 'X'}
+                    {s.closedAt ? 'Z report' : 'X report'}
                   </button>
                 </td>
               </tr>
@@ -247,7 +248,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       toast.success('Shift opened', `Cash at start ${formatMoney(float)}`)
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -293,7 +294,7 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
       toast.success(t('shift.dayClosed'), v === 0 ? t('shift.exact') : v < 0 ? t('shift.short', { amount: centsToAmount(-v) }) : t('shift.over', { amount: centsToAmount(v) }))
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -316,15 +317,15 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
         tabs={[{ key: 'notes' as const, label: 'Count notes and coins' }, { key: 'total' as const, label: 'Type the total' }]}
       />
       {byNotes ? (
-        <div className="grid grid-cols-2 gap-2 mt-3" aria-label="Notes and coins">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-3" aria-label="Notes and coins">
           {DENOMINATIONS.map((d) => (
-            <label key={d.value} className="flex items-center gap-2 text-[13px]">
-              <span className="w-20 tabular text-ink">KES {d.value.toLocaleString()}</span>
-              <span aria-hidden className="text-ink-subtle">×</span>
+            <label key={d.value} className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="shrink-0 w-20 tabular text-ink whitespace-nowrap">KES {d.value.toLocaleString()}</span>
+              <span aria-hidden className="shrink-0 text-ink-subtle">×</span>
               <Input
                 aria-label={`How many ${d.value} shilling ${d.kind}s`}
                 inputMode="numeric"
-                className="w-20"
+                className="min-w-0 flex-1"
                 value={counts[String(d.value)] ? String(counts[String(d.value)]) : ''}
                 onChange={(e) => setCounts({ ...counts, [String(d.value)]: Number(e.target.value.replace(/\D/g, '').slice(0, 6)) || 0 })}
               />
