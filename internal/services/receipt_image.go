@@ -509,7 +509,7 @@ func (s *Service) renderReceiptImage(o *models.Order) (image.Image, error) {
 			// The tab line the customer actually needs: what they owe
 			// NOW (this charge already moved the balance).
 			if bal := s.customerBalanceCents(o.CustomerID); bal > 0 {
-				row("Tab balance now", bal, false, fSub, muted)
+				row("Still owed now", bal, false, fSub, muted)
 			}
 		}
 	}
@@ -560,7 +560,7 @@ func (s *Service) renderReceiptImage(o *models.Order) (image.Image, error) {
 	if o.Status == models.OrderVoided {
 		// A voided receipt must never be usable as proof of payment.
 		y += 34
-		drawTextCenter(canvas, faceFor(bold, 24), color.RGBA{R: 0xB9, G: 0x1C, B: 0x1C, A: 255}, receiptMargin, right, y, "* * *   V O I D E D   * * *")
+		drawTextCenter(canvas, faceFor(bold, 24), color.RGBA{R: 0xB9, G: 0x1C, B: 0x1C, A: 255}, receiptMargin, right, y, "* * *   CANCELLED   * * *")
 		y += 20
 	}
 	if o.Status == models.OrderPending {

@@ -10,6 +10,7 @@ import { api } from '../lib/api'
 import { Button, Field, Input, Spinner, StatusPill } from './ui'
 import { toast } from '../stores/toasts'
 import { Bot, Copy, Plug, Trash2 } from 'lucide-react'
+import { plainError } from '../lib/errors'
 
 export interface Webhook {
   id: number
@@ -36,7 +37,7 @@ export interface ApiToken {
 
 export const WEBHOOK_EVENTS: { key: string; label: string }[] = [
   { key: 'sale.completed', label: 'A sale is paid' },
-  { key: 'sale.voided', label: 'A sale is voided' },
+  { key: 'sale.voided', label: 'A sale is cancelled' },
   { key: 'sale.refunded', label: 'A return is made' },
   { key: 'stock.low', label: 'An item runs low' },
 ]
@@ -108,13 +109,13 @@ export function AddonsPanel() {
   const toggle = (w: Webhook) => run(async () => { await api.put(`/api/v1/webhooks/${w.id}`, { active: !w.active }) })
   const test = (w: Webhook) => run(async () => {
     await api.post(`/api/v1/webhooks/${w.id}/test`, {})
-    toast.success('Test queued', 'It goes out within a few seconds')
+    toast.success('Test on its way', 'It goes out within a few seconds')
   })
   const removeHook = (w: Webhook) => run(async () => { await api.del(`/api/v1/webhooks/${w.id}`) })
   const addToken = () => run(async () => {
     const t = await api.post<ApiToken>('/api/v1/api-tokens', { name: tokenName.trim() })
     setTokenName('')
-    if (t.token) setShown({ title: 'Assistant token: ' + t.name, value: t.token })
+    if (t.token) setShown({ title: 'Assistant key: ' + t.name, value: t.token })
   })
   const revoke = (t: ApiToken) => run(async () => { await api.del(`/api/v1/api-tokens/${t.id}`) })
 
@@ -137,12 +138,12 @@ export function AddonsPanel() {
       )}
 
       <section>
-        <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
+        <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Send shop news to other apps (add-ons)</p>
         <p className="text-sm text-ink-muted mt-1">
-          LedgerPOS sends each event to the add-on's address, signed with a secret, and tries again if the add-on is offline. Sales are never held up waiting for it.
+          When something happens in the shop, LedgerPOS tells the add-on at its web address. It uses a secret so the add-on knows it is really you, and tries again if the add-on is off. Sales never wait for it.
         </p>
         <div className="mt-3 space-y-2">
-          {hooks.length === 0 && <p className="text-sm text-ink-subtle">No webhooks yet.</p>}
+          {hooks.length === 0 && <p className="text-sm text-ink-subtle">No add-ons yet.</p>}
           {hooks.map((w) => {
             const st = webhookState(w)
             return (
@@ -153,7 +154,7 @@ export function AddonsPanel() {
                 </div>
                 <p className="text-xs text-ink-muted mt-1">
                   {w.events.map((e) => WEBHOOK_EVENTS.find((x) => x.key === e)?.label || e).join(', ')}
-                  {w.lastStatus === 'failing' && w.lastError ? `. Last try: ${w.lastError}` : ''}
+                  {w.lastStatus === 'failing' && w.lastError ? `. Last try: ${plainError(w.lastError)}` : ''}
                 </p>
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   <Button size="sm" variant="ghost" onClick={() => test(w)} disabled={busy || !w.active}>Send a test</Button>
@@ -176,20 +177,20 @@ export function AddonsPanel() {
               </label>
             ))}
           </div>
-          <div><Button size="sm" onClick={addHook} disabled={busy || !url.trim() || events.length === 0}>Add webhook</Button></div>
+          <div><Button size="sm" onClick={addHook} disabled={busy || !url.trim() || events.length === 0}>Add an add-on</Button></div>
         </div>
       </section>
 
       <section className="border-t border-line pt-4">
         <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
         <p className="text-sm text-ink-muted mt-1">
-          An assistant that supports MCP can read this shop: items running low, products, sales and totals. It cannot sell, change stock, prices or settings, and each question is in the audit log.
+          An AI assistant you connect (such as Claude) can read this shop: items running low, products, sales and totals. It cannot sell, or change stock, prices or settings. Every question it asks is saved in the shop's history.
         </p>
         <p className="text-sm mt-2">
           Address: <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">{mcpAddress(window.location.origin)}</code>
         </p>
         <div className="mt-3 space-y-1.5">
-          {tokens.length === 0 && <p className="text-sm text-ink-subtle">No assistant tokens yet.</p>}
+          {tokens.length === 0 && <p className="text-sm text-ink-subtle">No assistant keys yet.</p>}
           {tokens.map((t) => (
             <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border border-line rounded-input px-2.5 py-2">
               <span className="text-sm">
@@ -201,10 +202,10 @@ export function AddonsPanel() {
           ))}
         </div>
         <div className="flex flex-wrap gap-2 mt-3 items-end">
-          <Field label="Token name" hint="Where you will use it, like Claude on my laptop">
+          <Field label="Key name" hint="Where you will use it, like Claude on my laptop">
             <Input value={tokenName} onChange={(e) => setTokenName(e.target.value.slice(0, 40))} />
           </Field>
-          <Button size="sm" onClick={addToken} disabled={busy || !tokenName.trim()}>Make a token</Button>
+          <Button size="sm" onClick={addToken} disabled={busy || !tokenName.trim()}>Make a key</Button>
         </div>
       </section>
     </div>

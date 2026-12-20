@@ -183,7 +183,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
     if (stopping) return
     if (!(await askConfirm({
       title: `Quit ${branding.app_name || 'the app'}?`,
-      body: 'The local app and its server will stop. Your data is saved on this machine.',
+      body: 'LedgerPOS will close on this computer. Your data is saved here.',
       confirmLabel: 'Quit',
     }))) return
     setStopping(true)
@@ -323,8 +323,8 @@ export function AppShell({ current, children }: { current: string; children: Rea
               onClick={() => flushQueue()}
               title={
                 net.failed > 0
-                  ? `${net.pending} offline sale(s) queued, ${net.failed} hit errors and will keep retrying. Click to sync now.`
-                  : 'Sync queued offline sales'
+                  ? `${net.pending} sale(s) saved on this device are waiting to send. ${net.failed} had a problem and will keep trying. Click to send now.`
+                  : 'Send the sales saved on this device'
               }
               className={`min-h-9 px-2.5 rounded-input text-xs font-semibold border inline-flex items-center gap-1.5 ${
                 net.failed > 0
@@ -334,7 +334,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             >
               <RefreshCw size={13} aria-hidden />
               {net.pending}
-              {net.failed > 0 && <AlertTriangle size={12} aria-label="Some queued sales hit errors" />}
+              {net.failed > 0 && <AlertTriangle size={12} aria-label="Some saved sales had a problem sending" />}
             </button>
           )}
           <div className="hidden md:flex flex-col items-end leading-tight mr-1">

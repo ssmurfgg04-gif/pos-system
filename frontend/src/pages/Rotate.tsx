@@ -34,7 +34,7 @@ export function Rotate({ onDone }: { onDone: () => void }) {
         password,
       })
       setToken(fresh.token)
-      toast.success('Credentials updated')
+      toast.success('Password and PIN saved')
       onDone()
     } catch (e: any) {
       toast.error('Save failed', e?.message)

@@ -30,7 +30,7 @@ var ErrTillHasShopData = errors.New("this till already holds a shop's products, 
 
 // ErrSTKNotAvailable: the cloud refused an M-Pesa prompt for this store
 // (its payments go to the shop's own till number, not a platform till).
-var ErrSTKNotAvailable = errors.New("M-Pesa prompts are not set up for this shop yet, ask the customer to pay your till number and enter the M-Pesa code")
+var ErrSTKNotAvailable = errors.New("M-Pesa requests are not set up for this shop yet. Ask the customer to pay your till number and type the M-Pesa code")
 
 // hasShopData reports whether this database holds any business data of
 // its own: a product, an order or a customer. A fresh install has none
@@ -76,7 +76,7 @@ func (s *Service) TeamRegisterBusiness(businessName string) (teamCode, storeName
 	}
 	if s.settings.GetBool("sync_approved", false) && s.settings.Get("sync_team_code") != "" &&
 		s.settings.Get("sync_source") != "manual" {
-		return "", "", fmt.Errorf("this till is already connected to a business in LedgerPOS Cloud")
+		return "", "", fmt.Errorf("this till is already connected to a shop in LedgerPOS online")
 	}
 	tz := strings.TrimSpace(s.settings.Get("business_timezone"))
 	if tz == "" {
@@ -99,7 +99,7 @@ func (s *Service) TeamRegisterBusiness(businessName string) (teamCode, storeName
 		"p_business_name": businessName,
 		"p_business_tz":   tz,
 	}, &res); err != nil {
-		return "", "", fmt.Errorf("could not reach the LedgerPOS cloud, your shop works offline and you can connect it later in Settings → Team")
+		return "", "", fmt.Errorf("could not reach LedgerPOS online. Your shop works without the internet and you can connect it later in Settings → Team")
 	}
 	if !res.OK {
 		return "", "", fmt.Errorf("%s", res.Error)
@@ -253,7 +253,7 @@ func (s *Service) PaymentProfileSet(u PaymentProfileUpdate) (PaymentProfile, err
 	paybill, ok2 := digitsOnly(u.PaybillNumber, 10)
 	short, ok3 := digitsOnly(u.OrgShortcode, 10)
 	if !ok1 || !ok2 || !ok3 {
-		return PaymentProfile{}, fmt.Errorf("till, paybill and short code are digits only (up to 10)")
+		return PaymentProfile{}, fmt.Errorf("till and paybill numbers are digits only (up to 10)")
 	}
 	mode := strings.TrimSpace(u.STKMode)
 	if mode == "" {
@@ -263,14 +263,14 @@ func (s *Service) PaymentProfileSet(u PaymentProfileUpdate) (PaymentProfile, err
 		return PaymentProfile{}, fmt.Errorf("unknown payment mode")
 	}
 	if mode == "own" && short == "" {
-		return PaymentProfile{}, fmt.Errorf("enter the short code M-Pesa prompts should pay")
+		return PaymentProfile{}, fmt.Errorf("enter the till or paybill number M-Pesa requests should pay")
 	}
 	tumaEmail := strings.ToLower(strings.TrimSpace(u.TumaEmail))
 	if mode == "tuma" && !tumaEmailOK(tumaEmail) {
 		return PaymentProfile{}, fmt.Errorf("enter the email of your Tuma account")
 	}
 	if u.TumaAPIKey != nil && len(strings.TrimSpace(*u.TumaAPIKey)) > 200 {
-		return PaymentProfile{}, fmt.Errorf("that Tuma API key is too long")
+		return PaymentProfile{}, fmt.Errorf("that Tuma key is too long")
 	}
 	name := strings.TrimSpace(u.DisplayName)
 	if r := []rune(name); len(r) > 40 {
@@ -282,7 +282,7 @@ func (s *Service) PaymentProfileSet(u PaymentProfileUpdate) (PaymentProfile, err
 	c, ok := s.syncConfig()
 	if !ok || c.mode != "rpc" || !s.settings.GetBool("sync_approved", false) {
 		if mode != "manual" {
-			return s.localPaymentProfile(), fmt.Errorf("saved your till number on this till; connect the shop to LedgerPOS Cloud (Settings → Team) before turning on M-Pesa prompts")
+			return s.localPaymentProfile(), fmt.Errorf("saved your till number on this till. Connect the shop to LedgerPOS online (Settings → Team) before turning on M-Pesa requests")
 		}
 		return s.localPaymentProfile(), nil
 	}
@@ -316,7 +316,7 @@ func (s *Service) PaymentProfileSet(u PaymentProfileUpdate) (PaymentProfile, err
 	}
 	var w paymentProfileWire
 	if err := rpcCall(c.base, "payment_profile_set", full, &w); err != nil {
-		return s.localPaymentProfile(), fmt.Errorf("saved locally, but the cloud could not be reached: %v", err)
+		return s.localPaymentProfile(), fmt.Errorf("saved on this till, but LedgerPOS online could not be reached. Check the internet and save again")
 	}
 	if !w.OK {
 		return s.localPaymentProfile(), fmt.Errorf("%s", w.Error)

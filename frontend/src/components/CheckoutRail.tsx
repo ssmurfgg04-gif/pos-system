@@ -16,7 +16,7 @@ import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
 import { cartTotals, formatMoney, formatMoneyCompact, normalizePhoneKe, quickCashAmounts, splitRemaining, redeemValueCents } from '../lib/money'
-import { plainError } from '../lib/errors'
+import { errText, plainError } from '../lib/errors'
 import { markOwnSale } from '../lib/ownSales'
 import { useT, t as tr } from '../lib/i18n'
 import { fmtQty, lineTotalCents } from '../lib/qty'
@@ -252,7 +252,7 @@ export function CheckoutRail({
   // v1.15: why a pay-later sale can't be saved offline right now (null = it can).
   const offlineTabIssue = method === 'tab' && !online && !splitMode
     ? redeem > 0
-      ? 'Points need the internet. Remove them to save this on the tab.'
+      ? 'Points need the internet. Remove them to save this as pay later.'
       : offlineTabProblem(tabCap, tabOwedOffline, tenderDue)
     : null
 
@@ -357,7 +357,7 @@ export function CheckoutRail({
           handlePaid(o)
         } else if (pay?.status === 'FAILED') {
           setStkStage('failed')
-          setPayError(pay.resultDesc || 'The customer did not pay, or the prompt timed out. Send it again or type the M-Pesa code.')
+          setPayError(pay.resultDesc ? friendlyCheckoutError(pay.resultDesc) : 'The customer did not pay, or the request ran out of time. Send it again or type the M-Pesa code.')
           stopTimers()
         }
       } catch {
@@ -382,7 +382,7 @@ export function CheckoutRail({
     if (elapsed >= 900 && (stkStage === 'waiting' || stkStage === 'slow')) {
       stopTimers()
       setStkStage('failed')
-      setPayError('No payment seen after 15 minutes. If the customer says they paid, tap “Check again”. Otherwise send the prompt again or type the M-Pesa code.')
+      setPayError('No payment seen after 15 minutes. If the customer says they paid, tap “Check again”. Otherwise send the M-Pesa request again or type the M-Pesa code.')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsed, mode, stkStage])
@@ -392,12 +392,12 @@ export function CheckoutRail({
     setPayError('')
     try {
       const o = await api.post<Order>(`/api/v1/orders/${order.id}/stkpush`, { phone: forPhone })
-      if (!o) throw new Error('Empty response from the server')
+      if (!o) throw new Error('No answer from the shop system. Try again.')
       setActiveOrder(o)
       const pay = o.payments?.[o.payments.length - 1]
       if (pay?.status === 'FAILED') {
         setStkStage('failed')
-        setPayError(pay.resultDesc || 'The payment prompt could not be sent. Check the number and try again.')
+        setPayError(pay.resultDesc ? friendlyCheckoutError(pay.resultDesc) : 'The M-Pesa request could not be sent. Check the number and try again.')
       } else {
         setElapsed(0)
         // Brief "prompt sent" beat, then the waiting-for-PIN countdown.
@@ -407,8 +407,15 @@ export function CheckoutRail({
         }, 1400)
       }
     } catch (err: any) {
+      const msg = String(err?.message || '')
+      if (/moments ago|existing ussd session|duplicated msisdn|active m-pesa session/i.test(msg)) {
+        // The first request is still on their phone: keep waiting on it.
+        setStkStage('waiting')
+        toast.info('Request still on their phone', 'Ask the customer to finish or cancel it, then send again.')
+        return
+      }
       setStkStage('failed')
-      setPayError(err?.message ? friendlyCheckoutError(err.message) : 'The payment prompt could not be sent. Check the internet and try again.')
+      setPayError(msg ? friendlyCheckoutError(msg) : 'The M-Pesa request could not be sent. Check the internet and try again.')
     }
   }
 
@@ -428,10 +435,10 @@ export function CheckoutRail({
         handlePaid(r.order)
         toast.success('Payment confirmed', `${r.order.number}, ${formatMoney(r.order.totalCents)}`)
       } else {
-        toast.info('No payment yet', r?.message || 'No confirmed payment for this order yet.')
+        toast.info('No payment yet', r?.message ? plainError(r.message) : 'The money has not come in for this sale yet.')
       }
     } catch (err: any) {
-      toast.error('Check failed', err?.message || 'Could not re-check the payment')
+      toast.error('Could not check', errText(err, 'Could not check the payment. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -485,7 +492,7 @@ export function CheckoutRail({
     const saveOfflineTab = async (): Promise<boolean> => {
       if (paymentMethod !== 'tab' || legs || !tabCustomer) return false
       const owed = await offlineTabOwedCents(tabCustomer.id).catch(() => 0)
-      const problem = redeem > 0 ? 'Points need the internet. Remove them to save this on the tab.' : offlineTabProblem(tabCap, owed, tenderDue)
+      const problem = redeem > 0 ? 'Points need the internet. Remove them to save this as pay later.' : offlineTabProblem(tabCap, owed, tenderDue)
       if (problem) {
         setError(problem)
         return true
@@ -558,13 +565,13 @@ export function CheckoutRail({
                 window.setTimeout(() => setStkStage((s) => (s === 'sent' ? 'waiting' : s)), 1400)
               } else if (leg && leg.method === 'mpesa' && leg.status === 'FAILED') {
                 setStkStage('failed')
-                setPayError(leg.resultDesc ? friendlyCheckoutError(leg.resultDesc) : 'The payment prompt could not be sent. Check the number and try again.')
+                setPayError(leg.resultDesc ? friendlyCheckoutError(leg.resultDesc) : 'The M-Pesa request could not be sent. Check the number and try again.')
               } else {
                 void pushStk(o, legPhone)
               }
             } else {
               setStkStage('failed')
-              setPayError('Add the customer’s phone number, then send the payment prompt.')
+              setPayError('Add the customer’s phone number, then send the M-Pesa request.')
             }
           } else {
             handlePaid(o)
@@ -635,7 +642,7 @@ export function CheckoutRail({
     const n = activeOrder?.number
     resetPayment()
     cart.clear()
-    if (n) toast.info(`Order ${n} stays pending`, 'Void it from Orders if the sale is abandoned.')
+    if (n) toast.info(`Sale ${n} is still waiting for payment`, 'If the customer has left, cancel it from Orders.')
   }
 
   // ⚠️ Hooks MUST run before any early return — a conditional hook was the
@@ -848,7 +855,7 @@ export function CheckoutRail({
                       <button
                         onClick={() => {
                           if (l.unitId) { toast.info('Pack price is fixed', 'Change it in Inventory, or sell the line as pieces'); return }
-                          if (canOverride) { setEditing(l.productId); setOverrideVal(l.unitPriceCents) } else toast.error('Price override needs permission')
+                          if (canOverride) { setEditing(l.productId); setOverrideVal(l.unitPriceCents) } else toast.error('Only a manager can change the price')
                         }}
                         className={`min-h-11 md:min-h-0 text-sm font-semibold ${canOverride ? 'text-ink-subtle hover:text-ink underline' : 'text-ink-subtle'}`}
                       >
@@ -864,7 +871,7 @@ export function CheckoutRail({
         )}
         {editing !== null && (
           <div className="border border-line rounded-input p-2.5 bg-surface-muted space-y-2">
-            <p className="text-sm font-semibold text-ink">Override unit price</p>
+            <p className="text-sm font-semibold text-ink">Change the price</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <MoneyInput value={overrideVal} onCents={setOverrideVal} autoFocus />
@@ -916,7 +923,7 @@ export function CheckoutRail({
                   </Button>
                 )}
                 {canLayby && online && (
-                  <Button variant="secondary" className="flex-1" onClick={() => setLaybyOpen(true)} title="Deposit now, the rest later; the goods are set aside">
+                  <Button variant="secondary" className="flex-1" onClick={() => setLaybyOpen(true)} title="Customer pays part now and the rest later. You keep the goods for them.">
                     Lay-by
                   </Button>
                 )}
@@ -1036,7 +1043,7 @@ function PaymentForm(props: {
   const offlineMpesa = method === 'mpesa' && !online && !splitMode
   const codeOk = isMpesaCode(offlineCode)
   const tiles: { key: Method; label: string; sub: string; icon: React.ReactNode; enabled: boolean }[] = [
-    { key: 'mpesa', label: t('pay.mpesa'), sub: manualMode || !online ? 'Type the code' : 'Prompt on phone', icon: <Smartphone size={17} strokeWidth={2.25} />, enabled: true },
+    { key: 'mpesa', label: t('pay.mpesa'), sub: manualMode || !online ? 'Type the code' : 'Request on phone', icon: <Smartphone size={17} strokeWidth={2.25} />, enabled: true },
     { key: 'cash', label: t('pay.cash'), sub: 'Shows the change', icon: <Banknote size={17} strokeWidth={2.25} />, enabled: true },
   ]
 
@@ -1202,7 +1209,7 @@ function PaymentForm(props: {
         </label>
         {branding.kra_pin && more ? (
           <label className="block col-span-2 -mt-1">
-            <span className="block text-sm font-semibold text-ink-muted mb-0.5">Buyer KRA PIN <span className="font-normal text-ink-subtle">(optional, printed on the invoice)</span></span>
+            <span className="block text-sm font-semibold text-ink-muted mb-0.5">Customer's KRA PIN <span className="font-normal text-ink-subtle">(optional, printed on the invoice)</span></span>
             <Input
               value={buyerPin}
               onChange={(e) => setBuyerPin(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())}
@@ -1213,7 +1220,7 @@ function PaymentForm(props: {
         ) : null}
         {method === 'mpesa' && !manualMode && normalizedPhone && (
           <span className="col-span-2 flex items-center gap-1 text-sm font-semibold text-paid-text -mt-1">
-            <Check size={12} strokeWidth={3} aria-hidden /> The payment prompt goes to {phone}
+            <Check size={12} strokeWidth={3} aria-hidden /> The M-Pesa request goes to {phone}
           </span>
         )}
       </div>
@@ -1247,10 +1254,10 @@ function PaymentForm(props: {
       ) : method === 'tab' || method === 'credit' || splitNeedsCustomer ? (
         <>
           <Field
-            label={splitNeedsCustomer ? 'Customer (store credit leg)' : method === 'credit' ? 'Customer (store credit)' : 'Tab customer'}
+            label={splitNeedsCustomer ? 'Customer (paying with store credit)' : method === 'credit' ? 'Customer (store credit)' : 'Customer who pays later'}
             hint={splitNeedsCustomer || method === 'credit'
               ? 'Pays from their prepaid store credit.'
-              : online ? 'Their limit is checked automatically.' : 'No internet: saved on this till and sent when the internet is back.'}
+              : online ? 'We check how much they can owe.' : 'No internet: saved on this till and sent when the internet is back.'}
           >
             <Input
               value={
@@ -1326,23 +1333,23 @@ function PaymentForm(props: {
             </p>
           )}
           {!online && (
-            <p className="text-pending-text text-sm font-semibold">You're offline, {method === 'credit' ? 'store credit' : 'tabs'} need the server for checks.</p>
+            <p className="text-pending-text text-sm font-semibold">No internet. {method === 'credit' ? 'Store credit' : 'Pay later'} needs the internet.</p>
           )}
         </>
       ) : offlineMpesa ? null : method === 'mpesa' && manualMode ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
-          The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + (branding.till_number || '-')} (Account: the order number). You'll enter their receipt code next.
+          The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + (branding.till_number || '-')} (Account: the sale number). Then you type the M-Pesa code from their SMS.
         </div>
       ) : method === 'mpesa' ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
-          <p>A payment prompt pops up on the customer's phone. They enter their M-Pesa PIN.</p>
+          <p>An M-Pesa pop-up shows on the customer's phone. Ask them to enter their M-Pesa PIN.</p>
         </div>
       ) : null}
 
       {/* Order-level discount, permission-gated, all tenders */}
       {canDiscount && more && (
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
-          <Field label="Discount label" hint="Shown on the order.">
+          <Field label="Discount name" hint="Shown on the receipt.">
             <Input value={discountLabel} onChange={(e) => setDiscountLabel(e.target.value)} placeholder="e.g. Staff 10%" />
           </Field>
           <Field label="Discount amount">
@@ -1490,7 +1497,7 @@ function PaymentPanel({
       if (r.kind === 'cancelled') return
       setWaDone(true)
       if (r.kind === 'queued') {
-        toast.success('Receipt queued', `The branded image goes to ${r.phone} on WhatsApp. If it does not arrive, check Settings → WhatsApp.`)
+        toast.success('Receipt on its way', `The receipt goes to ${r.phone} on WhatsApp. If it does not arrive, check Settings → WhatsApp.`)
       } else if (r.kind === 'shared') {
         toast.success('Shared', 'The receipt image went to WhatsApp.')
       } else {
@@ -1517,10 +1524,10 @@ function PaymentPanel({
     <div className="h-full flex flex-col">
       <header className="px-4 pt-4 pb-3 border-b border-line flex items-center justify-between">
         <div>
-          <h2 className="font-semibold text-ink">Payment, {order.number}</h2>
-          <p className="text-sm text-ink-subtle">Amount and order number below.</p>
+          <h2 className="font-semibold text-ink">Payment, sale {order.number}</h2>
+          <p className="text-sm text-ink-subtle">Amount and sale number below.</p>
         </div>
-        <StatusPill status={paid ? 'paid' : 'pending'} label={paid ? 'Paid' : 'Pending'} />
+        <StatusPill status={paid ? 'paid' : 'pending'} label={paid ? 'Paid' : 'Waiting'} />
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4">
@@ -1565,7 +1572,7 @@ function PaymentPanel({
               </p>
             </div>
             <div className="flex justify-center">
-              <StatusPill status={order.discrepancy ? 'review' : 'paid'} label={order.discrepancy ? 'Amount discrepancy, review' : 'Payment verified'} />
+              <StatusPill status={order.discrepancy ? 'review' : 'paid'} label={order.discrepancy ? 'Amount does not match, check it' : 'Payment checked'} />
             </div>
           </div>
         )}
@@ -1597,11 +1604,11 @@ function PaymentPanel({
         ) : !voiding ? (
           <>
             <Button variant="secondary" className="w-full" onClick={onBack}>
-              Leave pending &amp; start over…
+              Leave it waiting &amp; start over…
             </Button>
             <Button variant="ghost" className="w-full text-danger-text hover:bg-danger-bg" onClick={() => setVoiding(true)}>
               <Ban size={15} strokeWidth={2.5} aria-hidden />
-              Void this order…
+              Cancel this sale…
             </Button>
           </>
         ) : null}
@@ -1610,8 +1617,12 @@ function PaymentPanel({
   )
 }
 
+// v1.16.1: how long a request stays on the customer's phone before the
+// cashier may send it again (KCB refuses a second one sooner).
+const RESEND_AFTER_S = 75
+
 function StkPanel({
-  stage, step, phone, setPhone, manualOnly, branding, orderNumber, payError, busy, onSend, onRecheck,
+  stage, step, elapsed, phone, setPhone, manualOnly, branding, orderNumber, payError, busy, onSend, onRecheck,
   code, setCode, onManualCode,
 }: {
   stage: StkStage
@@ -1631,9 +1642,27 @@ function StkPanel({
   onManualCode: (code: string) => void
 }) {
   const till = branding.till_number || branding.paybill_number
+  // 254712345678 reads as 0712 345 678 to a cashier.
+  const shownPhone = (() => {
+    const d = (phone || '').replace(/\D/g, '')
+    const local = d.startsWith('254') && d.length === 12 ? '0' + d.slice(3) : d
+    return local.length === 10 ? `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}` : phone
+  })()
+  const resendIn = Math.max(0, RESEND_AFTER_S - elapsed)
+  const resendBtn = (
+    <div className="space-y-1">
+      <Button variant="secondary" className="w-full" onClick={onSend} disabled={busy || resendIn > 0}>
+        <RotateCcw size={15} strokeWidth={2.5} aria-hidden />
+        Send the M-Pesa request again
+      </Button>
+      <p className="text-sm text-ink-subtle text-center" aria-live="polite">
+        {resendIn > 0 ? `You can send it again in ${resendIn} seconds, if they didn't get it.` : 'Use this if the customer did not get the request.'}
+      </p>
+    </div>
+  )
 
   // Visible state machine: Initiating → Prompt sent → Enter PIN → Result.
-  const steps = ['Sending', 'Prompt sent', 'Enter PIN', 'Done']
+  const steps = ['Sending', 'Sent', 'Customer enters PIN', 'Done']
   const stepEl = (
     <ol className="flex items-center gap-0 select-none" aria-label="Payment progress">
       {steps.map((label, i) => {
@@ -1671,8 +1700,8 @@ function StkPanel({
         {stepEl}
         <div className="text-center py-6 space-y-3">
           <Spinner className="w-7 h-7 border-4 mx-auto" />
-          <p className="font-semibold text-ink">Sending the payment prompt…</p>
-          <p className="text-ink-muted text-sm">Dialling {phone || 'the customer phone'}</p>
+          <p className="font-semibold text-ink">Sending the M-Pesa request…</p>
+          <p className="text-ink-muted text-sm">Sending to {phone || 'the customer phone'}</p>
         </div>
       </div>
     )
@@ -1682,8 +1711,8 @@ function StkPanel({
       <div className="space-y-5">
         {stepEl}
         <div className="text-center py-6 space-y-2">
-          <p className="font-semibold text-ink text-xl">Prompt sent ✓</p>
-          <p className="text-ink-muted text-sm">The M-Pesa request is on its way to <strong className="text-ink tabular">{phone}</strong></p>
+          <p className="font-semibold text-ink text-xl">Sent ✓</p>
+          <p className="text-ink-muted text-sm">The M-Pesa request is on its way to <strong className="text-ink tabular">{shownPhone}</strong></p>
         </div>
       </div>
     )
@@ -1700,9 +1729,9 @@ function StkPanel({
         </div>
         <div>
           <p className="font-semibold text-ink text-xl">{tr('pay.waiting')}</p>
-          <p className="text-ink-muted text-sm mt-1">An M-Pesa prompt was sent to this number, ask them to enter their PIN:</p>
+          <p className="text-ink-muted text-sm mt-1">We sent an M-Pesa request to this number. Ask the customer to enter their M-Pesa PIN:</p>
           <p className="mt-2 inline-block tabular font-bold text-2xl text-ink bg-surface border border-line rounded-input px-4 py-2 select-none" aria-label="Customer phone number (read-only)">
-            {phone}
+            {shownPhone}
           </p>
         </div>
         {/* No countdown (UI review #12): a ticking clock pressures the
@@ -1710,17 +1739,18 @@ function StkPanel({
         <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
           {tr('pay.checkAgain')}
         </Button>
+        {resendBtn}
         <p className="text-sm text-ink-subtle max-w-xs mx-auto leading-relaxed">
-          On their phone the prompt shows <strong className="text-ink">7853959-CDC</strong>
+          On their phone it shows <strong className="text-ink">7853959-CDC</strong>
           {branding.store_name ? <> for <strong className="text-ink">{branding.store_name}</strong></> : null}
-          {' '}, sent through KCB Buni. Money lands in the shop account.
+          . The money goes to the shop's account.
         </p>
         {till && (
           <div className="text-left bg-surface-muted border border-line rounded-input p-3">
-            <p className="text-sm font-semibold text-ink">No prompt? Pay manually:</p>
+            <p className="text-sm font-semibold text-ink">Didn't get it? They can pay like this:</p>
             <p className="text-sm text-ink-muted mt-1">
               Send to <strong className="text-ink">{branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + till}</strong>
-              {' '}(Account: <strong className="text-ink">{orderNumber}</strong>), then enter the receipt code below.
+              {' '}(Account: <strong className="text-ink">{orderNumber}</strong>), then type the M-Pesa code below.
             </p>
           </div>
         )}
@@ -1749,34 +1779,23 @@ function StkPanel({
             confirms by itself the moment the money shows up.
           </p>
           <p className="mt-2 inline-block tabular font-bold text-2xl text-ink bg-surface border border-line rounded-input px-4 py-2 select-none" aria-label="Customer phone number (read-only)">
-            {phone}
+            {shownPhone}
           </p>
         </div>
         <div className="text-left bg-pending-bg border border-pending-text/30 rounded-input p-3">
           <p className="text-sm font-semibold text-pending-text">While you wait:</p>
           <ul className="text-sm text-ink-muted mt-1 space-y-0.5 list-disc pl-4">
-            <li>Ask them to look for the M-Pesa pop-up, or check their SIM toolkit messages.</li>
+            <li>Ask them to look for the M-Pesa pop-up, or check the M-Pesa menu on their phone (SIM toolkit).</li>
             <li>They can also pay from their M-Pesa menu, then you type the code below.</li>
-            <li>A prompt is already on their phone. Wait, or ask them to cancel it before you send another.</li>
+            <li>Didn't get it? Tap "Send the M-Pesa request again" below.</li>
             <li>Wrong number? Leave this sale waiting and start it again.</li>
           </ul>
         </div>
         <ManualEntry code={code} setCode={setCode} busy={busy} onSubmit={() => onManualCode(code)} error={payError} plain />
-        <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            className="w-full"
-            onClick={onSend}
-            disabled
-            title="A prompt is already on the customer's phone. It unlocks when they cancel it or the push fails."
-          >
-            <RotateCcw size={15} strokeWidth={2.5} aria-hidden />
-            Prompt on phone…
-          </Button>
-          <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
-            {tr('pay.checkAgain')}
-          </Button>
-        </div>
+        <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
+          {tr('pay.checkAgain')}
+        </Button>
+        {resendBtn}
       </div>
     )
   }
@@ -1789,7 +1808,7 @@ function StkPanel({
           <AlertTriangle size={20} strokeWidth={2.5} className="text-pending-text shrink-0 mt-0.5" aria-hidden />
           <div>
             <p className="font-semibold text-pending-text text-sm">Payment not confirmed yet</p>
-            <p role="alert" className="text-sm text-ink-muted mt-0.5">{payError || 'The customer may have cancelled, or the request timed out. The order stays pending, nothing was marked paid.'}</p>
+            <p role="alert" className="text-sm text-ink-muted mt-0.5">{payError || 'The customer may have cancelled, or the request ran out of time. The sale is still waiting. Nothing was marked as paid.'}</p>
           </div>
         </div>
       )}
@@ -1799,19 +1818,19 @@ function StkPanel({
       <p className="text-sm text-ink-muted text-center -mt-2">
         Looks again for the customer’s M-Pesa payment and finishes the sale if it arrived.
       </p>
-      <Field label="Change M-Pesa number" hint="Wrong number? Fix it here, the cart is safe and the order stays put.">
+      <Field label="Change M-Pesa number" hint="Wrong number? Fix it here. The items stay in the sale.">
         <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" />
       </Field>
       <Button variant="secondary" size="lg" className="w-full" onClick={onSend} disabled={busy || !phone.trim()}>
         <RotateCcw size={16} strokeWidth={2.5} aria-hidden />
-        Send the payment prompt again
+        Send the M-Pesa request again
       </Button>
       {till && (
         <div className="bg-surface-muted border border-line rounded-input p-3">
-          <p className="text-sm font-semibold text-ink">No prompt? Pay manually:</p>
+          <p className="text-sm font-semibold text-ink">Didn't get it? They can pay like this:</p>
           <p className="text-sm text-ink-muted mt-1">
             Send to <strong className="text-ink">{branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + till}</strong>
-            {' '}(Account: <strong className="text-ink">{orderNumber}</strong>), then enter the receipt code below.
+            {' '}(Account: <strong className="text-ink">{orderNumber}</strong>), then type the M-Pesa code below.
           </p>
         </div>
       )}
@@ -1835,8 +1854,8 @@ function ManualEntry({
   return (
     <div className={plain ? 'pt-2 border-t border-line' : ''}>
       <Field
-        label="Manual receipt code (fallback)"
-        hint="Customer paid to the till themselves? Type the 10-character code from their M-Pesa SMS."
+        label="Or type the M-Pesa code"
+        hint="Customer paid to the till or paybill themselves? Type the 10-letter code from their M-Pesa SMS."
       >
         <Input
           value={code}
@@ -1897,7 +1916,7 @@ export function VoidReasonPicker({
       const o = await api.post<Order>(`/api/v1/orders/${order.id}/void`, { reason: combined })
       onVoided(o)
     } catch (err: any) {
-      setError(err?.message || 'Void failed')
+      setError(errText(err, 'Could not cancel the sale. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -1908,13 +1927,13 @@ export function VoidReasonPicker({
       <div className="flex items-start gap-3 bg-danger-bg border border-danger-text/30 rounded-input p-3">
         <Ban size={20} strokeWidth={2.5} className="text-danger-text shrink-0 mt-0.5" aria-hidden />
         <div>
-          <p className="font-semibold text-danger-text text-sm">Void order {order.number}</p>
-          <p className="text-sm text-ink-muted mt-0.5">Cancels the pending checkout. The reason is recorded in the audit log.</p>
+          <p className="font-semibold text-danger-text text-sm">Cancel sale {order.number}</p>
+          <p className="text-sm text-ink-muted mt-0.5">This cancels the sale. The reason is saved in the shop's history.</p>
         </div>
       </div>
 
       {catalogFailed ? (
-        <Field label="Reason" hint="Reason catalog unavailable offline, type the reason.">
+        <Field label="Reason" hint="No internet, so the list of reasons is not here. Type the reason.">
           <Input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="e.g. Customer changed mind" autoFocus />
         </Field>
       ) : !reasons ? (
@@ -2006,7 +2025,7 @@ function ParkModal({
           /* device storage full */
         }
       }
-      setError(e?.message || 'Could not park the sale')
+      setError(errText(e, 'Could not park the sale'))
     } finally {
       setBusy(false)
     }
@@ -2045,7 +2064,7 @@ function ParkModal({
 function friendlyCheckoutError(msg?: string): string {
   const m = (msg || '').toLowerCase()
   if (!m) return tr('pay.failed')
-  if (m.includes('insufficient stock')) return 'Not enough stock for this sale. Lower the quantity, or update the stock count in Stock.'
+  if (m.includes('insufficient stock')) return 'Not enough stock for this sale. Lower the number, or update the stock count in Stock.'
   if (m.includes('receipt code already') || m.includes('already used')) return 'That M-Pesa code was already used on another sale. Check the customer’s SMS and type the code again.'
   if (m.includes('invalid receipt') || m.includes('10 letters')) return tr('pay.mpesaCodeBad')
   if (m.includes('customer phone')) return 'Check the customer’s phone number (07XX XXX XXX), then try again.'
@@ -2053,7 +2072,11 @@ function friendlyCheckoutError(msg?: string): string {
   if (m.includes('not enough store credit')) return 'The customer does not have enough store credit. Take the rest in cash or M-Pesa.'
   if (m.includes('not enough loyalty points') || m.includes('points value too small')) return 'Not enough points for this sale. Use fewer points.'
   if (m.includes('permission')) return 'Your account is not allowed to do this. Ask the owner.'
-  if (m.includes('active m-pesa session') || m.includes('moments ago')) return 'The customer’s phone already shows an M-Pesa prompt. Ask them to finish or cancel it, then send again.'
+  if (m.includes('active m-pesa session') || m.includes('moments ago') || m.includes('duplicated msisdn') || m.includes('ussd session')) return 'The customer’s phone already shows an M-Pesa request. Ask them to finish or cancel it, then send again.'
+  if (m.includes('cancelled by user') || m.includes('canceled by user') || m.includes('request cancelled')) return 'The customer cancelled the M-Pesa request. Send it again or take another payment.'
+  if (m.includes('ds timeout') || m.includes('cannot be reached') || m.includes('timed out') || m.includes('timeout')) return 'The customer’s phone did not answer in time. Check the phone is on, then send again.'
+  if (m.includes('insufficient') && (m.includes('balance') || m.includes('funds'))) return 'The customer does not have enough money on M-Pesa. Ask them to top up, or take another payment.'
+  if (m.includes('initiator') || m.includes('wrong pin') || m.includes('invalid pin')) return 'The PIN was wrong. Ask the customer to try again.'
   // v1.16: anything else goes through the shared plain-sentence mapping
   // instead of showing raw server text.
   return plainError(msg as string, tr('pay.failed'))

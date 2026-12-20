@@ -3,6 +3,23 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.16.1 - Plain words, and sending the M-Pesa request again
+
+- **Send the M-Pesa request again.** While the till waits on a customer,
+  the cashier can send the request again once it has been on their phone
+  for 75 seconds. The till still sends only one request per sale by itself.
+- **Plain words everywhere.** Screens, errors, receipts and WhatsApp
+  messages use everyday words: no "STK push", "sync", "webhook" or server
+  codes. "Void" is explained as cancelling the sale, receipts say
+  "CANCELLED", and a pay-later sale says "Pay later".
+- **Dates as dd/mm/yyyy** in every date box and report.
+- Receipts no longer print the default "Point of Sale" name, the waiting
+  screen shows the number as 0712 345 678, and the phone Sell screen no
+  longer cuts off its heading.
+
+No database, cloud or KCB changes: the KCB M-Pesa route works as in
+v1.16.0.
+
 ## v1.16.0 - Cleaner till, fewer surprises at the counter
 
 Every finding from the December UI and end-to-end audit is fixed. The

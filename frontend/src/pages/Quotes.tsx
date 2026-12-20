@@ -21,13 +21,14 @@ import { useBranding } from '../stores/branding'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import {
   Button, Card, EmptyState, Field, Input, Modal, MoneyInput,
-  Spinner, StatusPill, Table, Textarea, PageHeader, Tabs } from '../components/ui'
+  Spinner, StatusPill, Table, Textarea, PageHeader, Tabs, DateField } from '../components/ui'
 import { toast } from '../stores/toasts'
 import {
   FileText, Plus, Printer, Search, Trash2, Send, CircleCheck, CircleX,
   ShoppingCart, Pencil, X,
 } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 const STATUS_FILTERS: { key: string; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -82,7 +83,7 @@ export function Quotes() {
     } catch (e: any) {
       if (seq === loadSeq.current) {
         setQuotes([])
-        setError(e?.message || 'Could not load quotations')
+        setError(errText(e, 'Could not load quotations'))
       }
     }
   }
@@ -329,7 +330,7 @@ function QuoteEditor({
         : await api.post<Quote>('/api/v1/quotes', payload)
       onSaved(saved)
     } catch (e: any) {
-      setError(e?.message || 'Could not save the quotation')
+      setError(errText(e, 'Could not save the quotation'))
     } finally {
       setBusy(false)
     }
@@ -396,7 +397,7 @@ function QuoteEditor({
               </>
             )}
           </Field>
-          <Field label="Phone (optional, syncs the customer)">
+          <Field label="Phone (optional, saves the customer)">
             <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="e.g. 0712 345 678" />
           </Field>
         </div>
@@ -411,7 +412,7 @@ function QuoteEditor({
             <Input
               value={prodQ}
               onChange={(e) => setProdQ(e.target.value)}
-              placeholder="Search products to add, name, SKU or barcode"
+              placeholder="Search products to add, name, item code or barcode"
             />
           </div>
           {prodQ.trim() && (
@@ -487,7 +488,7 @@ function QuoteEditor({
             <Input value={discountLabel} onChange={(e) => setDiscountLabel(e.target.value)} placeholder="e.g. negotiated" />
           </Field>
           <Field label="Valid until">
-            <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+            <DateField label="Valid until" value={validUntil} onChange={(v) => setValidUntil(v)} className="w-full border border-line-strong rounded-input min-h-11" />
           </Field>
         </div>
 

@@ -143,7 +143,7 @@ func (s *Service) GetProvider() (mpesa.Provider, error) {
 	env := s.settings.GetString("mpesa_env", "manual")
 	switch env {
 	case "sandbox", "production":
-		return nil, fmt.Errorf("Daraja was retired in v1.4.4 — use the Buni cloud route (main) or set M-Pesa to manual; refusing to simulate payments (mpesa_env=%s)", env)
+		return nil, fmt.Errorf("this till has an old M-Pesa setting (%s) that no longer works, so no M-Pesa request was sent. In Settings, set M-Pesa to: type the M-Pesa code", env)
 	case "mock":
 		// Training wheels: only with the explicit env opt-in. This is what
 		// keeps a till from "confirming" payments nobody made.

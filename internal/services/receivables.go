@@ -296,7 +296,7 @@ type OpenTab struct {
 func statementLabel(kind, note string) string {
 	switch kind {
 	case models.LedgerCharge:
-		return "Sale on account"
+		return "Pay later sale"
 	case models.LedgerPayment:
 		return "Payment"
 	case models.LedgerOpening:

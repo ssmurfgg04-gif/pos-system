@@ -552,12 +552,12 @@ func TestPaymentWordIsStatusHonest(t *testing.T) {
 		pm   models.Payment
 		want string
 	}{
-		{models.Payment{Method: "mpesa", Status: "PENDING"}, "M-Pesa (pending)"},
-		{models.Payment{Method: "mpesa", Status: "PROCESSING"}, "M-Pesa (pending)"},
+		{models.Payment{Method: "mpesa", Status: "PENDING"}, "M-Pesa (not paid yet)"},
+		{models.Payment{Method: "mpesa", Status: "PROCESSING"}, "M-Pesa (not paid yet)"},
 		{models.Payment{Method: "mpesa", Status: "COMPLETED"}, "Paid M-Pesa"},
-		{models.Payment{Method: "account", Status: "PENDING"}, "Tab charge (pending)"},
-		{models.Payment{Method: "credit", Status: "PENDING"}, "Store credit (pending)"},
-		{models.Payment{Method: "paystack", Status: "PENDING"}, "Card / mobile money (pending)"},
+		{models.Payment{Method: "account", Status: "PENDING"}, "Pay later (still owed)"},
+		{models.Payment{Method: "credit", Status: "PENDING"}, "Store credit (not paid yet)"},
+		{models.Payment{Method: "paystack", Status: "PENDING"}, "Card / mobile money (not paid yet)"},
 		{models.Payment{Method: "paystack", Status: "COMPLETED"}, "Paid card / mobile money"},
 		{models.Payment{Method: "cash", Status: "PENDING"}, "Paid cash"},
 	}

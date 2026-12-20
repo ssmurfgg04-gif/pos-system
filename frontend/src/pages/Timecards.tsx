@@ -5,13 +5,14 @@
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs, PageHeader, DateField } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { askText } from '../stores/dialogs'
 import { Clock, Coffee, LogIn, LogOut, Plus, Download, Pencil, Ban, Play } from 'lucide-react'
 import { TimecardReport, TimeEntry, fromLocalInput, hm, toLocalInput } from '../lib/v112'
+import { errText } from '../lib/errors'
 
 const weekAgo = () => {
   const d = new Date(todayLocal() + 'T00:00:00+03:00')
@@ -143,19 +144,19 @@ function TeamTimecards() {
 
   const voidEntry = async (e: TimeEntry) => {
     const reason = await askText({
-      title: `Void ${e.fullName}'s entry?`,
-      body: `This voids the entry of ${when(e.clockIn)}. Say why.`,
+      title: `Cancel ${e.fullName}'s entry?`,
+      body: `This cancels the entry of ${when(e.clockIn)}. Say why.`,
       label: 'Reason',
       required: true,
-      confirmLabel: 'Void entry',
+      confirmLabel: 'Cancel entry',
     })
     if (!reason?.trim()) return
     try {
       await api.post(`/api/v1/timecards/${e.id}/void`, { reason })
-      toast.success('Entry voided')
+      toast.success('Entry cancelled')
       load()
     } catch (err: any) {
-      toast.error('Could not void', err?.message)
+      toast.error('Could not cancel', err?.message)
     }
   }
 
@@ -166,8 +167,8 @@ function TeamTimecards() {
         sub={rep ? `${hm(rep.totalSeconds)} hours · pay ${formatMoney(rep.totalPayCents)} · overtime after ${rep.weeklyHours} h a week at ${rep.overtimeRate}x` : 'Loading…'}
         actions={
           <div className="flex flex-wrap gap-2 items-center">
-            <div className="w-36"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /></div>
-            <div className="w-36"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" /></div>
+            <div className="w-36"><DateField value={from} onChange={(v) => setFrom(v)} label="From" className="w-full border border-line-strong rounded-input min-h-11" /></div>
+            <div className="w-36"><DateField value={to} onChange={(v) => setTo(v)} label="To" className="w-full border border-line-strong rounded-input min-h-11" /></div>
             <Button onClick={() => downloadFile(`/api/v1/timecards.csv?from=${from}&to=${to}`, `timecards-${from}-${to}.csv`).catch((e) => toast.error('Download failed', e?.message))}>
               <Download size={15} aria-hidden />Payroll CSV
             </Button>
@@ -264,7 +265,7 @@ function EntryModal({ entry, onClose, onDone }: { entry: TimeEntry | null; onClo
       toast.success('Saved')
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not save')
+      setError(errText(e, 'Could not save'))
     } finally {
       setBusy(false)
     }
@@ -286,7 +287,7 @@ function EntryModal({ entry, onClose, onDone }: { entry: TimeEntry | null; onClo
         </div>
         <Field label="Break (minutes)"><Input type="number" min={0} value={breakMinutes} onChange={(e) => setBreak(Math.max(0, Number(e.target.value) || 0))} /></Field>
         <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
-        <Field label="Reason for the change" hint="Kept with the entry and in the audit log"><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
+        <Field label="Reason for the change" hint="Kept with the entry and in the shop's history"><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>
         {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
       </div>
     </Modal>

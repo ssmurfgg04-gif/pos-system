@@ -49,7 +49,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         await api.post('/api/v1/team-sync/register-business', {})
       } catch (e: any) {
         const msg = String(e?.message || '')
-        if (!/already connected/i.test(msg)) cloudNote = ' You can connect the shop to LedgerPOS Cloud later in Settings.'
+        if (!/already connected/i.test(msg)) cloudNote = ' You can connect the shop to LedgerPOS online later in Settings.'
       }
       toast.success('Shop ready', 'Karibu, add your products in Inventory, or go sell.' + cloudNote)
       // Continue means CONTINUE: land on the main page immediately instead of
@@ -89,7 +89,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 Setting up a second till for a shop that already runs LedgerPOS?{' '}
                 <button type="button" onClick={() => navigate('/join')} className="font-semibold underline decoration-line hover:decoration-ink">
                   Use a team join link instead
-                </button>. No setup needed, the shop syncs in.
+                </button>. No setup needed, the shop comes in by itself.
               </p>
             </>
           )}
@@ -126,7 +126,7 @@ function StoreStep({ onSave, onNext, busy }: { onSave: (v: Record<string, string
   const [phone, setPhone] = useState('')
   useEffect(() => {
     api.get<Record<string, string>>('/api/v1/settings').then((s) => {
-      if (!name && s.store_name) setName(s.store_name)
+      if (!name && s.store_name && !/^my store$/i.test(s.store_name.trim())) setName(s.store_name)
       if (!address && s.store_address) setAddress(s.store_address)
       if (!phone && s.store_phone) setPhone(s.store_phone)
     }).catch(() => undefined)

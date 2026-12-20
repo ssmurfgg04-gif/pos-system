@@ -162,7 +162,7 @@ export function Orders() {
           status !== 'RETURNS' ? (
             <label className="flex items-center gap-2 text-sm font-semibold text-ink-muted cursor-pointer">
               <input type="checkbox" checked={discrepancyOnly} onChange={(e) => setDiscrepancyOnly(e.target.checked)} className="w-4.5 h-4.5 accent-brand" />
-              Discrepancies only
+              Only amounts that don't match
             </label>
           ) : undefined
         }
@@ -174,8 +174,8 @@ export function Orders() {
             tabs={[
               { key: 'all' as const, label: 'All' },
               { key: 'PAID' as const, label: 'Paid' },
-              { key: 'PENDING' as const, label: 'Pending' },
-              { key: 'VOIDED' as const, label: 'Voided' },
+              { key: 'PENDING' as const, label: 'Not paid yet' },
+              { key: 'VOIDED' as const, label: 'Cancelled' },
               { key: 'RETURNS' as const, label: 'Returns', icon: <Undo2 size={15} strokeWidth={2.25} aria-hidden /> },
             ]}
             value={status}
@@ -254,7 +254,7 @@ export function Orders() {
                     {owes && <p className="mt-1 text-xs text-ink-muted max-w-44 truncate" title={owes}>{owes}</p>}
                     {o.status === 'VOIDED' && o.voidReason && (
                       <p className="mt-1 text-xs font-semibold text-void-text max-w-44 truncate" title={o.voidReason}>
-                        Void reason: {o.voidReason}
+                        Why cancelled: {o.voidReason}
                       </p>
                     )}
                   </td>
@@ -275,7 +275,7 @@ export function Orders() {
                           variant="secondary"
                           disabled={checkingId === o.id}
                           onClick={() => recheck(o)}
-                          title="Re-verify the charge, completes the sale if the money arrived"
+                          title="Checks again for the M-Pesa money and finishes the sale if it came in"
                         >
                           {checkingId === o.id ? <Spinner /> : 'Check payment'}
                         </Button>
@@ -450,12 +450,12 @@ function OrderDrawer({
       footer={
         <>
           {onRecheck && live.status === 'PENDING' && (
-            <Button variant="secondary" onClick={onRecheck} disabled={checking} title="Re-verify the charge, completes the sale if the money arrived">
+            <Button variant="secondary" onClick={onRecheck} disabled={checking} title="Checks again for the M-Pesa money and finishes the sale if it came in">
               {checking ? <Spinner /> : 'Check payment'}
             </Button>
           )}
           {onManual && live.status === 'PENDING' && (
-            <Button variant="secondary" onClick={onManual}>Enter receipt code</Button>
+            <Button variant="secondary" onClick={onManual}>Type M-Pesa code</Button>
           )}
           {onSettle && live.status === 'PENDING' && isTabOrder(live) && (
             <Button variant="primary" onClick={onSettle}>Settle tab</Button>
@@ -548,7 +548,7 @@ function OrderDrawer({
                   <span className="tabular text-ink font-semibold">{p.mpesaReceipt}</span>
                 </span>
               )}
-              {p.discrepancy && <span className="text-pending-text font-semibold col-span-2 inline-flex items-center gap-1.5"><AlertTriangle size={13} strokeWidth={2.5} aria-hidden />Paid amount mismatch</span>}
+              {p.discrepancy && <span className="text-pending-text font-semibold col-span-2 inline-flex items-center gap-1.5"><AlertTriangle size={13} strokeWidth={2.5} aria-hidden />Paid amount does not match</span>}
               {p.resultDesc && (
                 <span className={`col-span-2 truncate ${failed ? 'text-danger-text font-semibold' : 'text-ink-subtle'}`}>
                   {failed ? `Result: ${p.resultDesc}` : p.resultDesc}
@@ -582,7 +582,7 @@ function OrderDrawer({
         <div className="mt-3 flex items-start gap-2 text-sm font-semibold text-void-text bg-void-bg border border-void-text/30 rounded-input p-3">
           <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
           <span>
-            Voided{live.voidedAt ? ` ${fmtDateTime(live.voidedAt)}` : ''}, reason: {live.voidReason}
+            Cancelled{live.voidedAt ? ` ${fmtDateTime(live.voidedAt)}` : ''}, reason: {live.voidReason}
           </span>
         </div>
       )}
@@ -762,7 +762,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Deadline">
-            <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            <DateField label="Deadline" value={deadline} onChange={(v) => setDeadline(v)} className="w-full border border-line-strong rounded-input min-h-11" />
           </Field>
           <Field label="Priority">
             <select value={priority} onChange={(e) => setPriority(e.target.value)}
@@ -776,7 +776,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
         <Field label="Assign to">
           <select value={assigneeId} onChange={(e) => setAssigneeId(Number(e.target.value))}
             className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-sm">
-            <option value={0}>Unassigned (queue)</option>
+            <option value={0}>Not given to anyone yet</option>
             {staff.map((m) => (
               <option key={m.id} value={m.id}>{m.fullName || String(m.id)}{m.roleName ? `, ${m.roleName}` : ''}</option>
             ))}
@@ -829,7 +829,7 @@ function SettleModal({ order, onClose, onDone }: { order: Order; onClose: () => 
       />
       {method === 'mpesa' && (
         <div className="mt-3">
-          <Field label="M-Pesa receipt code" hint="10 characters, as printed on their confirmation SMS.">
+          <Field label="M-Pesa code" hint="10 letters and numbers, from the customer's M-Pesa SMS.">
             <Input value={code} autoFocus onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))} placeholder="AAAAAAAAAA" className="font-mono" />
           </Field>
         </div>
@@ -849,7 +849,7 @@ function VoidModal({ order, onClose, onDone }: { order: Order; onClose: () => vo
     setError('')
     try {
       await api.post(`/api/v1/orders/${order.id}/void`, { reason })
-      toast.success('Order voided', `${order.number}, stock restored`)
+      toast.success('Sale cancelled', `${order.number}, the stock is back on the shelf`)
       onDone()
     } catch (e: any) {
       setError(errText(e))
@@ -859,15 +859,15 @@ function VoidModal({ order, onClose, onDone }: { order: Order; onClose: () => vo
   }
 
   return (
-    <Modal open onClose={onClose} title={`Void ${order.number}?`} size="sm" footer={
+    <Modal open onClose={onClose} title={`Cancel sale ${order.number}?`} size="sm" footer={
       <>
-        <Button variant="ghost" onClick={onClose}>Keep order</Button>
+        <Button variant="ghost" onClick={onClose}>Keep the sale</Button>
         <Button variant="danger" onClick={go} disabled={busy || !reason.trim()}>
           {busy ? <Spinner /> : 'Void & restore stock'}
         </Button>
       </>
     }>
-      <Field label="Reason (required)" hint="Recorded in the audit log.">
+      <Field label="Reason (required)" hint="Void cancels the sale and puts the stock back. The reason is saved in the shop's history.">
         <Textarea value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
       </Field>
       {error && <p role="alert" className="text-danger-text text-sm font-semibold mt-2">{error}</p>}
@@ -896,7 +896,7 @@ function ManualModal({ order, onClose, onDone }: { order: Order; onClose: () => 
   }
 
   return (
-    <Modal open onClose={onClose} title={`Receipt code, ${order.number}`} size="sm" footer={
+    <Modal open onClose={onClose} title={`M-Pesa code, sale ${order.number}`} size="sm" footer={
       <>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={go} disabled={busy || !valid}>Confirm payment</Button>

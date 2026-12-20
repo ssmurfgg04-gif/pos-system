@@ -6,6 +6,7 @@ import { api, setToken } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { navigate } from '../lib/router'
 import { Button, Field, Input, Spinner } from '../components/ui'
+import { errText } from '../lib/errors'
 
 export function Signup() {
   const refresh = useAuth((s) => s.refresh)
@@ -37,7 +38,7 @@ export function Signup() {
       await refresh()
       navigate('/')
     } catch (err: any) {
-      setError(err?.message || 'Signup failed')
+      setError(errText(err, 'Signup failed'))
     } finally {
       setBusy(false)
     }
@@ -52,7 +53,7 @@ export function Signup() {
         >
           <div>
             <h1 className="font-bold text-xl text-ink">Open a new shop</h1>
-            <p className="text-sm text-ink-muted mt-0.5">Your own database, your own login, nobody sees anyone else's shop.</p>
+            <p className="text-sm text-ink-muted mt-0.5">Your own shop data and your own login. Nobody sees anyone else's shop.</p>
           </div>
           <Field label="Username">
             <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required placeholder="e.g. wanjiku" />

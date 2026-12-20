@@ -4,14 +4,16 @@
 // accountant's return, downloadable as CSV.
 
 import { useEffect, useState } from 'react'
+import { fmtDayNum } from '../lib/when'
 import { api, downloadFile, DailySummary, ExpiryBatchRow, ExpiryReport, MonthlySummary } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, StatusPill, Tabs, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, StatusPill, Tabs, PageHeader, DateField } from '../components/ui'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { todayLocal, thisMonthLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { ProfitPanel } from '../components/ProfitPanel'
 import { BarChart3, Banknote, Smartphone, CreditCard, Wallet, Download, FileSpreadsheet, Undo2, ReceiptText, CalendarClock } from 'lucide-react'
+import { errText } from '../lib/errors'
 
 // Local (EAT) date strings — toISOString() is UTC and put Nairobi's
 // 00:00-03:00 sales on yesterday's report.
@@ -82,7 +84,7 @@ function Daily() {
       // A failed request must never masquerade as "No sales on <date>" —
       // an owner reading that during an outage panics. Keep the last good
       // data on screen and say what actually happened.
-      setLoadError(e?.message || 'Could not load the report, check the connection and retry')
+      setLoadError(errText(e, 'Could not load the report, check the connection and retry'))
     } finally {
       setLoading(false)
     }
@@ -109,7 +111,7 @@ function Daily() {
                 All shops
               </label>
             )}
-            <Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="w-40" />
+            <DateField label="Report day" value={date} max={today()} onChange={(v) => setDate(v)} className="w-40 border border-line-strong rounded-input" />
             <Button size="sm" variant="secondary" onClick={() => setDate(today())}>Today</Button>
           </div>
         }
@@ -120,14 +122,14 @@ function Daily() {
       ) : loadError ? (
         <EmptyState icon={<BarChart3 size={24} strokeWidth={2.25} />} title="Report could not load" body={loadError} />
       ) : !data || data.ordersPaid + data.ordersOpen + data.ordersVoided === 0 ? (
-        <EmptyState icon={<BarChart3 size={24} strokeWidth={2.25} />} title={`No sales on ${date}`} body="Pick another day or start selling." />
+        <EmptyState icon={<BarChart3 size={24} strokeWidth={2.25} />} title={`No sales on ${fmtDayNum(date)}`} body="Pick another day or start selling." />
       ) : (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Stat label="Sales" value={formatMoney(data.salesCents)} big />
             <Stat label="Orders paid" value={String(data.ordersPaid)} />
             <Stat label="Average order" value={formatMoney(data.avgOrderCents)} />
-            <Stat label="Discrepancies" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
+            <Stat label="Amounts that don't match" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
           </div>
 
           {/* v1.6.3 — money out / money back: refunds and booked expenses
@@ -193,7 +195,7 @@ function Daily() {
                       <th className="px-3 py-2 font-semibold text-ink-muted">Shop</th>
                       <th className="px-3 py-2 font-semibold text-ink-muted text-right">Sales</th>
                       <th className="px-3 py-2 font-semibold text-ink-muted text-right">Paid</th>
-                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Voids</th>
+                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Cancelled</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -369,7 +371,7 @@ function ExpirySection() {
       .then((r) => { if (alive) setData(r) })
       .catch((e: any) => {
         if (!alive) return
-        setError(e?.message || 'Could not load the expiry report')
+        setError(errText(e, 'Could not load the expiry report'))
         setData(null)
       })
     return () => { alive = false }
@@ -450,7 +452,7 @@ function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBa
                           past ? 'bg-danger-bg text-danger-text' : 'bg-pending-bg text-pending-text'
                         }`}
                       >
-                        {r.expiryDate || '-'}
+                        {r.expiryDate ? fmtDayNum(r.expiryDate) : '-'}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right tabular font-semibold text-ink">{fmtQty(r.qtyRemainingMilli)}</td>
@@ -479,7 +481,7 @@ function Monthly() {
     try {
       setData(await api.get<MonthlySummary>(`/api/v1/reports/monthly?month=${m}`))
     } catch (e: any) {
-      setLoadError(e?.message || 'Could not load the report, check the connection and retry')
+      setLoadError(errText(e, 'Could not load the report, check the connection and retry'))
     } finally {
       setLoading(false)
     }
@@ -533,7 +535,7 @@ function Monthly() {
             <Stat label="Average transaction" value={formatMoney(data.avgOrderCents)} />
             <Stat label="Cash takings" value={formatMoney(data.cashCents)} />
             <Stat label="M-Pesa takings" value={formatMoney(data.mpesaCents)} />
-            <Stat label="Discrepancies" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
+            <Stat label="Amounts that don't match" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
           </div>
 
           {/* v1.6.3 — money out of the month: booked expenses + refunds. */}
@@ -568,9 +570,9 @@ function Monthly() {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {data.ordersVoided > 0 && <StatusPill status="void" label={`${data.ordersVoided} voided orders (not in totals)`} />}
-            {data.discrepancies > 0 && <StatusPill status="danger" label={`${data.discrepancies} amount discrepancies`} />}
+            {data.discrepancies > 0 && <StatusPill status="danger" label={`${data.discrepancies} amounts don't match`} />}
             {data.ordersVoided === 0 && data.discrepancies === 0 && (
-              <StatusPill status="paid" label="Clean month, no voids or discrepancies" />
+              <StatusPill status="paid" label="Clean month, no cancelled sales or wrong amounts" />
             )}
           </div>
         </>

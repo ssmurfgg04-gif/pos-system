@@ -134,7 +134,7 @@ describe('CheckoutRail — in-rail STK payment (white-screen regression)', () =>
     typeInto(phone, '0722123456')
 
     // The charge button must be enabled and labeled with the STK action.
-    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send M-Pesa prompt/.test(b.textContent || ''))
+    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send M-Pesa request/.test(b.textContent || ''))
     expect(charge).toBeTruthy()
     expect((charge as HTMLButtonElement).disabled).toBe(false)
 
@@ -144,8 +144,8 @@ describe('CheckoutRail — in-rail STK payment (white-screen regression)', () =>
     // ("Rendered fewer hooks than expected") — the app white-screened.
     expect(container.textContent).toMatch(/Payment[,:]/)  // em dash was swept from user-facing copy
     expect(container.textContent).toContain('Sending')
-    expect(container.textContent).toContain('Prompt sent')
-    expect(container.textContent).toContain('Enter PIN')
+    expect(container.textContent).toContain('Customer enters PIN')
+    expect(container.textContent).toContain('Sent')
     expect(postMock).toHaveBeenCalledTimes(2) // checkout, then the STK push
     expect(postMock.mock.calls[0][0]).toContain('/orders/checkout')
     expect(postMock.mock.calls[1][0]).toContain('/stkpush')
@@ -164,15 +164,15 @@ describe('CheckoutRail — in-rail STK payment (white-screen regression)', () =>
 
     const phone = container.querySelector('input[placeholder="07XX XXX XXX"]') as HTMLInputElement
     typeInto(phone, '0722123456')
-    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send M-Pesa prompt/.test(b.textContent || ''))
+    const charge = Array.from(container.querySelectorAll('button')).find((b) => /Send M-Pesa request/.test(b.textContent || ''))
     await click(charge!)
 
     expect(container.textContent).toContain('Payment not confirmed yet')
-    expect(container.textContent).toContain('Request cancelled by user')
+    expect(container.textContent).toContain('The customer cancelled the M-Pesa request')
     // The failed rail leads with the late-money recovery path (a customer can
     // pay long after the till stopped watching) alongside the retry.
     expect(container.textContent).toContain('Check again')
-    expect(container.textContent).toContain('Send the payment prompt again')
+    expect(container.textContent).toContain('Send the M-Pesa request again')
     // The cart is NOT cleared by a failed payment (the order stays pending
     // server-side; the rail only clears on verified success or explicit void).
     expect(useCart.getState().lines).toHaveLength(1)

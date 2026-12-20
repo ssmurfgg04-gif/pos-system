@@ -11,6 +11,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { ArrowRightLeft, PackageCheck, Plus, Send, Trash2, Undo2, WifiOff } from 'lucide-react'
 import { Transfer, TransferList, qty } from '../lib/v112'
+import { errText, plainError } from '../lib/errors'
 
 const statusPill = (t: Transfer) => {
   switch (t.status) {
@@ -104,7 +105,7 @@ export function Transfers() {
                 <td className="px-3 py-2.5 font-semibold">{t.direction === 'out' ? `To ${t.toName || t.toTeam}` : `From ${t.fromName || t.fromTeam}`}</td>
                 <td className="px-3 py-2.5 text-sm text-ink-muted max-w-80">
                   {t.lines.slice(0, 3).map((l) => `${qty(l.qtyMilli)} × ${l.name}`).join(', ')}{t.lines.length > 3 ? ` +${t.lines.length - 3} more` : ''}
-                  {t.lastError && <span className="block text-danger-text text-xs">{t.lastError}</span>}
+                  {t.lastError && <span className="block text-danger-text text-xs">{plainError(t.lastError)}</span>}
                 </td>
                 <td className="px-3 py-2.5">{statusPill(t)}</td>
                 <td className="px-3 py-2.5 text-xs text-ink-subtle">{when(t.receivedAt || t.sentAt)}</td>
@@ -149,7 +150,7 @@ function SendModal({ shops, onClose, onDone }: { shops: { teamCode: string; name
       toast.success(t.status === 'queued' ? 'Saved, sends when online' : 'Sent', 'The stock left this shop.')
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not send')
+      setError(errText(e, 'Could not send'))
     } finally {
       setBusy(false)
     }
@@ -168,7 +169,7 @@ function SendModal({ shops, onClose, onDone }: { shops: { teamCode: string; name
           )}
         </Field>
         <Field label="Add products">
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, SKU or scan a barcode" autoFocus />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, item code or scan a barcode" autoFocus />
         </Field>
         {matches.length > 0 && (
           <div className="border border-line rounded-input divide-y divide-line">
@@ -218,7 +219,7 @@ function ReceiveModal({ t, onClose, onDone }: { t: Transfer; onClose: () => void
       toast.success('Received', 'The stock is on your shelf.')
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not receive')
+      setError(errText(e, 'Could not receive'))
     } finally {
       setBusy(false)
     }

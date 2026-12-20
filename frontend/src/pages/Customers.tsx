@@ -426,7 +426,7 @@ function PaymentForm({ customer, onDone }: { customer: Customer; onDone: () => v
           tabs={[
             { key: 'cash' as const, label: 'Cash', icon: <Banknote size={15} strokeWidth={2.25} aria-hidden /> },
             { key: 'mpesa' as const, label: 'M-Pesa code', icon: <Smartphone size={15} strokeWidth={2.25} aria-hidden /> },
-            { key: 'prompt' as const, label: 'M-Pesa prompt', icon: <BellRing size={15} strokeWidth={2.25} aria-hidden /> },
+            { key: 'prompt' as const, label: 'M-Pesa request', icon: <BellRing size={15} strokeWidth={2.25} aria-hidden /> },
           ]}
           value={method}
           onChange={(m) => { setMethod(m); setError('') }}

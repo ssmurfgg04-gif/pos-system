@@ -101,17 +101,17 @@ func (s *Service) stkPromptBusy(orderID, payID int64) bool {
 func (s *Service) buniMpesaSTK(ctx context.Context, order *models.Order, pay *models.Payment, p *auth.Principal) (*models.Order, error) {
 	prov := s.buniCloud()
 	if prov == nil {
-		return nil, fmt.Errorf("%w: buni route needs the LedgerPOS cloud link", ErrNotConfigured)
+		return nil, fmt.Errorf("%w: M-Pesa requests need the shop connected to LedgerPOS online", ErrNotConfigured)
 	}
 	if !s.buniUsable() {
-		return nil, fmt.Errorf("%w: buni route is disabled", ErrNotConfigured)
+		return nil, fmt.Errorf("%w: M-Pesa requests are turned off for this shop", ErrNotConfigured)
 	}
 	phone := pay.Phone
 	if norm, err := mpesa.NormalizePhone(phone); err == nil {
 		phone = norm
 	}
 	if !mpesaPhoneOK(phone) {
-		return nil, fmt.Errorf("invalid customer phone %q, expected 07XX/2547XX/2541XX", pay.Phone)
+		return nil, fmt.Errorf("check the customer phone number %q. It should look like 07XX XXX XXX or 01XX XXX XXX", pay.Phone)
 	}
 	// Double-push guard (KCB 4999 "Duplicated MSISDN. MSISDN has an
 	// existing USSD Session"): a USSD session is per MSISDN and outlives
@@ -171,7 +171,7 @@ func (s *Service) buniMpesaSTK(ctx context.Context, order *models.Order, pay *mo
 			_ = s.settings.Set("stk_available", "false")
 			err = fmt.Errorf("%w: %v", ErrNotConfigured, ErrSTKNotAvailable)
 		} else if strings.Contains(msg, "Duplicated MSISDN") || strings.Contains(msg, "existing USSD Session") {
-			err = fmt.Errorf("the customer's phone already has an active M-Pesa session (KCB: Duplicated MSISDN) — let them finish or cancel it, then retry")
+			err = fmt.Errorf("the customer's phone already has an active M-Pesa session open (KCB: Duplicated MSISDN). Ask them to finish or cancel it, then try again")
 		}
 		s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = ? WHERE id = ? AND status = 'PENDING'`),
 			truncStr(err.Error(), 200), pay.ID)
@@ -331,10 +331,10 @@ func (s *Service) RecheckPayment(orderID int64, p *auth.Principal) (*models.Orde
 		return nil, "", err
 	}
 	if order.Status == models.OrderPaid {
-		return order, "This order is already paid.", nil
+		return order, "This sale is already paid.", nil
 	}
 	if order.Status != models.OrderPending {
-		return nil, "", fmt.Errorf("%w: cannot recheck a %s order", ErrInvalidState, order.Status)
+		return nil, "", fmt.Errorf("%w: cannot check the payment of a %s sale", ErrInvalidState, strings.ToLower(order.Status))
 	}
 
 	buniPending := false
@@ -367,7 +367,7 @@ func (s *Service) RecheckPayment(orderID int64, p *auth.Principal) (*models.Orde
 	}
 
 	if buniPending {
-		return order, "Buni callbacks are claimed automatically every few seconds — if the customer paid, this sale completes by itself. Otherwise enter the M-Pesa receipt code manually.", nil
+		return order, "We keep checking for the money every few seconds. If the customer paid, this sale finishes by itself. If not, type the M-Pesa code from their SMS.", nil
 	}
-	return order, "No M-Pesa charge on this order to re-check. Enter the M-Pesa receipt code manually if the customer paid.", nil
+	return order, "No M-Pesa request was sent for this sale. If the customer paid, type the M-Pesa code from their SMS.", nil
 }

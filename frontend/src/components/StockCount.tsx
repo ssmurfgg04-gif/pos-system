@@ -15,6 +15,7 @@ import { fmtQty } from '../lib/qty'
 import { toast } from '../stores/toasts'
 import { ClipboardList, ClipboardCheck, Plus } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 export function StockCountPanel({ onChanged }: { onChanged?: () => void }) {
   const [counts, setCounts] = useState<StockCount[] | null>(null)
@@ -125,7 +126,7 @@ function NewCountModal({ open, onClose, onCreated }: { open: boolean; onClose: (
       toast.success('Count opened', `${c.number}, every tracked product is on the sheet`)
       onCreated(c)
     } catch (e: any) {
-      setError(e?.message || 'Could not open the count')
+      setError(errText(e, 'Could not open the count'))
     } finally {
       setBusy(false)
     }
@@ -142,8 +143,8 @@ function NewCountModal({ open, onClose, onCreated }: { open: boolean; onClose: (
     }>
       <div className="space-y-3">
         <p className="text-sm text-ink-muted">
-          Snapshots every stock-tracked product (gift cards excluded, they never track stock). Count at your own pace;
-          sales keep working while the count is open.
+          Takes a list of every product that keeps stock (not gift cards). Count at your own pace.
+          You can keep selling while the count is open.
         </p>
         <Field label="Note (optional)" hint="e.g. “Month-end shelf count, back room”">
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
@@ -298,7 +299,7 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
           </div>
         )}
 
-        <Table head={['SKU', 'Product', 'Expected', 'Counted', 'Difference']}>
+        <Table head={['Item code', 'Product', 'Expected', 'Counted', 'Difference']}>
           {lines.map((l) => {
             // Draft is UNITS text; the diff renders in UNITS off MILLI.
             const raw = (drafts[l.productId] ?? '').trim()

@@ -8,6 +8,7 @@ import { Button, Field, Input, Select, Spinner, StatusPill } from './ui'
 import { toast } from '../stores/toasts'
 import { ReceiptText, RotateCcw, Search } from 'lucide-react'
 import { EtimsNotices } from './EtimsPurchases'
+import { errText, plainError } from '../lib/errors'
 
 export const TAX_TYPES: { code: string; label: string }[] = [
   { code: 'B', label: 'B · Standard VAT 16%' },
@@ -28,7 +29,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
     try {
       setSt(await api.get<EtimsStatus>('/api/v1/etims/status'))
     } catch (e: any) {
-      setErr(e?.message || 'Could not load eTIMS status')
+      setErr(errText(e, 'Could not load eTIMS status'))
     } finally {
       setLoading(false)
     }
@@ -43,7 +44,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
       toast.success('Connected to KRA eTIMS', 'New sales will be signed by KRA.')
       await load()
     } catch (e: any) {
-      setErr(e?.message || 'KRA did not accept the device')
+      setErr(errText(e, 'KRA did not accept these details'))
     } finally {
       setBusy(false)
     }
@@ -60,11 +61,11 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
           <ReceiptText size={18} strokeWidth={2.25} />
         </span>
         <div>
-          <h3 className="font-semibold text-ink">KRA eTIMS</h3>
+          <h3 className="font-semibold text-ink">KRA eTIMS (tax receipts)</h3>
           <p className="text-sm text-ink-muted">
-            Every paid sale is sent to KRA in the background and its receipt becomes a <b>TAX INVOICE</b> with the
-            control-unit number, signature and QR code. Returns are sent as credit notes. Checkout never waits on KRA:
-            if the internet is down, sales queue and go when it's back.
+            Every paid sale is sent to KRA by itself, and its receipt becomes a <b>TAX INVOICE</b> with KRA's
+            number, signature and QR code. Returns are sent to KRA too. Selling never waits for KRA.
+            If the internet is down, sales wait and go when it is back.
           </p>
         </div>
       </div>
@@ -90,11 +91,11 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
       {!connected ? (
         <section className="rounded-card border border-line p-4 space-y-3">
           <p className="text-sm text-ink">
-            You need an <b>OSCU</b> device for this shop from the KRA eTIMS portal (etims.kra.go.ke). Enter its details below.
-            Use <b>Test (sandbox)</b> first if KRA gave you test credentials.
+            You need an <b>OSCU</b> for this shop from the KRA eTIMS website (etims.kra.go.ke). OSCU is what KRA calls
+            the online tax receipt sign-up. Enter its details below. Use <b>Test (sandbox)</b> first if KRA gave you test details.
           </p>
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label="KRA server">
+            <Field label="KRA system">
               <Select value={form.env} onChange={(e) => setForm({ ...form, env: e.target.value })}>
                 <option value="sandbox">Test (sandbox)</option>
                 <option value="production">Live (production)</option>
@@ -106,10 +107,10 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
             <Field label="Branch ID" hint="00 for the head office">
               <Input value={form.bhfId} onChange={(e) => setForm({ ...form, bhfId: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" />
             </Field>
-            <Field label="OSCU device serial number">
+            <Field label="OSCU device serial number" hint="The serial number KRA shows for your OSCU on the eTIMS website">
               <Input value={form.dvcSrlNo} onChange={(e) => setForm({ ...form, dvcSrlNo: e.target.value.trim() })} className="font-mono" />
             </Field>
-            <Field label="Last invoice number used (optional)" hint="Only if this device already sent invoices from another system">
+            <Field label="Last invoice number used (optional)" hint="Only if this OSCU already sent receipts from another system">
               <Input value={form.lastInvcNo} onChange={(e) => setForm({ ...form, lastInvcNo: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
             </Field>
           </div>
@@ -129,7 +130,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
               This till reports its sales to KRA as <b>branch {d?.bhfId}{d?.branchName ? ` (${d.branchName})` : ''}</b>, like every till in this team.
             </p>
             <p className="text-ink-muted">
-              PIN {d?.tin} · SCU {d?.sdcId || '-'} · next invoice no. {d?.nextInvoiceNo}
+              PIN {d?.tin} · KRA number {d?.sdcId || '-'} · next receipt no. {d?.nextInvoiceNo}
             </p>
             <p className="text-ink-muted">
               A till at another branch needs its own team (Settings → Team) and its own eTIMS connection.
@@ -139,7 +140,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
           <Defaults st={st!} onSaved={setSt} />
 
           <section className="rounded-card border border-line p-4 space-y-2">
-            <h4 className="font-semibold text-ink">Send queue</h4>
+            <h4 className="font-semibold text-ink">Sending to KRA</h4>
             <div className="grid grid-cols-3 gap-3 text-center">
               <Count label="Signed by KRA" n={st!.signed} tone="text-paid-text" />
               <Count label="Waiting" n={st!.pending} tone="text-pending-text" />
@@ -147,14 +148,14 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
             </div>
             {st!.failed > 0 && (
               <div role="alert" className="rounded-input border border-danger-text/30 bg-danger-bg p-2.5 text-xs text-ink">
-                <b>KRA said:</b> {st!.lastError}
+                <b>KRA said:</b> {plainError(st!.lastError)}
                 <p className="mt-1 text-ink-muted">Fix the cause (often a missing item class or a wrong tax type), then send again.</p>
               </div>
             )}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" onClick={async () => {
                 const r = await api.post<{ requeued: number }>('/api/v1/etims/retry', {})
-                toast.info('Sending again', `${r.requeued} invoice(s) queued`)
+                toast.info('Sending again', `${r.requeued} receipt(s) will be sent again`)
                 setTimeout(load, 2500)
               }}>
                 <RotateCcw size={14} strokeWidth={2.5} aria-hidden /> Send again now
@@ -201,7 +202,7 @@ function Defaults({ st, onSaved }: { st: EtimsStatus; onSaved: (s: EtimsStatus) 
   return (
     <section className="rounded-card border border-line p-4 space-y-3">
       <h4 className="font-semibold text-ink">Defaults for your products</h4>
-      <p className="text-xs text-ink-muted">Each product can override these in Inventory. KRA needs both before it accepts an item.</p>
+      <p className="text-xs text-ink-muted">You can change these for each product in Inventory. KRA needs both before it accepts an item.</p>
       <Field label="Tax type">
         <Select value={tax} disabled={busy} onChange={(e) => { setTax(e.target.value); void save({ defaultTax: e.target.value }) }}>
           {TAX_TYPES.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
@@ -229,7 +230,7 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
     try {
       setList(await api.get<EtimsClass[]>(`/api/v1/etims/classes?q=${encodeURIComponent(q)}`))
     } catch (e: any) {
-      setErr(e?.message || 'KRA list unavailable')
+      setErr(errText(e, 'Could not get the list from KRA'))
     } finally {
       setBusy(false)
     }

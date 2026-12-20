@@ -255,10 +255,10 @@ export type PillStatus = 'paid' | 'pending' | 'review' | 'void' | 'danger' | 'in
 
 const pillMap: Record<PillStatus, { label: string; cls: string }> = {
   paid: { label: 'Paid', cls: 'bg-paid-bg text-paid-text' },
-  pending: { label: 'Pending', cls: 'bg-pending-bg text-pending-text' },
+  pending: { label: 'Waiting', cls: 'bg-pending-bg text-pending-text' },
   // Amber: money came in but something needs a look (amount mismatch).
   review: { label: 'Check amount', cls: 'bg-pending-bg text-pending-text' },
-  void: { label: 'Voided', cls: 'bg-void-bg text-void-text' },
+  void: { label: 'Cancelled', cls: 'bg-void-bg text-void-text' },
   danger: { label: 'Failed', cls: 'bg-danger-bg text-danger-text' },
   info: { label: 'Info', cls: 'bg-info-bg text-info-text' },
   queued: { label: 'Queued', cls: 'bg-void-bg text-void-text' },
@@ -273,7 +273,22 @@ const pillDot: Record<PillStatus, string> = {
   progress: 'bg-pending-text', ready: 'bg-paid-text', delivered: 'bg-void-text',
 }
 
-export function StatusPill({ status, label }: { status: PillStatus; label?: string }) {
+// Raw database statuses ("PENDING", "COMPLETED") said the way a shop owner would.
+const RAW_STATUS: Record<string, string> = {
+  PENDING: 'Waiting', PROCESSING: 'Waiting', COMPLETED: 'Paid', PAID: 'Paid', FAILED: 'Failed',
+  VOIDED: 'Cancelled', CANCELLED: 'Cancelled', CANCELED: 'Cancelled', SUPERSEDED: 'Replaced',
+  RECEIVED: 'Received', APPLIED: 'Done', OPEN: 'Open', CLOSED: 'Closed', DRAFT: 'Draft',
+  REFUNDED: 'Refunded', PARTIAL: 'Part paid', EXPIRED: 'Expired', SENT: 'Sent',
+}
+
+/** Turns a raw upper-case status into everyday words; other labels pass through. */
+export function plainStatus(label: string): string {
+  if (!/^[A-Z_]+$/.test(label)) return label
+  return RAW_STATUS[label] ?? label.charAt(0) + label.slice(1).toLowerCase().replace(/_/g, ' ')
+}
+
+export function StatusPill({ status, label: rawLabel }: { status: PillStatus; label?: string }) {
+  const label = rawLabel === undefined ? undefined : plainStatus(rawLabel)
   const m = pillMap[status]
   return (
     <span
@@ -516,7 +531,7 @@ export function DateField({
         type="button"
         onClick={openPicker}
         aria-label={`${label}: ${shown || 'not set'}`}
-        className="relative inline-flex items-center gap-1.5 min-h-9 px-2 rounded-input text-sm tabular whitespace-nowrap text-ink hover:bg-surface-muted"
+        className="relative inline-flex w-full items-center gap-1.5 min-h-9 px-2 rounded-input text-sm tabular whitespace-nowrap text-ink hover:bg-surface-muted"
       >
         <CalendarDays size={15} strokeWidth={2.25} className="text-ink-muted" aria-hidden />
         {shown || <span className="text-ink-subtle">{placeholder ?? 'dd/mm/yyyy'}</span>}

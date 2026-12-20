@@ -9,12 +9,13 @@
 import { useEffect, useState } from 'react'
 import { api, Expense, ExpenseType } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, Table, Textarea, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, Table, Textarea, PageHeader, DateField } from '../components/ui'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { Wallet, Plus, Banknote, Smartphone, Landmark } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 function MethodLabel({ method }: { method: string }) {
   return method === 'MPESA' ? (
@@ -59,7 +60,7 @@ export function Expenses() {
           : 'Loading…'}
         actions={
           <div className="flex gap-2 items-center">
-            <div className="w-40"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Filter by date" /></div>
+            <div className="w-40"><DateField value={date} onChange={(v) => setDate(v)} label="Filter by date" className="w-full border border-line-strong rounded-input min-h-11" /></div>
             {date && (
               <Button size="md" variant="ghost" onClick={() => setDate('')} title="Show all recent expenses">All recent</Button>
             )}
@@ -142,7 +143,7 @@ function ExpenseModal({ types, onClose, onDone }: { types: ExpenseType[]; onClos
       toast.success('Expense recorded', `${r.number}, ${formatMoney(r.amountCents)} paid ${r.method === 'MPESA' ? 'via M-Pesa' : r.method === 'BANK' ? 'from the bank' : 'in cash'}`)
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not record the expense')
+      setError(errText(e, 'Could not record the expense'))
     } finally {
       setBusy(false)
     }
@@ -190,7 +191,7 @@ function ExpenseModal({ types, onClose, onDone }: { types: ExpenseType[]; onClos
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was this for?" />
             </Field>
             <Field label="Date spent">
-              <Input type="date" value={spentOn} max={todayLocal()} onChange={(e) => setSpentOn(e.target.value)} />
+              <DateField label="Date spent" value={spentOn} max={todayLocal()} onChange={(v) => setSpentOn(v)} className="w-full border border-line-strong rounded-input min-h-11" />
             </Field>
             {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
           </>

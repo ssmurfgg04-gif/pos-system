@@ -29,7 +29,7 @@ export interface SafaricomCheck {
 /** Plain words for the check's state. Exported for tests. */
 export function describeSafaricomCheck(c: SafaricomCheck): { tone: 'paid' | 'pending' | 'info' | 'danger'; label: string; detail: string } {
   if (!c.linked) {
-    return { tone: 'info', label: 'Needs LedgerPOS Cloud', detail: 'Connect the shop to LedgerPOS Cloud first. The Safaricom keys are kept there, not on this till.' }
+    return { tone: 'info', label: 'Needs LedgerPOS online', detail: 'Connect the shop to LedgerPOS online first. Your Safaricom keys are kept safe online, not on this till.' }
   }
   if (!c.enabled) {
     return { tone: 'info', label: 'Off', detail: 'Typed M-Pesa codes are checked when you import an M-Pesa statement.' }
@@ -102,20 +102,20 @@ export function SafaricomCheckPanel() {
       {c.linked && (
         <>
           <p className="text-xs text-ink-subtle mt-2">
-            Needs your own app on the Safaricom Daraja portal with the Transaction Status API, and an initiator
-            user from the M-Pesa business portal. The check never stops a sale; it only flags codes that do not match.
+            This uses your own Safaricom M-Pesa account (Safaricom calls it Daraja). In Daraja, make an app that can
+            check payments (Transaction Status), and make a user for it on your M-Pesa business account. The check never stops a sale. It only shows codes that do not match.
           </p>
           <div className="grid sm:grid-cols-2 gap-3 mt-3">
-            <Field label="Short code or till number" hint="The number these keys belong to">
+            <Field label="Till or paybill number" hint="The number these keys belong to">
               <Input value={short} onChange={(e) => setShort(digits(e.target.value))} inputMode="numeric" />
             </Field>
             <Field label="Number type">
               <Select value={String(idType)} onChange={(e) => setIdType(e.target.value === '2' ? 2 : 4)}>
-                <option value="4">Paybill or short code</option>
+                <option value="4">Paybill number</option>
                 <option value="2">Till number (Buy Goods)</option>
               </Select>
             </Field>
-            <Field label="Initiator name" hint="The API user from the M-Pesa business portal">
+            <Field label="Initiator name" hint="The user name you made for this on your M-Pesa business account">
               <Input value={initiator} onChange={(e) => setInitiator(e.target.value.slice(0, 60))} autoComplete="off" />
             </Field>
             <Field label="Safaricom system">
@@ -124,13 +124,13 @@ export function SafaricomCheckPanel() {
                 <option value="sandbox">Test (sandbox)</option>
               </Select>
             </Field>
-            <Field label="Consumer key" hint={c.hasKeys ? 'Saved. Leave blank to keep it.' : 'From your Daraja app'}>
+            <Field label="Consumer key" hint={c.hasKeys ? 'Saved. Leave blank to keep it.' : 'From your app on Daraja (Safaricom)'}>
               <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value.slice(0, 200))} />
             </Field>
-            <Field label="Consumer secret" hint={c.hasKeys ? 'Saved. Leave blank to keep it.' : 'From your Daraja app'}>
+            <Field label="Consumer secret" hint={c.hasKeys ? 'Saved. Leave blank to keep it.' : 'From your app on Daraja (Safaricom)'}>
               <Input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value.slice(0, 200))} />
             </Field>
-            <Field label="Security credential" hint={c.hasCredential ? 'Saved. Leave blank to keep it.' : 'The encrypted initiator password Daraja makes for you'}>
+            <Field label="Security credential" hint={c.hasCredential ? 'Saved. Leave blank to keep it.' : 'The locked password Daraja makes for you from the user password'}>
               <Input type="password" autoComplete="off" value={cred} onChange={(e) => setCred(e.target.value.slice(0, 2000))} />
             </Field>
           </div>

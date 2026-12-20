@@ -8,7 +8,7 @@ import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
 import { fmtQty, unitLabel } from '../lib/qty'
 import { packLabel } from '../lib/packs'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader, DateField } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { Truck, X } from 'lucide-react'
 import { fmtDate } from '../lib/when'
@@ -373,7 +373,7 @@ function POForm({ onDone }: { onDone: () => void }) {
             {prod?.trackBatches && (
               <div className="grid grid-cols-[1fr_1fr] gap-2 bg-surface-muted border border-line rounded-input p-2">
                 <Field label={i === 0 ? 'Expiry date (optional)' : ''} hint="Becomes the received lot">
-                  <Input type="date" value={l.expiryDate} onChange={(e) => setLine(i, { expiryDate: e.target.value })} />
+                  <DateField label="Expiry date" value={l.expiryDate} onChange={(v) => setLine(i, { expiryDate: v })} className="w-full border border-line-strong rounded-input min-h-11" />
                 </Field>
                 <Field label={i === 0 ? 'Batch no. (optional)' : ''} hint="Defaults to the PO number">
                   <Input value={l.batchNo} onChange={(e) => setLine(i, { batchNo: e.target.value })} placeholder="e.g. LOT-2409B" />

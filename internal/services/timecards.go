@@ -578,7 +578,7 @@ func (s *Service) EditTimeEntry(id int64, req TimeEntryEdit, p *auth.Principal) 
 		return nil, err
 	}
 	if old.Status == "void" {
-		return nil, fmt.Errorf("%w: entry is void", ErrInvalidState)
+		return nil, fmt.Errorf("%w: this entry is cancelled", ErrInvalidState)
 	}
 	in, out, br, err := s.validateEdit(old.UserID, id, req)
 	if err != nil {
@@ -607,7 +607,7 @@ func (s *Service) EditTimeEntry(id int64, req TimeEntryEdit, p *auth.Principal) 
 // VoidTimeEntry takes an entry out of every total (kept for the record).
 func (s *Service) VoidTimeEntry(id int64, reason string, p *auth.Principal) error {
 	if strings.TrimSpace(reason) == "" {
-		return fmt.Errorf("%w: say why the entry is voided", ErrInvalidInput)
+		return fmt.Errorf("%w: say why the entry is cancelled", ErrInvalidInput)
 	}
 	res, err := s.db.Exec(s.db.Rebind(`UPDATE time_entries SET status = 'void', break_started = '', edited_by_name = ?, edit_reason = ?, updated_at = ? WHERE id = ? AND status = 'active'`),
 		p.Username, truncStr(reason, 200), stampOf(time.Now()), id)

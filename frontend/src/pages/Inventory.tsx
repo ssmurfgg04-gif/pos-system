@@ -10,7 +10,7 @@ import { productPhotoCandidates } from '../lib/photos'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader, DateField } from '../components/ui'
 import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
 import { PackSizes } from '../components/PackSizes'
@@ -75,7 +75,7 @@ function ExpiryCell({ d }: { d: string }) {
 const MOVEMENT_META: Record<string, { label: string; cls: string }> = {
   OPENING: { label: 'Opening', cls: 'bg-void-bg text-void-text' },
   SALE: { label: 'Sale', cls: 'bg-danger-bg text-danger-text' },
-  VOID_RESTORE: { label: 'Void restored', cls: 'bg-paid-bg text-paid-text' },
+  VOID_RESTORE: { label: 'Back from cancelled sale', cls: 'bg-paid-bg text-paid-text' },
   ADJUSTMENT: { label: 'Adjustment', cls: 'bg-info-bg text-info-text' },
   COUNT: { label: 'Count', cls: 'bg-pending-bg text-pending-text' },
   PO_RECEIVE: { label: 'PO received', cls: 'bg-paid-bg text-paid-text' },
@@ -342,7 +342,7 @@ export function Inventory() {
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name, SKU or barcode"
+                  placeholder="Search name, item code or barcode"
                   aria-label="Search products"
                   className="flex-1 min-w-0"
                 />
@@ -474,7 +474,7 @@ export function Inventory() {
                 </Button>
               </div>
             )}
-            <Table head={['Category', 'Slug', 'Products', ...(canManage ? [''] : [])]}>
+            <Table head={['Category', 'Short name', 'Products', ...(canManage ? [''] : [])]}>
               {categories.map((c) => (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5 font-semibold text-ink text-sm">
@@ -639,7 +639,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
             autoFocus
           />
         </Field>
-        <Field label="Reason (optional)" hint="Recorded in the audit log, e.g. “received from supplier”">
+        <Field label="Reason (optional)" hint="Saved in the shop's history, e.g. “received from supplier”">
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Received from supplier" />
         </Field>
         <Field label="Note (optional)" hint="Printed in the stock ledger, e.g. “damaged in transit”">
@@ -780,9 +780,9 @@ function ProductModal({
       if (/products\.sku/i.test(raw) && /(unique|duplicate)/i.test(raw)) {
         // Raw "UNIQUE constraint failed: products.sku (2067)" means nothing
         // to a shop attendant — say what to do instead.
-        setError('That SKU is already in use. Change it, or clear the SKU field to auto-generate a new one.')
+        setError('That item code is already used. Change it, or leave the item code empty and we make a new one.')
       } else {
-        setError(known[field] || raw)
+        setError(known[field] || errText(e, 'Save failed'))
       }
     } finally {
       setBusy(false)
@@ -922,7 +922,7 @@ function ProductModal({
                   </div>
                 )}
                 <p className="text-xs text-ink-subtle">
-                  {product ? 'Photos are public (like the brand logo) and served cache-busted.' : 'The photo uploads right after the product is created.'}
+                  {product ? 'Anyone can see product photos, like the shop logo.' : 'The photo uploads right after the product is created.'}
                 </p>
               </div>
             </div>
@@ -933,7 +933,7 @@ function ProductModal({
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus required />
           </Field>
         </div>
-        <Field label="SKU" hint="Unique. Auto-generated when blank.">
+        <Field label="Item code" hint="Each item needs its own code. Leave empty and we make one.">
           <Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
         </Field>
         <Field label="Barcode" hint="EAN-13 or any scanner code">
@@ -1330,7 +1330,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
                 <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="e.g. LOT-2409B" />
               </Field>
               <Field label="Expiry date (optional)">
-                <Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+                <DateField label="Expiry date" value={expiryDate} onChange={(v) => setExpiryDate(v)} className="w-full border border-line-strong rounded-input min-h-11" />
               </Field>
               <Field label="Quantity (whole units)" hint="Lots are received whole, never weighed in">
                 <Input value={qtyUnits} onChange={(e) => setQtyUnits(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="0" />

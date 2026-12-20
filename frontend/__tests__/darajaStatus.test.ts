@@ -110,7 +110,7 @@ describe('Safaricom check settings', () => {
     initiator: 'apiop', hasKeys: true, hasCredential: true, waiting: 0, lastProblem: '',
   }
   it('describes each state in plain words', () => {
-    expect(describeSafaricomCheck({ ...base, linked: false }).label).toBe('Needs LedgerPOS Cloud')
+    expect(describeSafaricomCheck({ ...base, linked: false }).label).toBe('Needs LedgerPOS online')
     expect(describeSafaricomCheck({ ...base, enabled: false }).label).toBe('Off')
     expect(describeSafaricomCheck({ ...base, waiting: 2 }).label).toBe('On, 2 waiting')
     expect(describeSafaricomCheck({ ...base, lastProblem: 'Safaricom could not check it' }).tone).toBe('danger')
@@ -125,7 +125,7 @@ describe('Safaricom check settings', () => {
   })
   it('the demo keeps the same rules and never shows secrets', async () => {
     const bad = (b: unknown) => demoRequest('PUT', '/api/v1/payments/code-check', b).then(() => '', (e: Error) => e.message)
-    expect(await bad({ enabled: true, shortcode: '12', initiator: 'a' })).toMatch(/short code/)
+    expect(await bad({ enabled: true, shortcode: '12', initiator: 'a' })).toMatch(/till or paybill/)
     expect(await bad({ enabled: true, shortcode: '600000', initiator: '' })).toMatch(/initiator/)
     expect(await bad({ enabled: true, shortcode: '600000', initiator: 'a' })).toMatch(/consumer key/)
     const on = await demoRequest<SafaricomCheck & Record<string, unknown>>('PUT', '/api/v1/payments/code-check', {

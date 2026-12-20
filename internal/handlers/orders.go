@@ -288,7 +288,7 @@ func (h *H) ReceiptHTML(c *gin.Context) {
 		}
 	}
 	if order.Status == models.OrderVoided {
-		payLines = append(payLines, "*** VOIDED ***")
+		payLines = append(payLines, "*** CANCELLED ***")
 	}
 	// Gift-card codes minted by this sale — the printed page is the
 	// customer's copy of the value, same as paper and the branded image.
@@ -393,8 +393,8 @@ const receiptTemplate = `<!doctype html>
         <hr>
         {{range .PayLines}}<div class="row"><span>{{.}}</span><span></span></div>{{end}}
         {{range .GiftCards}}<div class="row"><span>Gift card</span><span class="bold">{{.}}</span></div>{{end}}
-        {{if .TabBalance}}<div class="row"><span>Tab balance now</span><span>{{.TabBalance}}</span></div>{{end}}
-        {{if eq .Status "VOIDED"}}<div class="voided">* * *  V O I D E D  * * *</div>{{end}}
+        {{if .TabBalance}}<div class="row"><span>Still owed now</span><span>{{.TabBalance}}</span></div>{{end}}
+        {{if eq .Status "VOIDED"}}<div class="voided">* * *  C A N C E L L E D  * * *</div>{{end}}
         {{if .Footer}}<hr><div class="center muted">{{.Footer}}</div>{{end}}
         <div class="center noprint" style="margin-top:16px">
                 <button onclick="window.print()" style="padding:8px 20px;font-size:14px">Print</button>

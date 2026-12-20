@@ -12,6 +12,7 @@ import { useT } from '../lib/i18n'
 import { formatMoney } from '../lib/money'
 import { Modal, Button } from './ui'
 import { askConfirm } from '../stores/dialogs'
+import { plainError } from '../lib/errors'
 
 export function OfflineBar() {
   const { online, pending, attention } = useNet()
@@ -79,7 +80,7 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       </p>
       {q.needsAttention && (
         <>
-          <p className="text-sm font-semibold text-danger-text">{q.lastError}</p>
+          <p className="text-sm font-semibold text-danger-text">{plainError(q.lastError)}</p>
           <div className="flex gap-2">
             <Button
               size="sm"

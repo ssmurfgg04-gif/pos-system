@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { plainError } from '../lib/errors'
 
 export type ToastKind = 'success' | 'error' | 'info'
 
@@ -33,6 +34,7 @@ export const useToasts = create<ToastState>((set) => ({
 
 export const toast = {
   success: (title: string, body?: string) => useToasts.getState().push('success', title, body),
-  error: (title: string, body?: string) => useToasts.getState().push('error', title, body),
+  // Error bodies are often raw server text: turn them into a plain sentence.
+  error: (title: string, body?: string) => useToasts.getState().push('error', title, body ? plainError(body, body) : body),
   info: (title: string, body?: string) => useToasts.getState().push('info', title, body),
 }

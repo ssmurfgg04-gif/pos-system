@@ -101,7 +101,7 @@ func (s *Service) RecoverRestoredSales() (*RestoreRecoveryResult, error) {
 	defer syncMu.Unlock()
 	c, ok := s.syncConfig()
 	if !ok {
-		return nil, fmt.Errorf("team sync is not configured/enabled")
+		return nil, fmt.Errorf("sharing with your other tills is not turned on")
 	}
 	if !s.RestoreRecoveryPending() {
 		s.beginRestoreRecovery()

@@ -32,7 +32,7 @@ var (
 	// while one is open is rejected with 4999 "Duplicated MSISDN. MSISDN
 	// has an existing USSD Session". The cooldown guard turns that into
 	// an actionable 409 instead of a raw KCB error on the counter.
-	ErrSTKPromptBusy = errors.New("an M-Pesa prompt was sent to this phone moments ago — wait for the customer to enter their PIN or cancel it, then retry")
+	ErrSTKPromptBusy = errors.New("an M-Pesa request was sent to this phone moments ago. Wait for the customer to enter their PIN or cancel it, then try again")
 )
 
 // nowStamp is the fixed-width millisecond timestamp used for all
@@ -549,7 +549,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			return nil, fmt.Errorf("split total (%d) does not match the amount due (%d)", sum, payable)
 		}
 		if asyncCount > 1 {
-			return nil, fmt.Errorf("only one asynchronous leg (M-Pesa or card) per split")
+			return nil, fmt.Errorf("only one of the two payments can be M-Pesa or card")
 		}
 		legs = req.SplitPayments
 		splitAllInstant = asyncCount == 0
@@ -1298,7 +1298,7 @@ func (s *Service) InitiateSTK(ctx context.Context, orderID int64, p *auth.Princi
 		return nil, err
 	}
 	if order.Status != models.OrderPending {
-		return nil, fmt.Errorf("%w: cannot push STK for %s order", ErrInvalidState, order.Status)
+		return nil, fmt.Errorf("%w: cannot send an M-Pesa request for a %s sale", ErrInvalidState, strings.ToLower(order.Status))
 	}
 	var pay *models.Payment
 	for i := range order.Payments {
@@ -1310,7 +1310,7 @@ func (s *Service) InitiateSTK(ctx context.Context, orderID int64, p *auth.Princi
 		return nil, fmt.Errorf("%w: order has no pending payment", ErrInvalidState)
 	}
 	if pay.Phone == "" {
-		return nil, errors.New("payment has no phone number; collect the customer's number and retry")
+		return nil, errors.New("add the customer's phone number, then try again")
 	}
 	// REAL MONEY ROUTE: Buni (KCB M-Pesa Express) is the MAIN rail — and
 	// since v1.4.4 the ONLY rail — when the shop's cloud link enables it:
@@ -1327,7 +1327,7 @@ func (s *Service) InitiateSTK(ctx context.Context, orderID int64, p *auth.Princi
 		return nil, err
 	}
 	if provider == nil {
-		return nil, errors.New("M-Pesa STK is not configured on this till (Buni needs the cloud link); use manual receipt entry or void the order")
+		return nil, errors.New("M-Pesa requests are not set up on this till. Ask the customer to pay your till or paybill number and type the M-Pesa code, or cancel the sale")
 	}
 	resp, err := provider.InitiateSTK(ctx, mpesa.STKRequest{
 		OrderID:          order.ID,
@@ -1400,7 +1400,7 @@ func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone st
 		return nil, err
 	}
 	if order.Status != models.OrderPending {
-		return nil, fmt.Errorf("%w: cannot push STK for %s order", ErrInvalidState, order.Status)
+		return nil, fmt.Errorf("%w: cannot send an M-Pesa request for a %s sale", ErrInvalidState, strings.ToLower(order.Status))
 	}
 	// v1.16: a prompt for this number that went out moments ago is still
 	// on the customer's phone. Re-pushing straight away (the till used to

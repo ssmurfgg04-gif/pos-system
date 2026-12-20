@@ -5,12 +5,13 @@
 
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, Table, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, Table, PageHeader, DateField } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { BookOpen, Download, Save } from 'lucide-react'
 import { AccountingAccount, JournalDay } from '../lib/v112'
+import { errText } from '../lib/errors'
 
 const monthStart = () => todayLocal().slice(0, 8) + '01'
 
@@ -30,7 +31,7 @@ export function Books() {
       setDays(j.days)
     } catch (e: any) {
       setDays([])
-      setError(e?.message || 'Could not build the journal')
+      setError(errText(e, 'Could not build the journal'))
     }
   }
   useEffect(() => { load() }, [from, to])
@@ -64,8 +65,8 @@ export function Books() {
         subtitle="One balanced entry per day: sales, VAT, payments, returns, cost of goods, expenses and customer accounts."
         actions={
           <div className="flex flex-wrap gap-2 items-center">
-            <div className="w-36"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /></div>
-            <div className="w-36"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" /></div>
+            <div className="w-36"><DateField value={from} onChange={(v) => setFrom(v)} label="From" className="w-full border border-line-strong rounded-input min-h-11" /></div>
+            <div className="w-36"><DateField value={to} onChange={(v) => setTo(v)} label="To" className="w-full border border-line-strong rounded-input min-h-11" /></div>
           </div>
         }
       />
@@ -77,7 +78,7 @@ export function Books() {
         </div>
         <p className="text-xs text-ink-subtle mt-3">
           QuickBooks Online: Settings → Import data → Journal entries. Xero: Accounting → Manual journals → Import.
-          Export days that are finished: a sale voided later changes its day.
+          Export days that are finished: a sale cancelled later changes its day.
         </p>
         {rounding > 0 && (
           <p className="text-sm text-pending-text font-semibold mt-2">

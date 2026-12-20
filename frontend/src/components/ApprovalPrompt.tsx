@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, Approval, Approver } from '../lib/api'
 import { Button, Field, Input, Modal, Select, Spinner } from './ui'
+import { errText } from '../lib/errors'
 
 export function needsApproval(e: unknown): { reason: string; permission: string } | null {
   if (e instanceof ApiError && e.status === 403 && e.body?.needsApproval) {
@@ -58,7 +59,7 @@ export function ApprovalPrompt({ reason, permission, onDone }: { reason: string;
         setPeople(list)
         if (list.length === 1) setWho(list[0].id)
       })
-      .catch((e: any) => live && setErr(e?.message || 'Could not load supervisors'))
+      .catch((e: any) => live && setErr(errText(e, 'Could not load supervisors')))
     return () => { live = false }
   }, [permission])
 

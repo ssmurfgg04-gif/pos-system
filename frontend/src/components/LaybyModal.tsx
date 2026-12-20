@@ -9,7 +9,7 @@ import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
 import { laybyCartProblem, laybyMinDeposit } from '../lib/layby'
 import { errText } from '../lib/errors'
-import { Button, Field, Input, Modal, MoneyInput, Select, Spinner } from './ui'
+import { Button, Field, Input, Modal, MoneyInput, Select, Spinner, DateField } from './ui'
 
 export function LaybyModal({
   open, onClose, onCreated, discountCents = 0,
@@ -187,7 +187,7 @@ export function LaybyModal({
           </Field>
         )}
         <Field label="Pay by (optional)">
-          <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <DateField label="Due date" value={dueDate} onChange={(v) => setDueDate(v)} className="w-full border border-line-strong rounded-input min-h-11" />
         </Field>
         <Field label="Note (optional)">
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. size 7, collect before school" />

@@ -4,11 +4,11 @@ import { errText, plainError, stripPrefixes } from '../src/lib/errors'
 describe('plainError', () => {
   test('void after a return reads as a plain sentence', () => {
     expect(plainError('invalid state transition: this sale already has a return; return the remaining items instead of voiding'))
-      .toBe("This sale has a return, so it can't be voided. Use another return instead.")
+      .toBe("This sale has a return, so it can't be cancelled. Return the other items instead.")
   })
 
   test('maps the common server sentinels', () => {
-    expect(plainError('invalid state transition: order already voided')).toBe('This sale is already voided.')
+    expect(plainError('invalid state transition: order already voided')).toBe('This sale is already cancelled.')
     expect(plainError('receipt code already recorded: SLK4AB12CD')).toMatch(/already been used/)
     expect(plainError('insufficient stock: Canvas Tote Bag')).toMatch(/enough stock/)
     expect(plainError('insufficient stock: batch-tracked product 4 short by 2000 milli across all lots')).toMatch(/enough stock/)
@@ -24,7 +24,7 @@ describe('plainError', () => {
   })
 
   test('falls back by stripping Go-style prefix chains', () => {
-    expect(plainError('invalid state transition: campaign is ENDED')).toBe('Campaign is ENDED.')
+    expect(plainError('invalid state transition: campaign is ENDED')).toBe('Campaign is ended.')
     expect(plainError('create order: quantity must be positive')).toBe('Quantity must be positive.')
     expect(plainError('the saved supplier invoice is unreadable: refresh from KRA'))
       .toBe('The saved supplier invoice is unreadable: refresh from KRA.')

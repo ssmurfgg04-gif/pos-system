@@ -69,7 +69,7 @@ func (s *Service) RequestPinReset(username, deviceName string) (models.PinResetR
 	}
 	c, err := s.ownerClient()
 	if err != nil {
-		return out, fmt.Errorf("PIN recovery needs the shop's cloud link, join the team first, or ask the owner for a fresh join link")
+		return out, fmt.Errorf("resetting a PIN needs the shop connected to LedgerPOS online. Join the team first, or ask the owner for a new join link")
 	}
 	var res struct {
 		OK        bool   `json:"ok"`
@@ -83,7 +83,7 @@ func (s *Service) RequestPinReset(username, deviceName string) (models.PinResetR
 		"p_username":    username,
 		"p_device_name": deviceName,
 	}, &res); err != nil {
-		return out, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return out, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return out, fmt.Errorf("%s", res.Error)
@@ -164,7 +164,7 @@ func (s *Service) ListPinResetRequests() ([]PinResetRequest, error) {
 		"p_device_id":   c.device,
 		"p_secret_hash": c.secretHash,
 	}, &res); err != nil {
-		return nil, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return nil, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return nil, fmt.Errorf("%s", res.Error)
@@ -220,7 +220,7 @@ func (s *Service) ApprovePinReset(requestID int64, newPin string) (PinResetAppro
 		"p_request_id":  requestID,
 		"p_new_pin":     newPin,
 	}, &res); err != nil {
-		return out, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return out, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return out, fmt.Errorf("%s", res.Error)
@@ -301,7 +301,7 @@ func (s *Service) ClaimAndApplyPinGrant(requestID int64) (models.PinResetRedeeme
 	}
 	c, err := s.ownerClient()
 	if err != nil {
-		return out, fmt.Errorf("PIN recovery needs the shop's cloud link, join the team first")
+		return out, fmt.Errorf("resetting a PIN needs the shop connected to LedgerPOS online. Join the team first")
 	}
 	var res struct {
 		OK       bool   `json:"ok"`
@@ -314,13 +314,13 @@ func (s *Service) ClaimAndApplyPinGrant(requestID int64) (models.PinResetRedeeme
 		"p_secret_hash": c.secretHash,
 		"p_request_id":  requestID,
 	}, &res); err != nil {
-		return out, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return out, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return out, fmt.Errorf("%s", res.Error)
 	}
 	if !strings.HasPrefix(res.PinHash, "$2") {
-		return out, fmt.Errorf("the cloud sent an unreadable PIN, ask the owner to approve again")
+		return out, fmt.Errorf("the new PIN did not come through. Ask the owner to approve again")
 	}
 	applied, err := s.applyPinHash(res.Username, res.PinHash)
 	if err != nil {
@@ -373,14 +373,14 @@ func (s *Service) applyPinHash(username, pinHash string) (models.PinResetRedeeme
 		return out, fmt.Errorf("no active account named %s on this till anymore, send a fresh request or ask the owner to add you back", username)
 	}
 	if err != nil {
-		return out, fmt.Errorf("could not look up the account: %v", err)
+		return out, fmt.Errorf("could not find the account. Try again")
 	}
 	res2, err := s.db.Exec(s.db.Rebind(`
                 UPDATE users SET pin_hash = ?, failed_pin_attempts = 0, pin_locked_until = '',
                         must_rotate = 0, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND is_active = 1`), pinHash, userID)
 	if err != nil {
-		return out, fmt.Errorf("could not update the account: %v", err)
+		return out, fmt.Errorf("could not save the new PIN. Try again")
 	}
 	if n, _ := res2.RowsAffected(); n == 0 {
 		// Lost a race with a deactivation between check and update.
@@ -402,7 +402,7 @@ func (s *Service) RedeemPinReset(requestID int64, code, newPin string) (models.P
 	}
 	c, err := s.ownerClient()
 	if err != nil {
-		return out, fmt.Errorf("PIN recovery needs the shop's cloud link, join the team first")
+		return out, fmt.Errorf("resetting a PIN needs the shop connected to LedgerPOS online. Join the team first")
 	}
 	var res struct {
 		OK       bool   `json:"ok"`
@@ -415,7 +415,7 @@ func (s *Service) RedeemPinReset(requestID int64, code, newPin string) (models.P
 		"p_request_id":  requestID,
 		"p_code":        strings.TrimSpace(code),
 	}, &res); err != nil {
-		return out, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return out, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return out, fmt.Errorf("%s", res.Error)

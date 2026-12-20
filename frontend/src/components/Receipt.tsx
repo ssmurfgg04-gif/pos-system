@@ -26,6 +26,7 @@ import { Button, Modal } from './ui'
 import { EtimsReceiptBlock } from './EtimsReceiptBlock'
 import { Check, ImageDown, Printer, Share2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { errText } from '../lib/errors'
 
 export function ReceiptModal({ order: given, branding, open, onClose }: {
   order: Order
@@ -149,7 +150,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         return
       }
       setShareState('idle')
-      setShareError(e instanceof Error ? e.message : 'Could not prepare the receipt image')
+      setShareError(errText(e, 'Could not prepare the receipt image'))
     }
   }
 
@@ -180,7 +181,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         return
       }
       setShareState('idle')
-      setShareError(e instanceof Error ? e.message : 'Could not prepare the receipt image')
+      setShareError(errText(e, 'Could not prepare the receipt image'))
     }
   }
 
@@ -235,7 +236,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
             </p>
           )}
-          {branding.app_name && branding.app_name !== store && (
+          {branding.app_name && branding.app_name !== store && !/^(point of sale|ledgerpos)$/i.test(branding.app_name.trim()) && (
             <p className="text-xs text-ink-muted">{branding.app_name}</p>
           )}
           {/* A buyer KRA PIN makes this an INVOICE with both PINs on it, but
@@ -248,7 +249,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           ) : order.buyerPin && (
             <>
               <p className="font-semibold text-xs tracking-widest uppercase mt-1">Invoice</p>
-              <p className="text-xs text-ink-muted">Not an eTIMS tax invoice</p>
+              <p className="text-xs text-ink-muted">Not a KRA eTIMS tax invoice</p>
             </>
           )}
           {branding.kra_pin && (
@@ -348,7 +349,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           ))}
           {order.customerName && <Row label="Customer" value={order.customerName} />}
           <Row label="Served by" value={order.cashierName} />
-          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** VOIDED **</p>}
+          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** CANCELLED **</p>}
         </div>
 
         {order.etims && (
@@ -380,7 +381,7 @@ function settingFooter(b: Branding): string {
 function paymentLabel(p: { method: string; status: string }): string {
   switch (p.method) {
     case 'cash': return 'Paid (cash)'
-    case 'account': return 'Tab'
+    case 'account': return 'Pay later'
     case 'credit': return 'Store credit'
     case 'layby': return 'Paid (lay-by)'
     case 'paystack': return p.status === 'COMPLETED' ? 'Paid (card/mobile)' : 'Card/mobile'
