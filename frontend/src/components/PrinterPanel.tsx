@@ -143,7 +143,7 @@ export function PrinterPanel({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-ink-muted">Receipt printer</p>
             <p className="text-lg font-semibold text-ink break-words" data-testid="printer-name">
-              {summary ? summary.name : current ? 'Checking…' : 'No printer chosen yet'}
+              {summary?.ready ? summary.name : !current ? 'No printer chosen yet' : summary ? summary.name : 'Checking…'}
             </p>
             {summary?.borrowed && <p className="text-sm text-ink-muted">This shop uses the till's main printer.</p>}
             {last && (
