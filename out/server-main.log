@@ -1,0 +1,5 @@
+2026/12/20 18:26:55 adopted /home/runner/work/_temp/main/pos.db as default shop sh-2dcec42f
+2026/12/20 18:26:55 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/20 18:26:55 [update] cloud manifest: Get "https://ixxiqrobcwkvyjtxdkvh.supabase.co/rest/v1/app_config?select=key,value&key=in.(\"update_manifest_tag\",\"update_manifest_notes\",\"update_manifest_assets\",\"update_manifest_sig\")": dial tcp 0.0.0.0:443: connect: connection refused, falling back to GitHub
+2026/12/20 18:26:55 Point of Sale listening on [::]:3000 (db=sqlite, mpesa=manual)
+2026/12/20 18:26:55 [backup] auto-backup written: pos-backup-20261220-182655.db (794624 bytes)

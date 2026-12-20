@@ -1,0 +1,388 @@
+{
+  "config": {
+    "argv": [
+      "/opt/hostedtoolcache/node/24.24.0/x64/bin/node",
+      "/home/runner/work/pos-system/pos-system/e2e/node_modules/.bin/playwright",
+      "test",
+      "specs/00-firstrun.spec.ts",
+      "specs/05-diag-setup.spec.ts",
+      "specs/31-diag-more.spec.ts"
+    ],
+    "configFile": "/home/runner/work/pos-system/pos-system/e2e/playwright.config.ts",
+    "rootDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "ci": {
+        "commitHref": "https://github.com/ssmurfgg04-gif/pos-system/commit/9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+        "commitHash": "9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+        "buildHref": "https://github.com/ssmurfgg04-gif/pos-system/actions/runs/50643666621"
+      },
+      "gitCommit": {
+        "shortHash": "9c3d7c8",
+        "hash": "9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+        "subject": "diag: run 2 (tall settings, return, lay-by, unsaved changes)",
+        "body": "diag: run 2 (tall settings, return, lay-by, unsaved changes)\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n",
+        "author": {
+          "name": "Claude",
+          "email": "noreply@anthropic.com",
+          "time": 1797780350000
+        },
+        "committer": {
+          "name": "Claude",
+          "email": "noreply@anthropic.com",
+          "time": 1797780350000
+        },
+        "branch": "diag/v1161-receipts-settings"
+      },
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/work/pos-system/pos-system/e2e/out/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/ssmurfgg04-gif/pos-system/commit/9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+            "commitHash": "9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+            "buildHref": "https://github.com/ssmurfgg04-gif/pos-system/actions/runs/50643666621"
+          },
+          "gitCommit": {
+            "shortHash": "9c3d7c8",
+            "hash": "9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+            "subject": "diag: run 2 (tall settings, return, lay-by, unsaved changes)",
+            "body": "diag: run 2 (tall settings, return, lay-by, unsaved changes)\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n",
+            "author": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797780350000
+            },
+            "committer": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797780350000
+            },
+            "branch": "diag/v1161-receipts-settings"
+          },
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/runner/work/pos-system/pos-system/e2e/out/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/ssmurfgg04-gif/pos-system/commit/9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+            "commitHash": "9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+            "buildHref": "https://github.com/ssmurfgg04-gif/pos-system/actions/runs/50643666621"
+          },
+          "gitCommit": {
+            "shortHash": "9c3d7c8",
+            "hash": "9c3d7c8fedaf67ecc75cdaeb82a00bbc6c850913",
+            "subject": "diag: run 2 (tall settings, return, lay-by, unsaved changes)",
+            "body": "diag: run 2 (tall settings, return, lay-by, unsaved changes)\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n",
+            "author": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797780350000
+            },
+            "committer": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797780350000
+            },
+            "branch": "diag/v1161-receipts-settings"
+          },
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+        "snapshotDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 120000,
+        "use": {
+          "baseURL": "http://127.0.0.1:3000",
+          "viewport": {
+            "width": 1366,
+            "height": 768
+          },
+          "trace": "retain-on-failure",
+          "actionTimeout": 15000,
+          "navigationTimeout": 20000,
+          "screenshot": "only-on-failure",
+          "locale": "en-KE",
+          "timezoneId": "Africa/Nairobi"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "./out/results.json"
+        }
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "./out/html",
+          "open": "never"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "00-firstrun.spec.ts",
+      "file": "00-firstrun.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "first run: login, forced rotation, onboarding, PIN pad (fresh till)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 11439,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-20T15:27:18.888Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "0a585866ab47d978da7f-effc8dd3f2793ceec678",
+          "file": "00-firstrun.spec.ts",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "title": "setup main till via API",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 891,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-20T15:27:30.428Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "0a585866ab47d978da7f-2d0f2def939f0df0bd74",
+          "file": "00-firstrun.spec.ts",
+          "line": 59,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "05-diag-setup.spec.ts",
+      "file": "05-diag-setup.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "diag setup: shop details, logo, capture printer",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 103,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-20T15:27:31.328Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1c1a4b8d7a0fc8353868-6216a43589a1e8ecd867",
+          "file": "05-diag-setup.spec.ts",
+          "line": 12,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "31-diag-more.spec.ts",
+      "file": "31-diag-more.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "diag2",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 400000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 29544,
+                  "error": {
+                    "message": "TimeoutError: locator.click: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('a[href=\"/orders\"]').first()\u001b[22m\n",
+                    "stack": "TimeoutError: locator.click: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('a[href=\"/orders\"]').first()\u001b[22m\n\n    at /home/runner/work/pos-system/pos-system/e2e/specs/31-diag-more.spec.ts:35:51",
+                    "location": {
+                      "file": "/home/runner/work/pos-system/pos-system/e2e/specs/31-diag-more.spec.ts",
+                      "column": 51,
+                      "line": 35
+                    },
+                    "snippet": "  33 |   let dialog = ''\n  34 |   page.once('dialog', (d) => { dialog = d.message(); d.dismiss().catch(() => undefined) })\n> 35 |   await page.locator('a[href=\"/orders\"]').first().click()\n     |                                                   ^\n  36 |   await page.waitForTimeout(1000)\n  37 |   await page.goto('/settings'); await page.waitForLoadState('networkidle')\n  38 |   note('settings', 'leave with unsaved change', { dialog, phoneAfterComingBack: await page.getByLabel('Store phone').inputValue() })"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/home/runner/work/pos-system/pos-system/e2e/specs/31-diag-more.spec.ts",
+                        "column": 51,
+                        "line": 35
+                      },
+                      "message": "TimeoutError: locator.click: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('a[href=\"/orders\"]').first()\u001b[22m\n\n\n  33 |   let dialog = ''\n  34 |   page.once('dialog', (d) => { dialog = d.message(); d.dismiss().catch(() => undefined) })\n> 35 |   await page.locator('a[href=\"/orders\"]').first().click()\n     |                                                   ^\n  36 |   await page.waitForTimeout(1000)\n  37 |   await page.goto('/settings'); await page.waitForLoadState('networkidle')\n  38 |   note('settings', 'leave with unsaved change', { dialog, phoneAfterComingBack: await page.getByLabel('Store phone').inputValue() })\n    at /home/runner/work/pos-system/pos-system/e2e/specs/31-diag-more.spec.ts:35:51"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-20T15:27:31.451Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/pos-system/pos-system/e2e/out/test-results/31-diag-more-diag2/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/home/runner/work/pos-system/pos-system/e2e/out/test-results/31-diag-more-diag2/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/home/runner/work/pos-system/pos-system/e2e/out/test-results/31-diag-more-diag2/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/home/runner/work/pos-system/pos-system/e2e/specs/31-diag-more.spec.ts",
+                    "column": 51,
+                    "line": 35
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "cbf93b57814119ba9957-e7c6b9d77dfeec183d59",
+          "file": "31-diag-more.spec.ts",
+          "line": 15,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-20T15:27:18.342Z",
+    "duration": 42912.538,
+    "expected": 3,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
