@@ -1,0 +1,3 @@
+{"kind":"bug","flow":"mpesa","detail":"STK prompt completes: locator.fill: Test timeout of 120000ms exceeded. | Call log: | \u001b[2m  - waiting for getByPlaceholder('07XX XXX XXX').first()\u001b[22m | ","shot":"156-FAIL-mpesa-STK_prompt_completes.png","at":"2026-12-20T07:31:24.629Z"}
+{"kind":"pass","flow":"cashier","detail":"cashier nav: Sell, Orders, Quotes, Lay-by, Customers, Shifts, Time, Expenses, Help, Sell, Sales today, More","at":"2026-12-20T07:31:26.233Z"}
+{"kind":"pass","flow":"cashier","detail":"cashier sees no discount field","at":"2026-12-20T07:31:27.602Z"}
