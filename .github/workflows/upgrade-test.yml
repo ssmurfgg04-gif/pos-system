@@ -1,0 +1,137 @@
+name: Upgrade test to v1.17 + Windows firewall check (throwaway, not for merge)
+
+on:
+  push:
+    branches: [ci/upgrade-test-v117]
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        from: [v1.16.1, v1.16.0]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: new
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.from }}
+          path: old
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: new/go.mod
+      - name: Build a ${{ matrix.from }} till with sales
+        env:
+          UPGRADE_DB: ${{ runner.temp }}/till.db
+        run: |
+          mkdir -p old/frontend/dist && touch old/frontend/dist/index.html
+          cp new/upgradetest/old_seed_test.go.txt old/internal/services/zz_upgrade_seed_test.go
+          cd old && go test ./internal/services/ -run '^TestUpgradeSeedOld$' -count=1 -v
+          cp "$UPGRADE_DB" "$RUNNER_TEMP/till-binary.db"
+          cp "$UPGRADE_DB.facts.json" "$RUNNER_TEMP/till-binary.db.facts.json"
+      - name: Upgrade it with v1.17 and check old sales and new parts
+        env:
+          UPGRADE_DB: ${{ runner.temp }}/till.db
+        run: |
+          mkdir -p new/frontend/dist && touch new/frontend/dist/index.html
+          cp new/upgradetest/new_check_test.go.txt new/internal/services/zz_upgrade_check_test.go
+          cd new && go test ./internal/services/ -run '^TestUpgradeCheckNew$' -count=1 -v
+      - name: Boot the v1.17 binary on the old database
+        run: |
+          cd new && go build -o ledgerpos-new.exe .
+          DB_PATH="$RUNNER_TEMP/till-binary.db" PORT=3999 MDNS_ENABLED=false ./ledgerpos-new.exe serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          pid=$!
+          ok=0
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3999/api/v1/health; then ok=1; break; fi
+            sleep 1
+          done
+          tail -20 "$RUNNER_TEMP/serve.log"
+          kill $pid 2>/dev/null || true
+          if [ "$RUNNER_OS" = "Windows" ]; then taskkill //F //IM ledgerpos-new.exe >/dev/null 2>&1 || true; fi
+          sleep 2
+          [ "$ok" = 1 ] || { echo "the new binary did not answer on the old database"; exit 1; }
+          python3 - <<'PY'
+          import json, os, sqlite3
+          path = os.environ["RUNNER_TEMP"] + "/till-binary.db"
+          facts = json.load(open(path + ".facts.json"))
+          db = sqlite3.connect(path)
+          v = db.execute("select max(version) from schema_migrations").fetchone()[0]
+          n = db.execute("select count(*) from orders").fetchone()[0]
+          s = db.execute("select coalesce(sum(total_cents),0) from orders").fetchone()[0]
+          print("binary upgraded schema to", v, "orders", n, "sales", s)
+          assert v == 53 and n == facts["orders"] and s == facts["sales"], (v, n, s, facts)
+          PY
+
+  # The Windows Defender Firewall popup appears when an app first listens
+  # on the network. Start the desktop app (as a shop would: double-click,
+  # self-install, relaunch) and list what it listens on: v1.16.1 opens a
+  # network listener and mDNS at once; v1.17 stays on 127.0.0.1 until the
+  # till joins a team.
+  firewall:
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [v1.16.1, new]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: new
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.16.1
+          path: old
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: new/go.mod
+      - name: Build the ${{ matrix.build }} desktop app
+        shell: bash
+        run: |
+          src=new; [ "${{ matrix.build }}" = "new" ] || src=old
+          mkdir -p $src/frontend/dist && touch $src/frontend/dist/index.html
+          cd $src && go build -o "$RUNNER_TEMP/dl/LedgerPOS-setup.exe" .
+      - name: Start it like a shop owner would and list its listeners
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP "dl\LedgerPOS-setup.exe"
+          Start-Process -FilePath $exe
+          Start-Sleep -Seconds 40
+          $ids = (Get-Process | Where-Object { $_.ProcessName -like "LedgerPOS*" }).Id
+          Write-Host "processes: $ids"
+          $tcp = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess }
+          $udp = Get-NetUDPEndpoint -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess }
+          $tcp | Format-Table LocalAddress, LocalPort, OwningProcess
+          $udp | Format-Table LocalAddress, LocalPort, OwningProcess
+          Get-Content (Join-Path $env:APPDATA "LedgerPOS\logs\desktop.log") -ErrorAction SilentlyContinue | Select-Object -Last 15
+          $open = @($tcp | Where-Object { $_.LocalAddress -notin @('127.0.0.1','::1') }) + @($udp | Where-Object { $_.LocalAddress -notin @('127.0.0.1','::1') })
+          Write-Host "listening beyond this computer: $($open.Count)"
+          if ($ids.Count -eq 0) { throw "the app did not start" }
+          if ("${{ matrix.build }}" -eq "new" -and $open.Count -gt 0) { throw "v1.17 listens on the network before joining a team (firewall popup)" }
+          if ("${{ matrix.build }}" -ne "new" -and $open.Count -eq 0) { Write-Host "::warning::v1.16.1 did not listen on the network here either" }
+          Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile every till target
+        run: |
+          mkdir -p frontend/dist && touch frontend/dist/index.html
+          GOOS=windows GOARCH=amd64 go build -o /tmp/w.exe .
+          GOOS=darwin GOARCH=arm64 go build -o /tmp/m .
+          GOOS=darwin GOARCH=amd64 go build -o /tmp/mi .
+          GOOS=linux GOARCH=amd64 go build -o /tmp/l .
+          GOOS=linux GOARCH=arm64 go build -o /tmp/la .
+          GOOS=linux GOARCH=arm GOARM=7 go build -o /tmp/l7 .
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -o /tmp/an . || echo "::warning::android/arm64 Go build did not compile"
+          ls -la /tmp/w.exe /tmp/m /tmp/mi /tmp/l /tmp/la /tmp/l7
