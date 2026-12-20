@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, Customer, DesignJob, GiftCard, Order, OrderEvent, OrderItem, ReturnDoc, WhatsAppContact } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
 import { openWhatsAppChat } from '../lib/whatsapp'
-import { Button, Card, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field } from '../components/ui'
+import { Button, Card, DateField, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field } from '../components/ui'
 import { ReceiptModal } from '../components/Receipt'
 import { useBranding } from '../stores/branding'
 import { centsToAmount, formatMoney, spread } from '../lib/money'
@@ -17,8 +17,10 @@ import { fmtQty } from '../lib/qty'
 import { itemQtyLabel } from '../lib/packs'
 import { toast } from '../stores/toasts'
 import { saleProfit } from '../lib/profit'
-import { ReceiptText, Banknote, Smartphone, AlertTriangle, Printer, BookUser, CreditCard, Wallet, MessageCircle, Briefcase, History, Undo2 } from 'lucide-react'
+import { ReceiptText, Banknote, Smartphone, AlertTriangle, Printer, BookUser, CreditCard, Wallet, MessageCircle, Briefcase, History, Undo2, Search } from 'lucide-react'
 import { fmtDateTime, fmtTime } from '../lib/when'
+import { errText } from '../lib/errors'
+import { canRecheck, isOnTab, orderPill, owesLine, paymentSummary, voidBlockReason } from '../lib/orderview'
 
 // Newer orders carry checkout extras the shared Order type doesn't declare
 // yet — optional locally so the shared type stays untouched.
@@ -42,13 +44,11 @@ export function PaymentLabel({ method }: { method?: string }) {
   ) : method === 'layby' ? (
     <span className="inline-flex items-center gap-1.5"><Wallet size={14} strokeWidth={2.25} aria-hidden />Lay-by</span>
   ) : (
-    <span>,</span>
+    <span>-</span>
   )
 }
 
-function isTabOrder(o: Order) {
-  return o.payments.some((p) => p.method === 'account')
-}
+const isTabOrder = isOnTab
 
 export function Orders() {
   const canVoid = useAuth((s) => !!s.user?.permissions.includes('pos.void'))
@@ -102,7 +102,7 @@ export function Orders() {
         toast.info('No payment yet', r?.message || 'No confirmed payment for this order yet.')
       }
     } catch (e: any) {
-      toast.error('Check failed', e?.message || 'Could not re-check the payment')
+      toast.error('Check failed', errText(e, 'Could not re-check the payment.'))
     } finally {
       setCheckingId(null)
     }
@@ -122,7 +122,7 @@ export function Orders() {
       setHasMore(rows.length > PAGE)
       setOrders(rows.slice(0, PAGE))
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load() }, [status, from, to, cashier, offset])
@@ -133,7 +133,7 @@ export function Orders() {
     let alive = true
     api.get<ReturnDoc[]>('/api/v1/returns')
       .then((rows) => { if (alive) setReturns(rows) })
-      .catch((e: any) => { if (alive) { setReturns([]); toast.error('Load failed', e?.message) } })
+      .catch((e: any) => { if (alive) { setReturns([]); toast.error('Load failed', errText(e)) } })
     return () => { alive = false }
   }, [status])
 
@@ -169,8 +169,9 @@ export function Orders() {
         }
         pad={false}
       >
-        <div className="px-4 py-3 flex flex-wrap gap-2">
+        <div className="px-4 py-3 flex flex-wrap xl:flex-nowrap items-center gap-2">
           <Tabs
+            compact
             tabs={[
               { key: 'all' as const, label: 'All' },
               { key: 'PAID' as const, label: 'Paid' },
@@ -183,15 +184,21 @@ export function Orders() {
           />
           {status !== 'RETURNS' && (
             <>
-              <form className="flex-1 min-w-44" onSubmit={(e) => { e.preventDefault(); resetPage(); load() }}>
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order #, customer, receipt code, phone…" />
+              <form className="flex-1 min-w-40 flex" role="search" onSubmit={(e) => { e.preventDefault(); resetPage(); load() }}>
+                <div className="relative w-full">
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order, customer, code, phone" aria-label="Search orders" className="pr-11" />
+                  <button type="submit" aria-label="Search" title="Search" className="absolute right-0 top-0 h-full min-w-11 flex items-center justify-center text-ink-muted hover:text-ink">
+                    <Search size={16} strokeWidth={2.25} aria-hidden />
+                  </button>
+                </div>
               </form>
-              <Button size="md" variant="secondary" onClick={() => { resetPage(); load() }}>Search</Button>
-              <div className="w-36"><Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); resetPage() }} aria-label="From date" /></div>
-              <span className="text-[12px] font-bold text-ink-subtle">to</span>
-              <div className="w-36"><Input type="date" value={to} onChange={(e) => { setTo(e.target.value); resetPage() }} aria-label="To date" /></div>
+              <div className="flex items-center gap-0.5 px-1 min-h-11 border border-line-strong rounded-input bg-surface shrink-0" role="group" aria-label="Date range">
+                <DateField label="From date" placeholder="From" value={from} max={to || undefined} onChange={(v) => { setFrom(v); resetPage() }} />
+                <span className="text-xs text-ink-subtle" aria-hidden>to</span>
+                <DateField label="To date" placeholder="To" value={to} min={from || undefined} onChange={(v) => { setTo(v); resetPage() }} />
+              </div>
               {canViewAll && (
-                <div className="w-40"><Select value={cashier} onChange={(e) => { setCashier(e.target.value); resetPage() }} aria-label="Cashier">
+                <div className="w-36 shrink-0"><Select value={cashier} onChange={(e) => { setCashier(e.target.value); resetPage() }} aria-label="Cashier">
                   <option value="all">All cashiers</option>
                   {cashiers.map((cs) => (
                     <option key={cs.id} value={String(cs.id)}>{cs.name}</option>
@@ -199,7 +206,7 @@ export function Orders() {
                 </Select></div>
               )}
               {(from || to || cashier !== 'all') && (
-                <Button size="md" variant="ghost" onClick={() => { setFrom(''); setTo(''); setCashier('all'); resetPage() }} title="Clear the date and cashier filters">Clear</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setFrom(''); setTo(''); setCashier('all'); resetPage() }} title="Clear the date and cashier filters">Clear</Button>
               )}
             </>
           )}
@@ -220,7 +227,7 @@ export function Orders() {
                   <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(r.totalCents)}</td>
                   <td className="px-3 py-2.5 text-[13px] text-ink-muted"><ReturnMethodLabel method={r.method} /></td>
                   <td className="px-3 py-2.5 text-[13px] text-ink-muted">{r.createdByName}</td>
-                  <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-56 truncate" title={r.reason}>{r.reason || '—'}</td>
+                  <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-56 truncate" title={r.reason}>{r.reason || '-'}</td>
                 </tr>
               ))}
             </Table>
@@ -228,22 +235,24 @@ export function Orders() {
         ) : !orders ? (
           <div className="py-12 flex justify-center"><Spinner /></div>
         ) : shown.length === 0 ? (
-          <EmptyState icon={<ReceiptText size={24} strokeWidth={2.25} />} title="No orders" body={search || from || to || cashier !== 'all' ? 'Nothing matches these filters — clear one and try again.' : 'Sales will appear here.'} />
+          <EmptyState icon={<ReceiptText size={24} strokeWidth={2.25} />} title="No orders" body={search || from || to || cashier !== 'all' ? 'Nothing matches these filters. Clear one and try again.' : 'Sales will appear here.'} />
         ) : (
           <Table head={['Order', 'Status', 'Items', 'Total', 'Payment', 'Cashier', '']}>
             {shown.map((o) => {
-              const pay = o.payments[o.payments.length - 1]
+              const pill = orderPill(o)
+              const owes = owesLine(o)
+              const codes = o.payments
+                .filter((p) => (p.method === 'mpesa' || p.method === 'paystack') && p.mpesaReceipt && p.status !== 'FAILED')
+                .map((p) => p.mpesaReceipt)
               return (
-                <tr key={o.id} className={o.discrepancy ? 'bg-danger-bg' : ''}>
+                <tr key={o.id} className={o.discrepancy ? 'bg-pending-bg/50' : ''}>
                   <td className="px-3 py-2.5">
                     <p className="font-bold text-ink text-[13px] tabular">{o.number}</p>
                     <p className="text-[11px] text-ink-subtle">{fmtDateTime(o.createdAt)}</p>
                   </td>
                   <td className="px-3 py-2.5">
-                    <StatusPill
-                      status={o.status === 'PAID' ? 'paid' : o.status === 'PENDING' ? 'pending' : 'void'}
-                      label={o.discrepancy ? (o.status === 'PAID' ? 'Paid, check amount' : 'Pending, check amount') : undefined}
-                    />
+                    <StatusPill status={pill.status} label={pill.label} />
+                    {owes && <p className="mt-1 text-xs text-ink-muted max-w-44 truncate" title={owes}>{owes}</p>}
                     {o.status === 'VOIDED' && o.voidReason && (
                       <p className="mt-1 text-[11px] font-bold text-void-text max-w-44 truncate" title={o.voidReason}>
                         Void reason: {o.voidReason}
@@ -252,19 +261,16 @@ export function Orders() {
                   </td>
                   <td className="px-3 py-2.5 tabular text-ink-muted">{fmtQty(o.items.reduce((n, i) => n + i.qtyMilli, 0))}</td>
                   <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(o.totalCents)}</td>
-                  <td className="px-3 py-2.5 text-[13px] text-ink-muted">
-                    {pay ? (
-                      <span>
-                        <PaymentLabel method={pay.method} />
-                        {pay.method === 'mpesa' && pay.mpesaReceipt ? <> · <span className="font-mono text-[12px] font-semibold text-ink" title="M-Pesa receipt code">{pay.mpesaReceipt}</span></> : null}
-                        {pay.method === 'paystack' && pay.mpesaReceipt ? <> · <span className="font-mono text-[12px] font-semibold text-ink" title="Payment reference">{pay.mpesaReceipt}</span></> : null}
-                      </span>
-                    ) : ', '}
+                  <td className="px-3 py-2.5 text-sm text-ink-muted">
+                    <span className="whitespace-nowrap">{paymentSummary(o.payments)}</span>
+                    {codes.length > 0 && (
+                      <span className="block font-mono text-xs text-ink" title="Payment reference">{codes.join(', ')}</span>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-[13px] text-ink-muted">{o.cashierName}</td>
                   <td className="px-3 py-2.5 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      {o.status === 'PENDING' && canSell && (
+                      {canRecheck(o) && canSell && (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -300,7 +306,6 @@ export function Orders() {
             <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>← Newer</Button>
             <span className="text-[12px] font-semibold text-ink-muted tabular">
               {shown.length > 0 ? `${offset + 1}–${offset + shown.length}` : '0'}
-              {hasMore ? ' — older pages below' : ''}
             </span>
             <Button size="sm" variant="secondary" disabled={!hasMore} onClick={() => setOffset(offset + PAGE)}>Older →</Button>
           </div>
@@ -312,9 +317,9 @@ export function Orders() {
           order={selected}
           onClose={() => setSelected(null)}
           onVoid={canVoid ? () => { setVoiding(selected); setSelected(null) } : undefined}
-          onManual={canManual && selected.status === 'PENDING' ? () => { setManualFor(selected); setSelected(null) } : undefined}
+          onManual={canManual && selected.status === 'PENDING' && !isTabOrder(selected) ? () => { setManualFor(selected); setSelected(null) } : undefined}
           onSettle={canSell && selected.status === 'PENDING' && isTabOrder(selected) ? () => { setSettleFor(selected); setSelected(null) } : undefined}
-          onRecheck={canSell && selected.status === 'PENDING' ? () => recheck(selected) : undefined}
+          onRecheck={canSell && canRecheck(selected) ? () => recheck(selected) : undefined}
           checking={checkingId === selected.id}
           canAssign={canAssign}
           canNotify={canNotify}
@@ -396,6 +401,19 @@ function OrderDrawer({
     } catch { /* timeline unavailable */ }
   }
   const [receiptOpen, setReceiptOpen] = useState(false)
+  // A sale with a return can't be voided (the server refuses: the returned
+  // part was already refunded). Look it up so the Void button says so
+  // up front instead of failing with a server error.
+  const [hasReturn, setHasReturn] = useState(false)
+  useEffect(() => {
+    let alive = true
+    setHasReturn(false)
+    api.get<ReturnDoc[]>(`/api/v1/returns?orderId=${order.id}`)
+      .then((rows) => { if (alive) setHasReturn((rows ?? []).some((r) => r.orderId === order.id)) })
+      .catch(() => { /* unknown: leave Void on, the server still guards it */ })
+    return () => { alive = false }
+  }, [order.id])
+  const voidBlocked = voidBlockReason(live, hasReturn)
   // Gift cards mint on paid sales — fetch them lazily, only when this order
   // plausibly contains a gift-card line and only for PAID orders. Fails
   // soft: an old backend just shows no chips.
@@ -448,17 +466,20 @@ function OrderDrawer({
             Receipt
           </Button>
           {onVoid && live.status !== 'VOIDED' && (
-            <Button variant="danger" onClick={onVoid}>Void order</Button>
+            <Button variant="danger" onClick={onVoid} disabled={!!voidBlocked} title={voidBlocked || 'Cancel this sale and put the stock back'}>Void order</Button>
           )}
           <Button variant="primary" onClick={onClose}>Close</Button>
         </>
       }
     >
       <div className="flex items-center gap-2 mb-3">
-        <StatusPill status={live.status === 'PAID' ? 'paid' : live.status === 'PENDING' ? 'pending' : 'void'} />
-        {live.discrepancy && <StatusPill status="danger" label="Amount discrepancy" />}
+        <StatusPill {...orderPill(live)} />
+        {owesLine(live) && <span className="text-sm text-ink-muted">{owesLine(live)}</span>}
         <span className="text-ink-subtle text-[12px] ml-auto">{fmtDateTime(live.createdAt)}</span>
       </div>
+      {voidBlocked && hasReturn && onVoid && (
+        <p className="mb-3 text-sm text-ink-muted">{voidBlocked}</p>
+      )}
 
       <Table head={['Item', 'Qty', 'Unit', 'Total']}>
         {live.items.map((i) => (
@@ -576,7 +597,7 @@ function OrderDrawer({
             try {
               setContact(await api.post<WhatsAppContact>(`/api/v1/orders/${live.id}/notify`))
             } catch (e: any) {
-              toast.error('Could not prepare the message', e?.message)
+              toast.error('Could not prepare the message', errText(e))
             }
           }}
         >
@@ -650,7 +671,7 @@ function OrderDrawer({
             </p>
             <p className="text-[11.5px] text-ink-subtle">
               WhatsApp opens straight to this customer with the draft typed (in the desktop app or the
-              browser, whichever this machine answers) — review it, attach the receipt image if you like,
+              browser, whichever this machine answers). Review it, attach the receipt image if you like,
               and press send there. The contact attempt is already on the activity timeline; the app never
               sends automatically.
             </p>
@@ -721,7 +742,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
       toast.success('Job created', `${order.number} routed to the production board`)
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -783,7 +804,7 @@ function SettleModal({ order, onClose, onDone }: { order: Order; onClose: () => 
       toast.success('Tab settled', `${order.number}, ${formatMoney(order.totalCents)}`)
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -832,7 +853,7 @@ function VoidModal({ order, onClose, onDone }: { order: Order; onClose: () => vo
       toast.success('Order voided', `${order.number}, stock restored`)
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -869,7 +890,7 @@ function ManualModal({ order, onClose, onDone }: { order: Order; onClose: () => 
       toast.success('Payment confirmed', `${order.number}, receipt ${code}`)
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -1011,7 +1032,7 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
       )
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not record the return')
+      setError(errText(e, 'Could not record the return.'))
     } finally {
       setBusy(false)
     }
