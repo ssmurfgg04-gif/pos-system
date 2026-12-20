@@ -133,6 +133,7 @@ test('return gives a refund slip; reopened receipt has no change box; receipt in
     await page.getByLabel(/Reason/).first().fill('Too small').catch(() => undefined)
     await page.getByRole('button', { name: /^Refund/ }).click()
     await expect(page.getByTestId('refund-slip')).toBeVisible({ timeout: 15000 })
+    await page.waitForTimeout(800) // let the window finish opening
     await shot(page, 'v117-refund-slip')
   })
   w.flush()
