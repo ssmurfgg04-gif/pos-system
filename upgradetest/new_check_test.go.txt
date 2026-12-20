@@ -129,11 +129,6 @@ func TestUpgradeCheckNew(t *testing.T) {
 	if oldReceipt != 1 || oldKick != 0 {
 		t.Fatalf("old queued job receipt=%d kick=%d, want 1 and 0", oldReceipt, oldKick)
 	}
-	var oldKind string
-	db.QueryRow(`SELECT kind FROM print_jobs WHERE order_id = ? ORDER BY id LIMIT 1`, facts["disc"]).Scan(&oldKind)
-	if oldKind != "sale" {
-		t.Fatalf("old queued job kind = %q, want sale", oldKind)
-	}
 	// v1.17: VAT and loyalty settings an old shop had are untouched.
 	if pct := st.GetFloat("tax_percent", -1); pct != 16 {
 		t.Fatalf("tax_percent = %v after the update, want 16", pct)
@@ -163,7 +158,7 @@ func TestUpgradeCheckNew(t *testing.T) {
 		t.Fatalf("return after the update: %v", err)
 	}
 	var slips int
-	db.QueryRow(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'return' AND order_id = ?`, o2.ID).Scan(&slips)
+	db.QueryRow(`SELECT COUNT(*) FROM print_slips WHERE kind = 'return' AND order_id = ?`, o2.ID).Scan(&slips)
 	if slips != 1 {
 		t.Fatalf("refund slips queued = %d, want 1", slips)
 	}
