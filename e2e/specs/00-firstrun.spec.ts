@@ -36,7 +36,7 @@ test('first run: login, forced rotation, onboarding, PIN pad (fresh till)', asyn
     if (await pw.isVisible().catch(() => false)) await pw.fill(CREDS.admin.password)
     const pin = page.getByLabel('Admin PIN')
     if (await pin.isVisible().catch(() => false)) await pin.fill(CREDS.admin.pin)
-    const next = page.getByRole('button', { name: /^(next|continue|save|finish|done|start selling|open the till|skip for now|get started)/i }).last()
+    const next = page.getByRole('button', { name: /^(next|continue|save|finish|done|start selling|open the till|open shop|skip for now|get started)/i }).last()
     if (!(await next.isVisible().catch(() => false))) break
     if (await next.isDisabled()) { finding('rough', flow, `onboarding step ${i + 1}: primary button disabled with defaults`); break }
     await next.click()
