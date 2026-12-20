@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs, PageHeader, DateField } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -167,8 +167,8 @@ function TeamTimecards() {
         sub={rep ? `${hm(rep.totalSeconds)} hours · pay ${formatMoney(rep.totalPayCents)} · overtime after ${rep.weeklyHours} h a week at ${rep.overtimeRate}x` : 'Loading…'}
         actions={
           <div className="flex flex-wrap gap-2 items-center">
-            <div className="w-36"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /></div>
-            <div className="w-36"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" /></div>
+            <div className="w-36"><DateField value={from} onChange={(v) => setFrom(v)} label="From" className="w-full border border-line-strong rounded-input min-h-11" /></div>
+            <div className="w-36"><DateField value={to} onChange={(v) => setTo(v)} label="To" className="w-full border border-line-strong rounded-input min-h-11" /></div>
             <Button onClick={() => downloadFile(`/api/v1/timecards.csv?from=${from}&to=${to}`, `timecards-${from}-${to}.csv`).catch((e) => toast.error('Download failed', e?.message))}>
               <Download size={15} aria-hidden />Payroll CSV
             </Button>

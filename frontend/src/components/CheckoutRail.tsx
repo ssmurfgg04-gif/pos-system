@@ -1642,6 +1642,12 @@ function StkPanel({
   onManualCode: (code: string) => void
 }) {
   const till = branding.till_number || branding.paybill_number
+  // 254712345678 reads as 0712 345 678 to a cashier.
+  const shownPhone = (() => {
+    const d = (phone || '').replace(/\D/g, '')
+    const local = d.startsWith('254') && d.length === 12 ? '0' + d.slice(3) : d
+    return local.length === 10 ? `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}` : phone
+  })()
   const resendIn = Math.max(0, RESEND_AFTER_S - elapsed)
   const resendBtn = (
     <div className="space-y-1">
@@ -1706,7 +1712,7 @@ function StkPanel({
         {stepEl}
         <div className="text-center py-6 space-y-2">
           <p className="font-semibold text-ink text-xl">Sent ✓</p>
-          <p className="text-ink-muted text-sm">The M-Pesa request is on its way to <strong className="text-ink tabular">{phone}</strong></p>
+          <p className="text-ink-muted text-sm">The M-Pesa request is on its way to <strong className="text-ink tabular">{shownPhone}</strong></p>
         </div>
       </div>
     )
@@ -1725,7 +1731,7 @@ function StkPanel({
           <p className="font-semibold text-ink text-xl">{tr('pay.waiting')}</p>
           <p className="text-ink-muted text-sm mt-1">We sent an M-Pesa request to this number. Ask the customer to enter their M-Pesa PIN:</p>
           <p className="mt-2 inline-block tabular font-bold text-2xl text-ink bg-surface border border-line rounded-input px-4 py-2 select-none" aria-label="Customer phone number (read-only)">
-            {phone}
+            {shownPhone}
           </p>
         </div>
         {/* No countdown (UI review #12): a ticking clock pressures the
@@ -1773,7 +1779,7 @@ function StkPanel({
             confirms by itself the moment the money shows up.
           </p>
           <p className="mt-2 inline-block tabular font-bold text-2xl text-ink bg-surface border border-line rounded-input px-4 py-2 select-none" aria-label="Customer phone number (read-only)">
-            {phone}
+            {shownPhone}
           </p>
         </div>
         <div className="text-left bg-pending-bg border border-pending-text/30 rounded-input p-3">

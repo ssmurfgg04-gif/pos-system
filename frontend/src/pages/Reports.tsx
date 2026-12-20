@@ -4,8 +4,9 @@
 // accountant's return, downloadable as CSV.
 
 import { useEffect, useState } from 'react'
+import { fmtDayNum } from '../lib/when'
 import { api, downloadFile, DailySummary, ExpiryBatchRow, ExpiryReport, MonthlySummary } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, StatusPill, Tabs, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, StatusPill, Tabs, PageHeader, DateField } from '../components/ui'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { todayLocal, thisMonthLocal } from '../lib/katime'
@@ -110,7 +111,7 @@ function Daily() {
                 All shops
               </label>
             )}
-            <Input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="w-40" />
+            <DateField label="Report day" value={date} max={today()} onChange={(v) => setDate(v)} className="w-40 border border-line-strong rounded-input" />
             <Button size="sm" variant="secondary" onClick={() => setDate(today())}>Today</Button>
           </div>
         }
@@ -121,7 +122,7 @@ function Daily() {
       ) : loadError ? (
         <EmptyState icon={<BarChart3 size={24} strokeWidth={2.25} />} title="Report could not load" body={loadError} />
       ) : !data || data.ordersPaid + data.ordersOpen + data.ordersVoided === 0 ? (
-        <EmptyState icon={<BarChart3 size={24} strokeWidth={2.25} />} title={`No sales on ${date}`} body="Pick another day or start selling." />
+        <EmptyState icon={<BarChart3 size={24} strokeWidth={2.25} />} title={`No sales on ${fmtDayNum(date)}`} body="Pick another day or start selling." />
       ) : (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -451,7 +452,7 @@ function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBa
                           past ? 'bg-danger-bg text-danger-text' : 'bg-pending-bg text-pending-text'
                         }`}
                       >
-                        {r.expiryDate || '-'}
+                        {r.expiryDate ? fmtDayNum(r.expiryDate) : '-'}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right tabular font-semibold text-ink">{fmtQty(r.qtyRemainingMilli)}</td>

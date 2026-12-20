@@ -174,7 +174,7 @@ export function Orders() {
             tabs={[
               { key: 'all' as const, label: 'All' },
               { key: 'PAID' as const, label: 'Paid' },
-              { key: 'PENDING' as const, label: 'Pending' },
+              { key: 'PENDING' as const, label: 'Not paid yet' },
               { key: 'VOIDED' as const, label: 'Cancelled' },
               { key: 'RETURNS' as const, label: 'Returns', icon: <Undo2 size={15} strokeWidth={2.25} aria-hidden /> },
             ]}
@@ -762,7 +762,7 @@ function JobFromOrderModal({ order, onClose, onDone }: { order: Order; onClose: 
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Deadline">
-            <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+            <DateField label="Deadline" value={deadline} onChange={(v) => setDeadline(v)} className="w-full border border-line-strong rounded-input min-h-11" />
           </Field>
           <Field label="Priority">
             <select value={priority} onChange={(e) => setPriority(e.target.value)}

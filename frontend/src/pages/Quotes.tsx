@@ -21,7 +21,7 @@ import { useBranding } from '../stores/branding'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import {
   Button, Card, EmptyState, Field, Input, Modal, MoneyInput,
-  Spinner, StatusPill, Table, Textarea, PageHeader, Tabs } from '../components/ui'
+  Spinner, StatusPill, Table, Textarea, PageHeader, Tabs, DateField } from '../components/ui'
 import { toast } from '../stores/toasts'
 import {
   FileText, Plus, Printer, Search, Trash2, Send, CircleCheck, CircleX,
@@ -488,7 +488,7 @@ function QuoteEditor({
             <Input value={discountLabel} onChange={(e) => setDiscountLabel(e.target.value)} placeholder="e.g. negotiated" />
           </Field>
           <Field label="Valid until">
-            <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+            <DateField label="Valid until" value={validUntil} onChange={(v) => setValidUntil(v)} className="w-full border border-line-strong rounded-input min-h-11" />
           </Field>
         </div>
 

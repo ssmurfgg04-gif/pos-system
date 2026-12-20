@@ -10,7 +10,7 @@ import { productPhotoCandidates } from '../lib/photos'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader, DateField } from '../components/ui'
 import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
 import { PackSizes } from '../components/PackSizes'
@@ -1330,7 +1330,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
                 <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="e.g. LOT-2409B" />
               </Field>
               <Field label="Expiry date (optional)">
-                <Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+                <DateField label="Expiry date" value={expiryDate} onChange={(v) => setExpiryDate(v)} className="w-full border border-line-strong rounded-input min-h-11" />
               </Field>
               <Field label="Quantity (whole units)" hint="Lots are received whole, never weighed in">
                 <Input value={qtyUnits} onChange={(e) => setQtyUnits(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="0" />

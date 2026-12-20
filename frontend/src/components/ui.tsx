@@ -531,7 +531,7 @@ export function DateField({
         type="button"
         onClick={openPicker}
         aria-label={`${label}: ${shown || 'not set'}`}
-        className="relative inline-flex items-center gap-1.5 min-h-9 px-2 rounded-input text-sm tabular whitespace-nowrap text-ink hover:bg-surface-muted"
+        className="relative inline-flex w-full items-center gap-1.5 min-h-9 px-2 rounded-input text-sm tabular whitespace-nowrap text-ink hover:bg-surface-muted"
       >
         <CalendarDays size={15} strokeWidth={2.25} className="text-ink-muted" aria-hidden />
         {shown || <span className="text-ink-subtle">{placeholder ?? 'dd/mm/yyyy'}</span>}

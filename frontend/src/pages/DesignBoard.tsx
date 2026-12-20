@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, backendMode, DesignFile, DesignJob, WhatsAppContact, token } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
 import { openWhatsAppChat } from '../lib/whatsapp'
-import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea, PageHeader, DateField } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { onWsEvent } from '../ws/client'
@@ -286,7 +286,7 @@ function JobModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Deadline" hint="Promised to the customer">
-            <Input type="date" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
+            <DateField label="Deadline" value={form.deadline} onChange={(v) => setForm({ ...form, deadline: v })} className="w-full border border-line-strong rounded-input min-h-11" />
           </Field>
           <Field label="Priority">
             <select

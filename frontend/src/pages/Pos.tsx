@@ -468,7 +468,7 @@ export function Pos() {
 
         {/* Toolbar: count + sort + view toggle */}
         <div className="pb-2.5 flex items-center gap-2 shrink-0">
-          <h1 className="text-base font-semibold text-ink whitespace-nowrap truncate min-w-0">
+          <h1 className="hidden min-[480px]:block text-base font-semibold text-ink whitespace-nowrap truncate min-w-0">
             {cat === 'all' ? 'All products' : categories.find((c) => c.id === cat)?.name || 'Products'}
             <span className="text-ink-subtle font-normal"> ({filtered.length})</span>
           </h1>

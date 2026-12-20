@@ -5,7 +5,7 @@ import type { Order, Payment } from './api'
 export const METHOD_LABEL: Record<string, string> = {
   cash: 'Cash',
   mpesa: 'M-Pesa',
-  account: 'Tab',
+  account: 'Pay later',
   paystack: 'Card / M-Money',
   credit: 'Store credit',
   layby: 'Lay-by',

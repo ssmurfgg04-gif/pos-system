@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, Table, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, Table, PageHeader, DateField } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -65,8 +65,8 @@ export function Books() {
         subtitle="One balanced entry per day: sales, VAT, payments, returns, cost of goods, expenses and customer accounts."
         actions={
           <div className="flex flex-wrap gap-2 items-center">
-            <div className="w-36"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /></div>
-            <div className="w-36"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" /></div>
+            <div className="w-36"><DateField value={from} onChange={(v) => setFrom(v)} label="From" className="w-full border border-line-strong rounded-input min-h-11" /></div>
+            <div className="w-36"><DateField value={to} onChange={(v) => setTo(v)} label="To" className="w-full border border-line-strong rounded-input min-h-11" /></div>
           </div>
         }
       />

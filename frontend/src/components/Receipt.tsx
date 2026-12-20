@@ -236,7 +236,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
             </p>
           )}
-          {branding.app_name && branding.app_name !== store && (
+          {branding.app_name && branding.app_name !== store && !/^(point of sale|ledgerpos)$/i.test(branding.app_name.trim()) && (
             <p className="text-xs text-ink-muted">{branding.app_name}</p>
           )}
           {/* A buyer KRA PIN makes this an INVOICE with both PINs on it, but

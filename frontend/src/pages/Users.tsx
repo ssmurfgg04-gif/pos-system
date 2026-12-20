@@ -146,7 +146,7 @@ export function Users() {
           <Tabs
             tabs={[
               { key: 'team' as const, label: `Team${members ? ` (${members.length})` : ''}` },
-              { key: 'roles' as const, label: `Roles & Dashboards${roles ? ` (${roles.length})` : ''}` },
+              { key: 'roles' as const, label: `Roles${roles ? ` (${roles.length})` : ''}` },
             ]}
             value={tab}
             onChange={setTab}
@@ -214,7 +214,7 @@ export function Users() {
                     <span className="inline-flex flex-wrap items-center gap-1">
                       <StatusPill status={u.active ? 'paid' : 'void'} label={u.active ? 'Active' : 'Inactive'} />
                       <StatusPill status={u.pinSet ? 'info' : 'void'} label={u.pinSet ? 'PIN set' : 'No PIN'} />
-                      {u.mustRotate && <StatusPill status="pending" label="Rotate password" />}
+                      {u.mustRotate && <StatusPill status="pending" label="Must change password" />}
                     </span>
                   </td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
