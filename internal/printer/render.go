@@ -154,7 +154,7 @@ func Render(d ReceiptData, widthCols int) ([]byte, error) {
 		// Not "TAX INVOICE": that title belongs to invoices signed by KRA
 		// eTIMS (control-unit number + QR).
 		p.Write(padlr("INVOICE", "Buyer PIN: "+d.BuyerPin, widthCols) + "\n")
-		p.Write(truncate("Not an eTIMS tax invoice", widthCols) + "\n")
+		p.Write(truncate("Not a KRA eTIMS tax invoice", widthCols) + "\n")
 	}
 	p.Write(strings.Repeat("-", widthCols) + "\n")
 
@@ -268,7 +268,7 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 					"Change: "+FormatMoney(pm.TenderedCents-pm.AmountCents, currency))
 			}
 		case models.MethodMpesa:
-			label := "M-Pesa (pending)"
+			label := "M-Pesa (not paid yet)"
 			if done {
 				label = "PAID: M-Pesa"
 				if pm.MpesaReceipt != "" {
@@ -280,9 +280,9 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 			}
 			payLines = append(payLines, label)
 		case "account":
-			label := "Tab charge"
+			label := "Pay later"
 			if !done {
-				label += " (pending)"
+				label += " (still owed)"
 			}
 			payLines = append(payLines, label)
 		case "layby":
@@ -290,11 +290,11 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 		case "credit":
 			label := "Store credit"
 			if !done {
-				label += " (pending)"
+				label += " (not paid yet)"
 			}
 			payLines = append(payLines, label)
 		case "paystack":
-			label := "Card / mobile money (pending)"
+			label := "Card / mobile money (not paid yet)"
 			if done {
 				label = "PAID: Card / mobile money"
 			}

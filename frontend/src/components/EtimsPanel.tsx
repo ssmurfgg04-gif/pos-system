@@ -8,6 +8,7 @@ import { Button, Field, Input, Select, Spinner, StatusPill } from './ui'
 import { toast } from '../stores/toasts'
 import { ReceiptText, RotateCcw, Search } from 'lucide-react'
 import { EtimsNotices } from './EtimsPurchases'
+import { errText } from '../lib/errors'
 
 export const TAX_TYPES: { code: string; label: string }[] = [
   { code: 'B', label: 'B · Standard VAT 16%' },
@@ -28,7 +29,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
     try {
       setSt(await api.get<EtimsStatus>('/api/v1/etims/status'))
     } catch (e: any) {
-      setErr(e?.message || 'Could not load eTIMS status')
+      setErr(errText(e, 'Could not load eTIMS status'))
     } finally {
       setLoading(false)
     }
@@ -43,7 +44,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
       toast.success('Connected to KRA eTIMS', 'New sales will be signed by KRA.')
       await load()
     } catch (e: any) {
-      setErr(e?.message || 'KRA did not accept the device')
+      setErr(errText(e, 'KRA did not accept the device'))
     } finally {
       setBusy(false)
     }
@@ -229,7 +230,7 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
     try {
       setList(await api.get<EtimsClass[]>(`/api/v1/etims/classes?q=${encodeURIComponent(q)}`))
     } catch (e: any) {
-      setErr(e?.message || 'KRA list unavailable')
+      setErr(errText(e, 'KRA list unavailable'))
     } finally {
       setBusy(false)
     }

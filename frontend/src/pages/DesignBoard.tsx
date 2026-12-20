@@ -14,6 +14,7 @@ import { askConfirm } from '../stores/dialogs'
 import { onWsEvent } from '../ws/client'
 import { Palette, Paperclip, UploadCloud, Download, Trash2, MessageCircle, CalendarClock, Link2 } from 'lucide-react'
 import { fmtDate } from '../lib/when'
+import { errText } from '../lib/errors'
 
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024 // matches the server cap (5 MB)
 
@@ -245,7 +246,7 @@ function JobModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
       toast.success('Design job created', form.title)
       onSaved()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -475,7 +476,7 @@ function WhatsAppModal({ job, onClose }: { job: DesignJob; onClose: () => void }
         const c = await api.post<WhatsAppContact>(`/api/v1/design-jobs/${job.id}/notify`)
         if (alive) setContact(c)
       } catch (e: any) {
-        if (alive) setError(e?.message || 'Could not prepare the message')
+        if (alive) setError(errText(e, 'Could not prepare the message'))
       } finally {
         if (alive) setBusy(false)
       }

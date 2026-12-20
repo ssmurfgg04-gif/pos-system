@@ -66,29 +66,29 @@ func paymentWord(pm models.Payment) string {
 		if done {
 			return "Paid M-Pesa"
 		}
-		return "M-Pesa (pending)"
+		return "M-Pesa (not paid yet)"
 	case "layby":
 		return "Paid by lay-by"
 	case "credit":
 		if !done {
-			return "Store credit (pending)"
+			return "Store credit (not paid yet)"
 		}
 		return "Store credit"
 	case "account":
 		if !done {
-			return "Tab charge (pending)"
+			return "Pay later (still owed)"
 		}
-		return "Tab charge"
+		return "Pay later"
 	case "paystack":
 		if done {
 			return "Paid card / mobile money"
 		}
-		return "Card / mobile money (pending)"
+		return "Card / mobile money (not paid yet)"
 	default:
 		if done {
 			return "Paid " + pm.Method
 		}
-		return pm.Method + " (pending)"
+		return pm.Method + " (not paid yet)"
 	}
 }
 
@@ -180,9 +180,9 @@ func (s *Service) receiptCaption(o *models.Order) string {
 		first = first[:i]
 	}
 	if first != "" {
-		fmt.Fprintf(&b, "Hi %s! Thank you for shopping with %s — we're glad you chose us.\n", first, store)
+		fmt.Fprintf(&b, "Hi %s! Thank you for shopping with %s, we're glad you chose us.\n", first, store)
 	} else {
-		fmt.Fprintf(&b, "Thank you for shopping with %s — we're glad you chose us.\n", store)
+		fmt.Fprintf(&b, "Thank you for shopping with %s, we're glad you chose us.\n", store)
 	}
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "Receipt %s", o.Number)
@@ -250,7 +250,7 @@ func (s *Service) queueWhatsappJob(o *models.Order, phone, caption string) error
 // ran: "I didn't get it" is the button's reason to exist.
 func (s *Service) ResendWhatsappReceipt(o *models.Order) (phone string, fallback bool, err error) {
 	if !s.whatsappGatewayReady() {
-		return "", true, fmt.Errorf("WhatsApp gateway not connected on this till — the image is shared from the device instead")
+		return "", true, fmt.Errorf("WhatsApp sending is not set up on this till, so share the receipt picture from this device instead")
 	}
 	if o.Status != models.OrderPaid {
 		return "", false, fmt.Errorf("only a PAID sale can be sent to the customer's WhatsApp")

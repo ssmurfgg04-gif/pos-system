@@ -10,6 +10,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { Megaphone, Pause, Play, Plus, Send, Settings2, UserX, X } from 'lucide-react'
 import { PromoAudience, PromoCampaign, PromoRecipient, PromoSegment } from '../lib/v112'
+import { errText } from '../lib/errors'
 
 const emptySegment: PromoSegment = { minSpentCents: 0, visitedWithinDays: 0, awayForDays: 0, minPoints: 0, withTabBalance: false }
 
@@ -107,7 +108,7 @@ function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: (id: nu
       toast.success('Promotion ready', `${c.total} customers. Check it, then press Send.`)
       onDone(c.id)
     } catch (e: any) {
-      setError(e?.message || 'Could not create')
+      setError(errText(e, 'Could not create'))
     } finally {
       setBusy(false)
     }

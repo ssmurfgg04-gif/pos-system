@@ -37,45 +37,45 @@ export function describeProfile(p: PaymentProfile): { tone: 'paid' | 'pending' |
   if (!p.linked) {
     return {
       tone: 'info',
-      label: 'Not connected to LedgerPOS Cloud',
-      detail: 'Customers pay your till or paybill number and the cashier types the M-Pesa code. Connect the shop to turn on M-Pesa prompts later.',
+      label: 'Not connected to LedgerPOS online',
+      detail: 'Customers pay your till or paybill number and the cashier types the M-Pesa code. Connect the shop online to send M-Pesa requests to the customer’s phone later.',
     }
   }
   if (p.stkMode === 'shared' && p.stkAvailable) {
     return {
       tone: 'paid',
-      label: 'M-Pesa prompts on',
-      detail: 'Customers get an M-Pesa prompt on their phone; the money goes to the LedgerPOS KCB till.',
+      label: 'M-Pesa requests on',
+      detail: 'Customers get an M-Pesa pop-up on their phone. The money goes to the LedgerPOS till at KCB.',
     }
   }
   if (p.stkMode === 'own' && p.ownVerified) {
     return {
       tone: 'paid',
-      label: `M-Pesa prompts pay ${p.orgShortcode}`,
-      detail: `Customers get an M-Pesa prompt showing ${p.displayName || 'your shop'}, and the money goes straight to your short code ${p.orgShortcode}.`,
+      label: `M-Pesa requests pay ${p.orgShortcode}`,
+      detail: `Customers get an M-Pesa pop-up showing ${p.displayName || 'your shop'}, and the money goes straight to your till or paybill ${p.orgShortcode}.`,
     }
   }
   if (p.stkMode === 'tuma' && p.ownVerified) {
     return {
       tone: 'paid',
-      label: 'M-Pesa prompts through Tuma',
-      detail: `Customers get an M-Pesa prompt and the money goes to your Tuma account${p.tumaEmail ? ` (${p.tumaEmail})` : ''}.`,
+      label: 'M-Pesa requests through Tuma',
+      detail: `Customers get an M-Pesa pop-up on their phone and the money goes to your Tuma account${p.tumaEmail ? ` (${p.tumaEmail})` : ''}.`,
     }
   }
   if (p.stkMode === 'tuma') {
     return {
       tone: 'pending',
-      label: 'Waiting for verification',
+      label: 'Waiting for a test',
       detail: p.hasTumaKey
-        ? 'You asked for prompts through your Tuma account. LedgerPOS turns this on after a live test. Until then customers pay your till number.'
-        : 'Add your Tuma API key below. LedgerPOS turns prompts on after a live test. Until then customers pay your till number.',
+        ? 'You asked for M-Pesa requests through your Tuma account. LedgerPOS turns this on after a live test. Until then customers pay your till number.'
+        : 'Add your Tuma key below. LedgerPOS turns M-Pesa requests on after a live test. Until then customers pay your till number.',
     }
   }
   if (p.stkMode === 'own') {
     return {
       tone: 'pending',
-      label: 'Waiting for verification',
-      detail: `You asked for prompts to pay ${p.orgShortcode}. LedgerPOS turns this on after a live test with KCB. Until then customers pay your till number.`,
+      label: 'Waiting for a test',
+      detail: `You asked for M-Pesa requests to pay ${p.orgShortcode}. LedgerPOS turns this on after a live test with KCB. Until then customers pay your till number.`,
     }
   }
   const nums = [p.tillNumber && `till ${p.tillNumber}`, p.paybillNumber && `paybill ${p.paybillNumber}`].filter(Boolean).join(' or ')
@@ -148,7 +148,7 @@ export function PaymentProfilePanel() {
     setBusy(true)
     try {
       const r = await api.post<{ teamCode: string; storeName: string }>('/api/v1/team-sync/register-business', {})
-      toast.success('Connected', `${r.storeName} now has its own space in LedgerPOS Cloud.`)
+      toast.success('Connected', `${r.storeName} now has its own LedgerPOS online account.`)
       await load()
     } catch (e: any) {
       toast.error('Could not connect', e?.message)
@@ -174,7 +174,7 @@ export function PaymentProfilePanel() {
         <p className="text-sm text-ink-muted mt-1.5" data-testid="payment-detail">{d.detail}</p>
         {!p.linked && (
           <Button size="sm" variant="ghost" className="mt-2" onClick={connect} disabled={busy}>
-            <Cloud size={13} strokeWidth={2.5} aria-hidden />Connect this shop to LedgerPOS Cloud
+            <Cloud size={13} strokeWidth={2.5} aria-hidden />Connect this shop to LedgerPOS online
           </Button>
         )}
       </div>
@@ -184,7 +184,7 @@ export function PaymentProfilePanel() {
       <Field label="Paybill number" hint="If you use a paybill instead">
         <Input value={paybill} onChange={(e) => setPaybill(digits(e.target.value))} inputMode="numeric" />
       </Field>
-      <Field label="Name customers see" hint="On the M-Pesa prompt (up to 13 letters show) and the customer screen">
+      <Field label="Name customers see" hint="Shown on the customer's M-Pesa pop-up (up to 13 letters) and the customer screen">
         <Input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} />
       </Field>
       {p.linked && p.stkMode !== 'shared' && (
@@ -193,8 +193,8 @@ export function PaymentProfilePanel() {
           <div className="grid gap-2" role="radiogroup" aria-label="How customers pay">
             {([
               ['manual', 'Customers pay my till number', 'The cashier types the M-Pesa code. Always works, even offline.'],
-              ['own', 'Send M-Pesa prompts to my own short code', 'The money goes straight to you. LedgerPOS verifies it with a live test before it goes on.'],
-              ['tuma', 'Send M-Pesa prompts through my Tuma account', 'For shops already set up with Tuma. Your API key is kept in LedgerPOS Cloud, not on this till.'],
+              ['own', 'Send M-Pesa requests to my own till or paybill', 'The money goes straight to you. LedgerPOS checks it with a live test before it goes on.'],
+              ['tuma', 'Send M-Pesa requests through my Tuma account', 'For shops already set up with Tuma. Your Tuma key is kept safe online, not on this till.'],
             ] as const).map(([v, title, note]) => (
               <label key={v} className="flex items-start gap-2 text-sm cursor-pointer">
                 <input type="radio" name="stk-route" className="mt-0.5" checked={route === v} onChange={() => setRoute(v)} />
@@ -207,7 +207,7 @@ export function PaymentProfilePanel() {
           </div>
           {wantOwn && (
             <div className="grid sm:grid-cols-2 gap-3 mt-3">
-              <Field label="Short code prompts should pay" hint="Your till or paybill short code">
+              <Field label="Till or paybill number to pay" hint="Where the customer's money should go">
                 <Input value={short} onChange={(e) => setShort(digits(e.target.value))} inputMode="numeric" />
               </Field>
               <Field label="Passkey (from KCB / Safaricom)" hint={p.hasPasskey ? 'Saved. Leave blank to keep it.' : 'Only if your provider gave you one.'}>
@@ -220,7 +220,7 @@ export function PaymentProfilePanel() {
               <Field label="Tuma account email" hint="The email you sign in to Tuma with">
                 <Input type="email" autoComplete="off" value={tumaEmail} onChange={(e) => setTumaEmail(e.target.value.slice(0, 254))} />
               </Field>
-              <Field label="Tuma API key" hint={p.hasTumaKey ? 'Saved. Leave blank to keep it.' : 'From your Tuma dashboard.'}>
+              <Field label="Tuma key" hint={p.hasTumaKey ? 'Saved. Leave blank to keep it.' : 'Find it when you log in to Tuma.'}>
                 <Input type="password" autoComplete="off" value={tumaKey} onChange={(e) => setTumaKey(e.target.value.slice(0, 200))} />
               </Field>
             </div>

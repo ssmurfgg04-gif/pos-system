@@ -15,6 +15,7 @@ import { fmtQty } from '../lib/qty'
 import { toast } from '../stores/toasts'
 import { ClipboardList, ClipboardCheck, Plus } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 export function StockCountPanel({ onChanged }: { onChanged?: () => void }) {
   const [counts, setCounts] = useState<StockCount[] | null>(null)
@@ -125,7 +126,7 @@ function NewCountModal({ open, onClose, onCreated }: { open: boolean; onClose: (
       toast.success('Count opened', `${c.number}, every tracked product is on the sheet`)
       onCreated(c)
     } catch (e: any) {
-      setError(e?.message || 'Could not open the count')
+      setError(errText(e, 'Could not open the count'))
     } finally {
       setBusy(false)
     }

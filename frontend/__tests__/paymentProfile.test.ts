@@ -11,7 +11,7 @@ describe('where customers pay (v1.9 per-shop payments)', () => {
     const d = describeProfile({ ...base, tillNumber: '5123456' })
     expect(d.label).toBe('Customers pay your till number')
     expect(d.detail).toContain('till 5123456')
-    expect(d.detail).not.toMatch(/LedgerPOS KCB till/)
+    expect(d.detail).not.toMatch(/LedgerPOS till at KCB/)
   })
   it('asks for a number when none is set', () => {
     expect(describeProfile(base).detail).toMatch(/Add your till or paybill/)
@@ -28,7 +28,7 @@ describe('where customers pay (v1.9 per-shop payments)', () => {
     expect(d.detail).toContain('600111')
   })
   it('only the founding store says the money goes to the LedgerPOS till', () => {
-    expect(describeProfile({ ...base, stkMode: 'shared', stkAvailable: true }).detail).toMatch(/LedgerPOS KCB till/)
+    expect(describeProfile({ ...base, stkMode: 'shared', stkAvailable: true }).detail).toMatch(/LedgerPOS till at KCB/)
   })
   it('an unconnected shop is told how to connect', () => {
     expect(describeProfile({ ...base, linked: false }).label).toMatch(/Not connected/)
@@ -37,7 +37,7 @@ describe('where customers pay (v1.9 per-shop payments)', () => {
     const wait = describeProfile({ ...base, stkMode: 'tuma', tumaEmail: 'shop@example.co.ke', hasTumaKey: true })
     expect(wait.tone).toBe('pending')
     expect(wait.detail).toMatch(/live test/)
-    expect(describeProfile({ ...base, stkMode: 'tuma' }).detail).toMatch(/Add your Tuma API key/)
+    expect(describeProfile({ ...base, stkMode: 'tuma' }).detail).toMatch(/Add your Tuma key/)
     const on = describeProfile({ ...base, stkMode: 'tuma', tumaEmail: 'shop@example.co.ke', hasTumaKey: true, ownVerified: true, stkAvailable: true })
     expect(on.tone).toBe('paid')
     expect(on.detail).toMatch(/shop@example.co.ke/)

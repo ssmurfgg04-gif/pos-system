@@ -13,17 +13,17 @@ interface Rule {
 // Most specific first: the first match wins.
 const RULES: Rule[] = [
   // Voids
-  { test: /already has a return/i, say: "This sale has a return, so it can't be voided. Use another return instead." },
-  { test: /order already voided/i, say: 'This sale is already voided.' },
-  { test: /order was voided, refund this payment/i, say: 'This sale was voided. Refund the payment instead of reopening the sale.' },
+  { test: /already has a return/i, say: "This sale has a return, so it can't be cancelled. Return the other items instead." },
+  { test: /order already voided/i, say: 'This sale is already cancelled.' },
+  { test: /order was voided, refund this payment/i, say: 'This sale was cancelled. Give the money back instead of opening the sale again.' },
   // Payments
   { test: /receipt code already recorded/i, say: 'That M-Pesa code has already been used on another sale. Check the code and try again.' },
   { test: /order already paid/i, say: 'This sale is already paid.' },
   { test: /payment exceeds balance|overpayment/i, say: 'That amount is more than what is owed.' },
   { test: /nothing left to collect/i, say: 'Nothing is owed on this sale.' },
   { test: /order has no pending payment/i, say: 'This sale has no payment waiting.' },
-  { test: /cannot (push stk|recheck|confirm payment) (for|on|a) (a |an )?(paid|voided)/i, say: 'This sale is already closed, so its payment cannot be checked again.' },
-  { test: /an m-pesa prompt was sent to this phone moments ago/i, say: 'An M-Pesa prompt was just sent to this phone. Wait for the customer to enter their PIN, then try again.' },
+  { test: /cannot (push stk|send an m-pesa request|recheck|check the payment of|confirm payment) (for|on|a) (a |an )?(paid|voided)/i, say: 'This sale is already closed, so its payment cannot be checked again.' },
+  { test: /an m-pesa (prompt|request) was sent to this phone moments ago/i, say: 'An M-Pesa request was just sent to this phone. Wait for the customer to enter their PIN, then try again.' },
   { test: /payment provider not configured/i, say: 'This payment method is not set up yet. Turn it on in Settings.' },
   { test: /not enough store credit/i, say: "The customer doesn't have enough store credit." },
   { test: /not enough loyalty points/i, say: "The customer doesn't have enough points." },
@@ -39,12 +39,23 @@ const RULES: Rule[] = [
   { test: /missing permission|permission denied|no [\w.]+ permission|forbidden/i, say: "Your role doesn't allow this. Ask the shop owner or a manager." },
   { test: /a supervisor needs to approve/i, say: 'A manager needs to approve this.' },
   { test: /username.*(taken|exists)|unique constraint.*username/i, say: 'That username is already in use. Pick another one.' },
-  { test: /unique constraint.*(sku|barcode)|(sku|barcode).*(taken|exists|already)/i, say: 'Another product already uses that code. Use a different one.' },
+  { test: /unique constraint.*(sku|barcode)|(sku|barcode).*(taken|exists|already)/i, say: 'Another product already uses that item code or barcode. Use a different one.' },
   { test: /customer is inactive/i, say: 'This customer is switched off. Turn them back on first.' },
+  // M-Pesa answers that reach the screen
+  { test: /request cancell?ed by user|cancell?ed by (the )?user/i, say: 'The customer cancelled the M-Pesa request.' },
+  { test: /ds timeout|user cannot be reached|subscriber cannot be reached/i, say: "The customer's phone did not answer in time. Check the phone is on, then try again." },
+  { test: /insufficient (balance|funds)/i, say: "The customer doesn't have enough money on M-Pesa." },
+  { test: /initiator information is invalid|wrong pin|invalid pin/i, say: 'The M-Pesa PIN was wrong. Ask the customer to try again.' },
   // Generic state + lookups
   { test: /^\s*invalid state transition\s*$/i, say: 'This can no longer be changed. Refresh the page to see its latest state.' },
   { test: /^\s*(\w+ )?not found\s*$/i, say: "This record couldn't be found. It may have been removed. Refresh the page and try again." },
   { test: /^\s*invalid input\s*$/i, say: 'Some details are missing or not valid. Check the form and try again.' },
+  { test: /^\s*(invalid|bad) (body|id|quote id|payment|pack|webhook|lay-by|cancel|token request)\s*$/i, say: 'Some details are missing or not valid. Check the form and try again.' },
+  { test: /^\s*(tenancy not configured|token error|shop unavailable)\s*$/i, say: 'Something went wrong on the till. Try again, or restart LedgerPOS.' },
+  { test: /^\s*unknown shop\s*$/i, say: "That shop couldn't be found. Check the shop name and try again." },
+  { test: /^\s*(request|download) failed \((\d+)\)\s*$/i, say: 'Something went wrong. Try again.' },
+  { test: /needs? (the )?(cloud link|ledgerpos cloud)|linked to the cloud|connect (this till|the shop) to ledgerpos cloud/i, say: 'This needs the shop connected to LedgerPOS online. Connect it in Settings → Team.' },
+  { test: /could not reach the ledgerpos cloud|cloud could not be reached/i, say: "Can't reach LedgerPOS online. Check the internet and try again." },
   // Connection
   { test: /failed to fetch|networkerror|network request failed|load failed$/i, say: "Can't reach the till. Check the connection and try again." },
 ]
@@ -67,8 +78,17 @@ function looksLikePrefix(seg: string): boolean {
   return /^[a-z][a-z0-9_ ]*$/.test(s) && s.split(/\s+/).length <= 3
 }
 
+// Raw status words from the database, said the way a shop owner would.
+const STATUS_WORDS: Record<string, string> = {
+  PENDING: 'waiting', COMPLETED: 'done', FAILED: 'failed', PAID: 'paid', VOIDED: 'cancelled',
+  CANCELLED: 'cancelled', CANCELED: 'cancelled', ENDED: 'ended', ACTIVE: 'running', DRAFT: 'a draft',
+  OPEN: 'open', CLOSED: 'closed', EXPIRED: 'expired', REFUNDED: 'refunded', RECEIVED: 'received',
+  SENT: 'sent', SCHEDULED: 'scheduled', PAUSED: 'paused', PARTIAL: 'part paid',
+}
+
 function sentence(s: string): string {
   let out = s.trim().replace(/\s+—\s+/g, ', ').replace(/—/g, ', ')
+  out = out.replace(/\b[A-Z]{4,}\b/g, (w) => STATUS_WORDS[w] ?? w)
   if (!out) return out
   out = out.charAt(0).toUpperCase() + out.slice(1)
   if (!/[.!?)]$/.test(out)) out += '.'

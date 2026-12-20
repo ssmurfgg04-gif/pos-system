@@ -509,7 +509,7 @@ func (s *Service) renderReceiptImage(o *models.Order) (image.Image, error) {
 			// The tab line the customer actually needs: what they owe
 			// NOW (this charge already moved the balance).
 			if bal := s.customerBalanceCents(o.CustomerID); bal > 0 {
-				row("Tab balance now", bal, false, fSub, muted)
+				row("Still owed now", bal, false, fSub, muted)
 			}
 		}
 	}

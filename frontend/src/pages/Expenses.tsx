@@ -15,6 +15,7 @@ import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { Wallet, Plus, Banknote, Smartphone, Landmark } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 function MethodLabel({ method }: { method: string }) {
   return method === 'MPESA' ? (
@@ -142,7 +143,7 @@ function ExpenseModal({ types, onClose, onDone }: { types: ExpenseType[]; onClos
       toast.success('Expense recorded', `${r.number}, ${formatMoney(r.amountCents)} paid ${r.method === 'MPESA' ? 'via M-Pesa' : r.method === 'BANK' ? 'from the bank' : 'in cash'}`)
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not record the expense')
+      setError(errText(e, 'Could not record the expense'))
     } finally {
       setBusy(false)
     }

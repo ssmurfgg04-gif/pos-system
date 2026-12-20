@@ -581,7 +581,7 @@ func (s *Service) sendSMSBatch(phones []string, body string) ([]promoSendResult,
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return nil, fmt.Errorf("Africa's Talking refused the username or API key (%d)", resp.StatusCode)
+		return nil, fmt.Errorf("Africa's Talking did not accept the username or key. Check them and try again")
 	}
 	if resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("Africa's Talking answered %d: %s", resp.StatusCode, truncStr(strings.TrimSpace(string(raw)), 160))

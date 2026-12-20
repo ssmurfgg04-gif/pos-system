@@ -335,7 +335,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
         res.storeName ? `Your ${res.storeName} shop is syncing down now.` : undefined)
       onDone()
     } catch (err: any) {
-      setError(err?.message || 'Sign-in failed')
+      setError(errText(err, 'Sign-in failed'))
     } finally {
       setBusy(false)
     }
@@ -422,7 +422,7 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
         // the two paths that actually work from here.
         setError('This till already has accounts. Go back and sign in, or use a join link if you are adding a teammate.')
       } else {
-        setError(m)
+        setError(errText(err, 'Setup failed'))
       }
     } finally {
       setBusy(false)
@@ -537,7 +537,7 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
       toast.success('Password reset', 'Sign in with the new password.')
       onDone()
     } catch (err: any) {
-      setError(err?.message || 'Invalid details')
+      setError(errText(err, 'Invalid details'))
     } finally {
       setBusy(false)
     }

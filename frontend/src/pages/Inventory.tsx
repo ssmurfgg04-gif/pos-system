@@ -780,9 +780,9 @@ function ProductModal({
       if (/products\.sku/i.test(raw) && /(unique|duplicate)/i.test(raw)) {
         // Raw "UNIQUE constraint failed: products.sku (2067)" means nothing
         // to a shop attendant — say what to do instead.
-        setError('That SKU is already in use. Change it, or clear the SKU field to auto-generate a new one.')
+        setError('That item code is already used. Change it, or leave the item code empty and we make a new one.')
       } else {
-        setError(known[field] || raw)
+        setError(known[field] || errText(e, 'Save failed'))
       }
     } finally {
       setBusy(false)

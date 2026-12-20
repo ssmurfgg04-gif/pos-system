@@ -28,7 +28,7 @@ import (
 
 // ErrClientUUIDReused: a sale arrived with the offline id of a different,
 // already recorded sale.
-var ErrClientUUIDReused = errors.New("this sale's offline id was already used for a different sale; ring it up again")
+var ErrClientUUIDReused = errors.New("this sale clashed with another sale saved without internet. Ring it up again")
 
 // defaultOfflineTabCapCents is KES 2,000.
 const defaultOfflineTabCapCents = 200000

@@ -6,6 +6,7 @@ import { api, setToken } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { navigate } from '../lib/router'
 import { Button, Field, Input, Spinner } from '../components/ui'
+import { errText } from '../lib/errors'
 
 export function Signup() {
   const refresh = useAuth((s) => s.refresh)
@@ -37,7 +38,7 @@ export function Signup() {
       await refresh()
       navigate('/')
     } catch (err: any) {
-      setError(err?.message || 'Signup failed')
+      setError(errText(err, 'Signup failed'))
     } finally {
       setBusy(false)
     }

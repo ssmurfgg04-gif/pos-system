@@ -11,6 +11,7 @@ import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { BookOpen, Download, Save } from 'lucide-react'
 import { AccountingAccount, JournalDay } from '../lib/v112'
+import { errText } from '../lib/errors'
 
 const monthStart = () => todayLocal().slice(0, 8) + '01'
 
@@ -30,7 +31,7 @@ export function Books() {
       setDays(j.days)
     } catch (e: any) {
       setDays([])
-      setError(e?.message || 'Could not build the journal')
+      setError(errText(e, 'Could not build the journal'))
     }
   }
   useEffect(() => { load() }, [from, to])

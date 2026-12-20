@@ -76,7 +76,7 @@ func TestGetProviderFailsLoudlyOnRetiredDarajaEnv(t *testing.T) {
 	if err == nil || p != nil {
 		t.Fatalf("retired Daraja env must error, not fall back to mock: provider=%v", p)
 	}
-	if !strings.Contains(err.Error(), "Daraja was retired") {
+	if !strings.Contains(err.Error(), "old M-Pesa setting") {
 		t.Fatalf("error should name the retirement: %v", err)
 	}
 	if got := s.MpesaRoute(); got != "manual" {

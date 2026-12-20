@@ -60,7 +60,7 @@ func (s *Service) OwnerCloudSignin(username, password, deviceName string) (model
 		"p_username":    username,
 		"p_password":    password,
 	}, &res); err != nil {
-		return info, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return info, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return info, fmt.Errorf("%s", res.Error)
@@ -105,14 +105,14 @@ func (s *Service) OwnerCloudSignin(username, password, deviceName string) (model
                                 UPDATE users SET password_hash = ?, role_id = ?, is_active = 1, must_rotate = 0,
                                         password_changed_at = ?
                                 WHERE id = ?`), pwHash, roleID, nowStamp(), userID); err != nil {
-			return info, fmt.Errorf("could not update the local account: %v", err)
+			return info, fmt.Errorf("could not save your account on this till. Try again")
 		}
 	default:
 		res, err := s.db.Exec(s.db.Rebind(`
                                 INSERT INTO users (username, full_name, password_hash, pin_hash, role_id, is_active, must_rotate, password_changed_at)
                                 VALUES (?, ?, ?, '', ?, 1, 0, ?)`), username, username, pwHash, roleID, nowStamp())
 		if err != nil {
-			return info, fmt.Errorf("could not create the local account: %v", err)
+			return info, fmt.Errorf("could not save your account on this till. Try again")
 		}
 		userID, _ = res.LastInsertId()
 	}

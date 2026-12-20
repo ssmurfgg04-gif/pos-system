@@ -1094,7 +1094,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
       form.append('file', verifyFile)
       setVerdict(await api.form<VerifyVerdict>('/api/v1/whatsapp/verify-receipt', form))
     } catch (e: any) {
-      setVerdictError(e?.message || 'Could not verify this image')
+      setVerdictError(errText(e, 'Could not verify this image'))
     } finally {
       setVerifying(false)
     }
@@ -1247,14 +1247,14 @@ function TeamSyncPanel() {
       setLoadError('')
     } catch (e: any) {
       setStatus(null)
-      setLoadError(e?.message || 'Team sync status unavailable')
+      setLoadError(errText(e, 'Team sync status unavailable'))
     }
     // PIN reset requests are best-effort, an offline cloud shouldn't hide
     // the rest of the panel, but a failure must be VISIBLE (a swallowed
     // error read as "no requests" while a worker sat locked out).
     api.get<PinResetRow[]>('/api/v1/team-sync/pin-resets')
       .then((r) => { setPinResets(r); setPinResetsError('') })
-      .catch((e) => { setPinResets([]); setPinResetsError(e?.message || 'Could not load PIN reset requests') })
+      .catch((e) => { setPinResets([]); setPinResetsError(errText(e, 'Could not load PIN reset requests')) })
   }
 
   // ownerGuard is retired with the challenge: the cloud no longer answers

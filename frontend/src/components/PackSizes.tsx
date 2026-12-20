@@ -9,6 +9,7 @@ import { packError } from '../lib/packs'
 import { toast } from '../stores/toasts'
 import { Button, Field, Input, MoneyInput } from './ui'
 import { Trash2 } from 'lucide-react'
+import { errText } from '../lib/errors'
 
 export function PackSizes({ product }: { product: Product }) {
   const [units, setUnits] = useState<ProductUnit[] | null>(null)
@@ -46,7 +47,7 @@ export function PackSizes({ product }: { product: Product }) {
       await load()
       toast.success('Pack size added')
     } catch (e: any) {
-      setError(e?.message || 'Could not add the pack size')
+      setError(errText(e, 'Could not add the pack size'))
     } finally {
       setBusy(false)
     }

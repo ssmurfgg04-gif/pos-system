@@ -32,13 +32,13 @@ func TestPaperReceiptPrintsEveryLeg(t *testing.T) {
 		t.Fatalf("render: %v", err)
 	}
 	text := extractPrintable(raw)
-	if !strings.Contains(text, "Tab charge") {
+	if !strings.Contains(text, "Pay later") {
 		t.Fatalf("paper receipt dropped the tab leg:\n%s", text)
 	}
 	if strings.Contains(text, "PAID: M-Pesa") {
 		t.Fatalf("unconfirmed M-Pesa leg printed PAID:\n%s", text)
 	}
-	if !strings.Contains(text, "M-Pesa (pending)") {
+	if !strings.Contains(text, "M-Pesa (not paid yet)") {
 		t.Fatalf("pending M-Pesa leg missing its honest label:\n%s", text)
 	}
 	// A completed card leg prints too.

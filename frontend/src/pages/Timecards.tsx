@@ -12,6 +12,7 @@ import { toast } from '../stores/toasts'
 import { askText } from '../stores/dialogs'
 import { Clock, Coffee, LogIn, LogOut, Plus, Download, Pencil, Ban, Play } from 'lucide-react'
 import { TimecardReport, TimeEntry, fromLocalInput, hm, toLocalInput } from '../lib/v112'
+import { errText } from '../lib/errors'
 
 const weekAgo = () => {
   const d = new Date(todayLocal() + 'T00:00:00+03:00')
@@ -264,7 +265,7 @@ function EntryModal({ entry, onClose, onDone }: { entry: TimeEntry | null; onClo
       toast.success('Saved')
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not save')
+      setError(errText(e, 'Could not save'))
     } finally {
       setBusy(false)
     }

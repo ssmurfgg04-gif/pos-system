@@ -5,6 +5,7 @@
 // team in the background. No admin onboarding, no keys, nothing to type.
 
 import { useEffect, useState } from 'react'
+import { errText } from '../lib/errors'
 import { api, TeamJoinResult, setToken } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
@@ -65,16 +66,16 @@ export function Join() {
       reconnectWs()
       setJoined(res)
       toast.success(`Welcome to ${res.storeName || 'the team'}`,
-        `You're in as ${res.roleName}. The shop's products and settings are syncing now.`)
+        `You're in as ${res.roleName}. The shop's products and settings are loading now.`)
       navigate(homeFor(useAuth.getState().user))
     } catch (err: any) {
       const msg = err?.message || 'Could not join with that link'
       // A previously-revoked till CAN rejoin with a fresh link — the link is
       // owner consent. Only surface extra help if something is still off.
       if (/revoked/i.test(msg)) {
-        setError('This till was removed from the team earlier. A fresh link from the owner still works: ask them to mint a new one (Settings → Team → Invite a worker) and paste it here.')
+        setError('This till was removed from the team earlier. A fresh link from the owner still works: ask them to make a new one (Settings → Team → Invite a worker) and paste it here.')
       } else {
-        setError(msg)
+        setError(errText(err, 'Could not join with that link'))
       }
     } finally {
       setBusy(false)

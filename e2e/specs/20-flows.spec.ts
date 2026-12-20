@@ -142,7 +142,7 @@ test.describe('till flows (admin)', () => {
       await page.locator('button[aria-pressed]').filter({ hasText: 'M-Pesa' }).first().click()
       await page.getByPlaceholder('07XX XXX XXX').first().fill('0712345678')
       await shot(page, 'flow-mpesa-phone')
-      await page.getByRole('button', { name: /^Send M-Pesa prompt|^Confirm M-Pesa/ }).click()
+      await page.getByRole('button', { name: /^Send M-Pesa request|^Confirm M-Pesa/ }).click()
       await page.waitForTimeout(1500)
       await shot(page, 'flow-mpesa-waiting')
       await expect(page.getByText('Sale complete', { exact: true })).toBeVisible({ timeout: 45000 })

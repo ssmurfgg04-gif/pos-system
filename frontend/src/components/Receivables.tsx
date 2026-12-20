@@ -79,7 +79,7 @@ export function TabPromptList({
     setSending(orderId)
     try {
       await api.post<Order>(`/api/v1/orders/${orderId}/settle-stk`, { phone })
-      toast.info('M-Pesa prompt sent', 'Ask the customer to enter their PIN.')
+      toast.info('M-Pesa request sent', 'Ask the customer to enter their M-Pesa PIN.')
       // Watch for up to two minutes; the callback settles the tab.
       for (let i = 0; i < 40; i++) {
         await new Promise((r) => setTimeout(r, 3000))
@@ -90,20 +90,20 @@ export function TabPromptList({
           return
         }
         if (!o.payments?.some((p) => p.method === 'mpesa' && p.status === 'PENDING')) {
-          toast.error('Not paid', 'The prompt was cancelled or timed out. The tab is unchanged.')
+          toast.error('Not paid', 'The customer cancelled, or the request ran out of time. What they owe has not changed.')
           return
         }
       }
-      toast.info('Still waiting', 'Check this tab again in a minute.')
+      toast.info('Still waiting', 'Check again in a minute.')
     } catch (e: any) {
-      toast.error('Prompt failed', errText(e))
+      toast.error('Could not send the M-Pesa request', errText(e))
     } finally {
       setSending(null)
     }
   }
 
   if (openTabs.length === 0) {
-    return <p className="text-sm text-ink-muted">No unpaid tab sales to send a prompt for.</p>
+    return <p className="text-sm text-ink-muted">Nothing unpaid to send an M-Pesa request for.</p>
   }
   return (
     <div className="space-y-2">
@@ -114,7 +114,7 @@ export function TabPromptList({
         <div key={t.orderId} className="flex items-center justify-between gap-2 text-sm">
           <span>{t.number}, {fmtDate(t.createdAt)}, <span className="font-bold tabular">{formatMoney(t.amountCents)}</span></span>
           <Button size="sm" variant="primary" disabled={sending !== null || !phone.trim()} onClick={() => prompt(t.orderId)}>
-            {sending === t.orderId ? <Spinner className="border-t-brand-ink" /> : 'Send M-Pesa prompt'}
+            {sending === t.orderId ? <Spinner className="border-t-brand-ink" /> : 'Send M-Pesa request'}
           </Button>
         </div>
       ))}

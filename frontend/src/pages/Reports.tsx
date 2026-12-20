@@ -12,6 +12,7 @@ import { todayLocal, thisMonthLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
 import { ProfitPanel } from '../components/ProfitPanel'
 import { BarChart3, Banknote, Smartphone, CreditCard, Wallet, Download, FileSpreadsheet, Undo2, ReceiptText, CalendarClock } from 'lucide-react'
+import { errText } from '../lib/errors'
 
 // Local (EAT) date strings — toISOString() is UTC and put Nairobi's
 // 00:00-03:00 sales on yesterday's report.
@@ -82,7 +83,7 @@ function Daily() {
       // A failed request must never masquerade as "No sales on <date>" —
       // an owner reading that during an outage panics. Keep the last good
       // data on screen and say what actually happened.
-      setLoadError(e?.message || 'Could not load the report, check the connection and retry')
+      setLoadError(errText(e, 'Could not load the report, check the connection and retry'))
     } finally {
       setLoading(false)
     }
@@ -369,7 +370,7 @@ function ExpirySection() {
       .then((r) => { if (alive) setData(r) })
       .catch((e: any) => {
         if (!alive) return
-        setError(e?.message || 'Could not load the expiry report')
+        setError(errText(e, 'Could not load the expiry report'))
         setData(null)
       })
     return () => { alive = false }
@@ -479,7 +480,7 @@ function Monthly() {
     try {
       setData(await api.get<MonthlySummary>(`/api/v1/reports/monthly?month=${m}`))
     } catch (e: any) {
-      setLoadError(e?.message || 'Could not load the report, check the connection and retry')
+      setLoadError(errText(e, 'Could not load the report, check the connection and retry'))
     } finally {
       setLoading(false)
     }

@@ -34,7 +34,7 @@ import (
 	"posapp/internal/models"
 )
 
-var ErrEtimsNotLinked = errors.New("connect this till to LedgerPOS Cloud first (Settings → Team)")
+var ErrEtimsNotLinked = errors.New("connect this till to LedgerPOS online first (Settings → Team)")
 
 // etimsCall is the cloud transport; tests swap it for a fake.
 var etimsCall = func(s *Service, action string, body map[string]any) (map[string]any, int, error) {
@@ -68,7 +68,7 @@ var etimsCall = func(s *Service, action string, body map[string]any) (map[string
 	var out map[string]any
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, resp.StatusCode, fmt.Errorf("eTIMS cloud answered %d", resp.StatusCode)
+		return nil, resp.StatusCode, fmt.Errorf("KRA eTIMS could not be reached just now (error %d). Try again in a few minutes", resp.StatusCode)
 	}
 	return out, resp.StatusCode, nil
 }
@@ -133,7 +133,7 @@ func errOf(out map[string]any, status int, err error) error {
 	if msg, _ := out["error"].(string); msg != "" {
 		return errors.New(msg)
 	}
-	return fmt.Errorf("eTIMS cloud answered %d", status)
+	return fmt.Errorf("KRA eTIMS could not be reached just now (error %d). Try again in a few minutes", status)
 }
 
 // ---- setup -----------------------------------------------------------------

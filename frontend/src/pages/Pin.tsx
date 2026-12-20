@@ -9,6 +9,7 @@ import { toast } from '../stores/toasts'
 import { LifeBuoy, Clock } from 'lucide-react'
 import { BrandMark } from '../components/BrandMark'
 import { shopName } from '../lib/brand'
+import { errText } from '../lib/errors'
 
 // Shift-handoff screen: pick your face, tap your 4-digit PIN. PINs are
 // bcrypt-hashed server-side with escalating lockout — brute force is slow.
@@ -101,7 +102,7 @@ export function Pin() {
     } catch (err: any) {
       setPin('')
       const msg = err?.message || 'Wrong PIN'
-      setError(msg)
+      setError(errText(err, 'Wrong PIN'))
       if (/locked/i.test(msg)) setLockNote('Too many attempts, the account is temporarily locked.')
     } finally {
       busyRef.current = false
@@ -414,7 +415,7 @@ export function ForgotPinPanel({
       })
       setState({ step: 'code', requestId: r.requestId, username: r.username })
     } catch (err: any) {
-      setError(err?.message || 'Could not send the request, check the internet')
+      setError(errText(err, 'Could not send the request, check the internet'))
     } finally {
       setBusy(false)
     }
@@ -443,7 +444,7 @@ export function ForgotPinPanel({
       toast.success('PIN changed', 'You\u2019re signed in, welcome back.')
       onDone(r.userId, pin)
     } catch (err: any) {
-      setError(err?.message || 'That code didn\u2019t work, check the digits')
+      setError(errText(err, 'That code didn\u2019t work, check the digits'))
     } finally {
       setBusy(false)
     }

@@ -28,6 +28,7 @@ import {
   ShoppingCart, Pencil, X,
 } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 const STATUS_FILTERS: { key: string; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -82,7 +83,7 @@ export function Quotes() {
     } catch (e: any) {
       if (seq === loadSeq.current) {
         setQuotes([])
-        setError(e?.message || 'Could not load quotations')
+        setError(errText(e, 'Could not load quotations'))
       }
     }
   }
@@ -329,7 +330,7 @@ function QuoteEditor({
         : await api.post<Quote>('/api/v1/quotes', payload)
       onSaved(saved)
     } catch (e: any) {
-      setError(e?.message || 'Could not save the quotation')
+      setError(errText(e, 'Could not save the quotation'))
     } finally {
       setBusy(false)
     }

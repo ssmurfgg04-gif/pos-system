@@ -726,9 +726,9 @@ func (c *syncClient) registerCloud(s *Service, version string) error {
 	}
 	if !out.Approved {
 		if out.Pending {
-			return fmt.Errorf("registered, waiting for the owner to assign this till to a store")
+			return fmt.Errorf("this till is waiting for the owner to pick its shop")
 		}
-		return fmt.Errorf("awaiting approval in the cloud device list")
+		return fmt.Errorf("this till is waiting for the owner to approve it")
 	}
 	return nil
 }
@@ -744,7 +744,7 @@ func (s *Service) TeamSyncNow(version string) (pushed, applied int, err error) {
 	defer syncMu.Unlock()
 	c, ok := s.syncConfig()
 	if !ok {
-		return 0, 0, fmt.Errorf("team sync is not configured/enabled")
+		return 0, 0, fmt.Errorf("sharing with your other tills is not turned on")
 	}
 	if err := c.heartbeat(s, version); err != nil {
 		s.syncError(err)

@@ -11,6 +11,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { ArrowRightLeft, PackageCheck, Plus, Send, Trash2, Undo2, WifiOff } from 'lucide-react'
 import { Transfer, TransferList, qty } from '../lib/v112'
+import { errText } from '../lib/errors'
 
 const statusPill = (t: Transfer) => {
   switch (t.status) {
@@ -149,7 +150,7 @@ function SendModal({ shops, onClose, onDone }: { shops: { teamCode: string; name
       toast.success(t.status === 'queued' ? 'Saved, sends when online' : 'Sent', 'The stock left this shop.')
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not send')
+      setError(errText(e, 'Could not send'))
     } finally {
       setBusy(false)
     }
@@ -218,7 +219,7 @@ function ReceiveModal({ t, onClose, onDone }: { t: Transfer; onClose: () => void
       toast.success('Received', 'The stock is on your shelf.')
       onDone()
     } catch (e: any) {
-      setError(e?.message || 'Could not receive')
+      setError(errText(e, 'Could not receive'))
     } finally {
       setBusy(false)
     }

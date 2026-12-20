@@ -110,7 +110,7 @@ describe('Safaricom check settings', () => {
     initiator: 'apiop', hasKeys: true, hasCredential: true, waiting: 0, lastProblem: '',
   }
   it('describes each state in plain words', () => {
-    expect(describeSafaricomCheck({ ...base, linked: false }).label).toBe('Needs LedgerPOS Cloud')
+    expect(describeSafaricomCheck({ ...base, linked: false }).label).toBe('Needs LedgerPOS online')
     expect(describeSafaricomCheck({ ...base, enabled: false }).label).toBe('Off')
     expect(describeSafaricomCheck({ ...base, waiting: 2 }).label).toBe('On, 2 waiting')
     expect(describeSafaricomCheck({ ...base, lastProblem: 'Safaricom could not check it' }).tone).toBe('danger')

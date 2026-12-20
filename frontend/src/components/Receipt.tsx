@@ -26,6 +26,7 @@ import { Button, Modal } from './ui'
 import { EtimsReceiptBlock } from './EtimsReceiptBlock'
 import { Check, ImageDown, Printer, Share2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { errText } from '../lib/errors'
 
 export function ReceiptModal({ order: given, branding, open, onClose }: {
   order: Order
@@ -149,7 +150,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         return
       }
       setShareState('idle')
-      setShareError(e instanceof Error ? e.message : 'Could not prepare the receipt image')
+      setShareError(errText(e, 'Could not prepare the receipt image'))
     }
   }
 
@@ -180,7 +181,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         return
       }
       setShareState('idle')
-      setShareError(e instanceof Error ? e.message : 'Could not prepare the receipt image')
+      setShareError(errText(e, 'Could not prepare the receipt image'))
     }
   }
 
@@ -248,7 +249,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           ) : order.buyerPin && (
             <>
               <p className="font-semibold text-xs tracking-widest uppercase mt-1">Invoice</p>
-              <p className="text-xs text-ink-muted">Not an eTIMS tax invoice</p>
+              <p className="text-xs text-ink-muted">Not a KRA eTIMS tax invoice</p>
             </>
           )}
           {branding.kra_pin && (

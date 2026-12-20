@@ -11,6 +11,7 @@ import { fmtDateTime } from '../lib/when'
 import { toast } from '../stores/toasts'
 import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, PageHeader, Tabs } from '../components/ui'
 import { PackageCheck } from 'lucide-react'
+import { errText } from '../lib/errors'
 
 const FILTERS: { key: '' | LaybyStatus; label: string }[] = [
   { key: 'OPEN', label: 'Open' },
@@ -44,7 +45,7 @@ export function Laybys() {
         setError('')
       }
     } catch (e: any) {
-      if (n === seq.current) setError(e?.message || 'Could not load lay-bys')
+      if (n === seq.current) setError(errText(e, 'Could not load lay-bys'))
     }
   }
   useEffect(() => { load(status) }, [status])
@@ -132,7 +133,7 @@ function LaybyDetail({
       done(out)
       onChanged(out)
     } catch (e: any) {
-      setError(e?.message || 'That did not work')
+      setError(errText(e, 'That did not work'))
     } finally {
       setBusy(false)
     }

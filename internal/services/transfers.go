@@ -34,7 +34,7 @@ import (
 	"posapp/internal/models"
 )
 
-var ErrTransfersOffline = errors.New("stock transfers need this till linked to the cloud (Settings → Team)")
+var ErrTransfersOffline = errors.New("moving stock between shops needs this till connected to LedgerPOS online (Settings → Team)")
 
 type TransferLine struct {
 	SKU           string `json:"sku"`

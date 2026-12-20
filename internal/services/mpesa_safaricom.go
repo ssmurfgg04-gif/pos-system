@@ -141,7 +141,7 @@ func (s *Service) SafaricomCheckSet(u SafaricomCheckUpdate) (SafaricomCheckSetti
 	initiator := strings.TrimSpace(u.Initiator)
 	if u.Enabled {
 		if !okShort || len(short) < 5 {
-			return SafaricomCheckSettings{}, fmt.Errorf("enter the short code or till number the keys belong to")
+			return SafaricomCheckSettings{}, fmt.Errorf("enter the till or paybill number the keys belong to")
 		}
 		if env != "production" && env != "sandbox" {
 			return SafaricomCheckSettings{}, fmt.Errorf("unknown Safaricom environment")
@@ -150,7 +150,7 @@ func (s *Service) SafaricomCheckSet(u SafaricomCheckUpdate) (SafaricomCheckSetti
 			return SafaricomCheckSettings{}, fmt.Errorf("unknown number type")
 		}
 		if initiator == "" || len(initiator) > 60 {
-			return SafaricomCheckSettings{}, fmt.Errorf("enter the initiator name from the M-Pesa portal")
+			return SafaricomCheckSettings{}, fmt.Errorf("enter the initiator name from your M-Pesa business account")
 		}
 	}
 	for _, v := range []*string{u.ConsumerKey, u.ConsumerSecret} {
@@ -163,7 +163,7 @@ func (s *Service) SafaricomCheckSet(u SafaricomCheckUpdate) (SafaricomCheckSetti
 	}
 	c, ok := s.syncConfig()
 	if !ok || c.mode != "rpc" || !s.settings.GetBool("sync_approved", false) {
-		return SafaricomCheckSettings{}, fmt.Errorf("connect the shop to LedgerPOS Cloud (Settings → Team) first; the keys are kept there, not on the till")
+		return SafaricomCheckSettings{}, fmt.Errorf("connect the shop to LedgerPOS online (Settings → Team) first. The keys are kept safe online, not on the till")
 	}
 	args := map[string]any{
 		"p_device_id": c.device, "p_secret_hash": c.secretHash, "p_owner_capability": nil,
@@ -181,7 +181,7 @@ func (s *Service) SafaricomCheckSet(u SafaricomCheckUpdate) (SafaricomCheckSetti
 	}
 	var w safaricomWire
 	if err := rpcCall(c.base, "daraja_keys_set", args, &w); err != nil {
-		return SafaricomCheckSettings{}, fmt.Errorf("the cloud could not be reached: %v", err)
+		return SafaricomCheckSettings{}, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !w.OK {
 		return SafaricomCheckSettings{}, fmt.Errorf("%s", w.Error)
