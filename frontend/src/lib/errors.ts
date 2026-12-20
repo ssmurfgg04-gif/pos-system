@@ -42,6 +42,18 @@ const RULES: Rule[] = [
   { test: /username.*(taken|exists)|unique constraint.*username/i, say: 'That username is already in use. Pick another one.' },
   { test: /unique constraint.*(sku|barcode)|(sku|barcode).*(taken|exists|already)/i, say: 'Another product already uses that item code or barcode. Use a different one.' },
   { test: /customer is inactive/i, say: 'This customer is switched off. Turn them back on first.' },
+  // Limits and checks the server applies
+  { test: /quantity exceeds maximum/i, say: 'That quantity is too big.' },
+  { test: /(line|order|quote) total overflow/i, say: 'The total is too big. Lower the quantity or the price.' },
+  { test: /tax_percent misconfigured/i, say: 'The VAT rate in Settings is not right. Fix it in Settings.' },
+  { test: /split tender cannot include account tabs/i, say: "Pay later can't be one of two payments. Choose another way to pay." },
+  { test: /credit leg needs a customer/i, say: 'Pick the customer who is paying with store credit.' },
+  { test: /only pending tab orders settle/i, say: 'This sale is not waiting for payment.' },
+  { test: /receipt code required/i, say: 'Type the M-Pesa code from the SMS.' },
+  { test: /only \d+ of \d+ milli returnable/i, say: "You can't return more than was sold." },
+  { test: /count out of range/i, say: 'That count is too big.' },
+  { test: /discount out of range/i, say: 'The discount must be less than the sale total.' },
+  { test: /missing clientuuid/i, say: 'Something went wrong. Try again.' },
   // M-Pesa answers that reach the screen
   { test: /request cancell?ed by user|cancell?ed by (the )?user/i, say: 'The customer cancelled the M-Pesa request.' },
   { test: /ds timeout|user cannot be reached|subscriber cannot be reached/i, say: "The customer's phone did not answer in time. Check the phone is on, then try again." },
@@ -68,6 +80,7 @@ const PREFIXES = [
   /^not found$/i,
   /^insufficient stock$/i,
   /^receipt code already recorded$/i,
+  /^split m-pesa leg$/i,
   // "product 12", "batch 3", "order 41"
   /^[a-z]+(?: [a-z]+)? \d+$/i,
 ]

@@ -275,7 +275,7 @@ export function Orders() {
                           variant="secondary"
                           disabled={checkingId === o.id}
                           onClick={() => recheck(o)}
-                          title="Re-verify the charge, completes the sale if the money arrived"
+                          title="Checks again for the M-Pesa money and finishes the sale if it came in"
                         >
                           {checkingId === o.id ? <Spinner /> : 'Check payment'}
                         </Button>
@@ -450,12 +450,12 @@ function OrderDrawer({
       footer={
         <>
           {onRecheck && live.status === 'PENDING' && (
-            <Button variant="secondary" onClick={onRecheck} disabled={checking} title="Re-verify the charge, completes the sale if the money arrived">
+            <Button variant="secondary" onClick={onRecheck} disabled={checking} title="Checks again for the M-Pesa money and finishes the sale if it came in">
               {checking ? <Spinner /> : 'Check payment'}
             </Button>
           )}
           {onManual && live.status === 'PENDING' && (
-            <Button variant="secondary" onClick={onManual}>Enter receipt code</Button>
+            <Button variant="secondary" onClick={onManual}>Type M-Pesa code</Button>
           )}
           {onSettle && live.status === 'PENDING' && isTabOrder(live) && (
             <Button variant="primary" onClick={onSettle}>Settle tab</Button>
@@ -829,7 +829,7 @@ function SettleModal({ order, onClose, onDone }: { order: Order; onClose: () => 
       />
       {method === 'mpesa' && (
         <div className="mt-3">
-          <Field label="M-Pesa receipt code" hint="10 characters, as printed on their confirmation SMS.">
+          <Field label="M-Pesa code" hint="10 letters and numbers, from the customer's M-Pesa SMS.">
             <Input value={code} autoFocus onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))} placeholder="AAAAAAAAAA" className="font-mono" />
           </Field>
         </div>
@@ -896,7 +896,7 @@ function ManualModal({ order, onClose, onDone }: { order: Order; onClose: () => 
   }
 
   return (
-    <Modal open onClose={onClose} title={`Receipt code, ${order.number}`} size="sm" footer={
+    <Modal open onClose={onClose} title={`M-Pesa code, sale ${order.number}`} size="sm" footer={
       <>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={go} disabled={busy || !valid}>Confirm payment</Button>

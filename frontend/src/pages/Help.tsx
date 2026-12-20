@@ -23,7 +23,7 @@ export const HELP_TOPICS: { q: string; a: string }[] = [
   },
   {
     q: 'The internet is down. Can I keep selling?',
-    a: 'Yes. Cash sales work offline and are saved on this device. They send automatically when the internet is back. M-Pesa requests to the customer's phone need the internet, so while offline take cash or type the M-Pesa code. Nothing is lost.',
+    a: 'Yes. Cash sales work offline and are saved on this device. They send automatically when the internet is back. M-Pesa requests to the customer\u2019s phone need the internet, so while offline take cash or type the M-Pesa code. Nothing is lost.',
   },
   {
     q: 'How do I cancel or correct a sale?',
