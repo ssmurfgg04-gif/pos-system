@@ -93,12 +93,16 @@ func (h *H) RecordCustomerPayment(c *gin.Context) {
 	var body struct {
 		AmountCents int64  `json:"amountCents" binding:"required"`
 		Note        string `json:"note"`
+		// "cash" (default, counted in this drawer) or "mpesa" with the
+		// customer's M-Pesa code (paid to the till, drawer untouched).
+		Method      string `json:"method"`
+		ReceiptCode string `json:"receiptCode"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		h.fail(c, 400, err.Error())
 		return
 	}
-	customer, err := h.svc(c).RecordCustomerPayment(id, body.AmountCents, body.Note, p)
+	customer, err := h.svc(c).RecordCustomerPaymentVia(id, body.AmountCents, body.Method, body.ReceiptCode, body.Note, p)
 	if err != nil {
 		h.mapErr(c, err)
 		return

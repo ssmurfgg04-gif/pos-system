@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"posapp/internal/auth"
@@ -415,8 +416,38 @@ func (s *Service) ReverseLedgerEntry(customerID, entryID int64, reason string, p
 // (walk-in partial payments). Reduces balance, never below zero tracking —
 // overpayments are rejected, not stored as credit.
 func (s *Service) RecordCustomerPayment(customerID, amountCents int64, note string, p *auth.Principal) (*models.Customer, error) {
+	return s.RecordCustomerPaymentVia(customerID, amountCents, "cash", "", note, p)
+}
+
+// RecordCustomerPaymentVia records a payment against a customer's tab,
+// saying how the money came in. "cash" (the default) went into this
+// drawer, so the shift close expects it. "mpesa" was paid to the shop's
+// till or paybill: the M-Pesa code goes on the ledger line (and may only
+// be used once) and the drawer is left alone.
+func (s *Service) RecordCustomerPaymentVia(customerID, amountCents int64, method, receiptCode, note string, p *auth.Principal) (*models.Customer, error) {
 	if amountCents <= 0 {
 		return nil, fmt.Errorf("payment amount must be positive")
+	}
+	method = strings.ToLower(strings.TrimSpace(method))
+	if method == "" {
+		method = "cash"
+	}
+	receiptCode = strings.ToUpper(strings.TrimSpace(receiptCode))
+	switch method {
+	case "cash":
+		receiptCode = ""
+	case "mpesa":
+		if !tabReceiptRe.MatchString(receiptCode) {
+			return nil, fmt.Errorf("%w: the M-Pesa code must be 10 letters and numbers", ErrInvalidInput)
+		}
+		code := "M-Pesa " + receiptCode
+		if n := strings.TrimSpace(note); n != "" {
+			note = code + ", " + n
+		} else {
+			note = code
+		}
+	default:
+		return nil, fmt.Errorf("%w: payment method must be cash or mpesa", ErrInvalidInput)
 	}
 	c, err := s.GetCustomer(customerID)
 	if err != nil {
@@ -430,6 +461,22 @@ func (s *Service) RecordCustomerPayment(customerID, amountCents int64, note stri
 		return nil, err
 	}
 	defer tx.Rollback()
+	if receiptCode != "" {
+		// One M-Pesa code pays once, whether it was used on a sale or on a tab.
+		var n int64
+		if err := tx.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM payments WHERE mpesa_receipt = ?`), receiptCode).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n == 0 {
+			if err := tx.QueryRow(s.db.Rebind(`SELECT COUNT(*) FROM customer_ledger WHERE kind = ? AND (note = ? OR note LIKE ?)`),
+				models.LedgerPayment, "M-Pesa "+receiptCode, "M-Pesa "+receiptCode+",%").Scan(&n); err != nil {
+				return nil, err
+			}
+		}
+		if n > 0 {
+			return nil, fmt.Errorf("%w: %s", ErrDuplicateReceipt, receiptCode)
+		}
+	}
 	// Balance move is GUARDED inside the tx: the pre-tx read (c.BalanceCents)
 	// cannot be trusted — two concurrent payments both passing a stale check
 	// could drive the balance negative. RowsAffected==0 means the payment
@@ -446,17 +493,23 @@ func (s *Service) RecordCustomerPayment(customerID, amountCents int64, note stri
 		-amountCents, 0, note, p.ID); err != nil {
 		return nil, err
 	}
-	// The cash went into this drawer: the shift close must expect it (v41).
-	if err := recordDrawerMoveTx(s, tx, p.ID, DrawerTabPayment, amountCents, fmt.Sprintf("customer %d", customerID)); err != nil {
-		return nil, err
+	// Cash went into this drawer: the shift close must expect it (v41).
+	// M-Pesa went to the till number, so the drawer count is unchanged.
+	if method == "cash" {
+		if err := recordDrawerMoveTx(s, tx, p.ID, DrawerTabPayment, amountCents, fmt.Sprintf("customer %d", customerID)); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	s.Audit(p.ID, p.Username, "CUSTOMER_PAYMENT", "customer", fmt.Sprint(customerID), fmt.Sprintf("%d", amountCents))
+	s.Audit(p.ID, p.Username, "CUSTOMER_PAYMENT", "customer", fmt.Sprint(customerID), fmt.Sprintf("%d %s", amountCents, method))
 	s.EmitLedger(customerID, models.LedgerPayment, -amountCents, 0, note)
 	return s.GetCustomer(customerID)
 }
+
+// tabReceiptRe is an M-Pesa transaction code: 10 capital letters/digits.
+var tabReceiptRe = regexp.MustCompile(`^[A-Z0-9]{10}$`)
 
 // RecordCustomerAdjustment is the escape hatch for corrections (bad debt
 // write-off, data fixes). Signed amount, audited, no limits applied.

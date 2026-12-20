@@ -3255,8 +3255,21 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!(cents > 0)) throw new ApiError(400, 'payment amount must be positive')
       if (!c.active) throw new ApiError(409, 'customer is inactive')
       if (cents > c.balanceCents) throw new ApiError(409, `overpayment: ${cents} against balance ${c.balanceCents}`)
-      postLedger(c.id, 0, 'payment', -cents, 0, String(body?.note || 'walk-in payment'), user.id)
-      audit(user.id, user.username, 'CUSTOMER_PAYMENT', 'customer', String(c.id), String(cents))
+      // v1.16 parity: cash (default) or an M-Pesa code paid to the till.
+      const method = String(body?.method || 'cash').toLowerCase()
+      let note = String(body?.note || '').trim()
+      if (method === 'mpesa') {
+        const code = String(body?.receiptCode || '').trim().toUpperCase()
+        if (!/^[A-Z0-9]{10}$/.test(code)) throw new ApiError(400, 'invalid input: the M-Pesa code must be 10 letters and numbers')
+        const used = d.ledger.some((e) => e.kind === 'payment' && (e.note === `M-Pesa ${code}` || String(e.note || '').startsWith(`M-Pesa ${code},`)))
+          || d.orders.some((o) => o.payments.some((pay) => pay.mpesaReceipt === code))
+        if (used) throw new ApiError(409, `receipt code already recorded: ${code}`)
+        note = note ? `M-Pesa ${code}, ${note}` : `M-Pesa ${code}`
+      } else if (method !== 'cash') {
+        throw new ApiError(400, 'invalid input: payment method must be cash or mpesa')
+      }
+      postLedger(c.id, 0, 'payment', -cents, 0, note || 'walk-in payment', user.id)
+      audit(user.id, user.username, 'CUSTOMER_PAYMENT', 'customer', String(c.id), `${cents} ${method}`)
       persist()
       return customerDTO(c) as T
     }
