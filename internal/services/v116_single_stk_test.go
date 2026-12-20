@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"posapp/internal/models"
+	"posapp/internal/mpesa"
 )
 
 // v1.16: one M-Pesa sale sent the prompt twice. Checkout pushed it, then
@@ -14,6 +15,7 @@ import (
 // Resend moments later leaves the live prompt alone.
 func TestV116CheckoutSendsOnePrompt(t *testing.T) {
 	f := newMoneyTill(t)
+	f.s.mock = mpesa.NewMock(0, 0)
 	f.s.Settings().Set("mpesa_env", "mock")
 	t.Setenv("ALLOW_MOCK_PAYMENTS", "true")
 	ctx := context.Background()
@@ -77,6 +79,7 @@ func TestV116CheckoutSendsOnePrompt(t *testing.T) {
 // M-Pesa sale completed flagged "check amount".
 func TestV116MockSaleIsNotFlagged(t *testing.T) {
 	f := newMoneyTill(t)
+	f.s.mock = mpesa.NewMock(0, 0)
 	f.s.Settings().Set("mpesa_env", "mock")
 	f.s.Settings().Set("mpesa_mock_delay_ms", "0")
 	t.Setenv("ALLOW_MOCK_PAYMENTS", "true")
