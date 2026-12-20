@@ -6,7 +6,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useToasts } from '../stores/toasts'
 import { useDialogs, type DialogRequest } from '../stores/dialogs'
-import { X, Check, AlertTriangle, Info, Package, Ellipsis, CalendarDays } from 'lucide-react'
+import { X, Check, AlertTriangle, Info, Ellipsis, CalendarDays } from 'lucide-react'
 import { fmtDayNum } from '../lib/when'
 
 // ---- Button ----
@@ -503,11 +503,18 @@ export function DateField({
 
 // ---- Empty / Spinner ----
 
-export function EmptyState({ icon, title, body, action }: { icon?: React.ReactNode; title: string; body?: string; action?: React.ReactNode }) {
+/** v1.16: one quiet empty state. Say what to do next and offer it as an
+ *  action; no icon box (the same grey box on 10 screens read as a template).
+ *  `icon` is still accepted so older callers compile, but not drawn. */
+export function EmptyState({ title, body, action }: { icon?: React.ReactNode; title: string; body?: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
-      <div className="w-14 h-14 rounded-card border border-line bg-surface-muted flex items-center justify-center text-ink-subtle mb-3" aria-hidden>
-        {icon ?? <Package size={24} strokeWidth={2.25} />}
+    <div className="py-10 px-6 text-center">
+      <p className="text-base font-semibold text-ink">{title}</p>
+      {body && <p className="text-sm text-ink-muted mt-1 max-w-sm mx-auto">{body}</p>}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  )
+}
       </div>
       <h3 className="font-bold text-ink">{title}</h3>
       {body && <p className="text-sm text-ink-muted mt-1 max-w-sm">{body}</p>}

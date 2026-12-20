@@ -15,7 +15,8 @@ import { packBaseMilli, packLabel, saleUnitsFor } from '../lib/packs'
 import { useCart } from '../stores/cart'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
-import { cartTotals, formatMoney, formatMoneyCompact, normalizePhoneKe, splitRemaining, redeemValueCents } from '../lib/money'
+import { cartTotals, formatMoney, formatMoneyCompact, normalizePhoneKe, quickCashAmounts, splitRemaining, redeemValueCents } from '../lib/money'
+import { plainError } from '../lib/errors'
 import { useT, t as tr } from '../lib/i18n'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import { Button, EmptyState, Field, Input, MoneyInput, Spinner, StatusPill, Modal } from './ui'
@@ -711,7 +712,8 @@ export function CheckoutRail({
     )
   }
 
-  const quick = [tenderDue, 100000, 200000, 500000, 1000000]
+  // v1.16: the next notes above the total (it offered KES 1,000 on a 1,550 sale).
+  const quick = quickCashAmounts(tenderDue)
 
   return (
     <div className="h-full flex flex-col">
@@ -1032,7 +1034,7 @@ function PaymentForm(props: {
   const codeOk = isMpesaCode(offlineCode)
   const tiles: { key: Method; label: string; sub: string; icon: React.ReactNode; enabled: boolean }[] = [
     { key: 'mpesa', label: t('pay.mpesa'), sub: manualMode || !online ? 'Type the code' : 'Prompt on phone', icon: <Smartphone size={17} strokeWidth={2.25} />, enabled: true },
-    { key: 'cash', label: t('pay.cash'), sub: 'Exact / change', icon: <Banknote size={17} strokeWidth={2.25} />, enabled: true },
+    { key: 'cash', label: t('pay.cash'), sub: 'Shows the change', icon: <Banknote size={17} strokeWidth={2.25} />, enabled: true },
   ]
 
   const chargeDisabled =
@@ -1066,7 +1068,7 @@ function PaymentForm(props: {
   return (
     <div className="space-y-2.5">
       {/* Payment method tiles */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${tiles.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {tiles.map((t) => (
           <button
             key={t.key}
@@ -1080,11 +1082,11 @@ function PaymentForm(props: {
                 : 'border-line-strong bg-surface hover:bg-surface-muted'
             } ${!t.enabled ? 'opacity-40 cursor-not-allowed' : ''}`}
           >
-            <span className={`flex items-center gap-1.5 text-[13px] font-bold ${method === t.key ? 'text-brand' : 'text-ink'}`}>
+            <span className={`flex items-center gap-1.5 text-sm font-semibold ${method === t.key ? 'text-brand' : 'text-ink'}`}>
               {t.icon}
               {t.label}
             </span>
-            <span className="block text-[13px] md:text-[11px] text-ink-subtle mt-0.5">{t.sub}</span>
+            <span className="block text-sm text-ink-subtle mt-0.5">{t.sub}</span>
           </button>
         ))}
       </div>
@@ -1232,22 +1234,12 @@ function PaymentForm(props: {
               <button
                 key={i}
                 onClick={() => setReceived(q)}
-                className="min-h-10 text-[12px] font-bold bg-surface border border-line rounded-input hover:bg-surface-muted active:bg-surface-muted"
+                className="min-h-10 px-1 text-sm font-semibold whitespace-nowrap tabular bg-surface border border-line rounded-input hover:bg-surface-muted active:bg-surface-muted"
               >
                 {i === 0 ? 'Exact' : formatMoneyCompact(q)}
               </button>
             ))}
           </div>
-          {change !== null && (
-            <div className={`rounded-input border p-3 flex justify-between items-baseline ${change < 0 ? 'bg-danger-bg border-danger-text/30' : 'bg-paid-bg border-paid-text/30'}`}>
-              <span className={`font-bold text-sm ${change < 0 ? 'text-danger-text' : 'text-paid-text'}`}>
-                {change < 0 ? 'Still owed' : 'Change'}
-              </span>
-              <span className={`font-extrabold text-2xl tabular ${change < 0 ? 'text-danger-text' : 'text-paid-text'}`}>
-                {formatMoney(Math.abs(change))}
-              </span>
-            </div>
-          )}
         </>
       ) : method === 'tab' || method === 'credit' || splitNeedsCustomer ? (
         <>
@@ -1414,6 +1406,18 @@ function PaymentForm(props: {
       {/* Charge — sticks to the bottom of the sheet so it is always in
           reach on a phone, however long the form above gets. */}
       <div className="sticky bottom-0 -mx-1 px-1 pt-2 pb-1 bg-shell-edge z-10">
+      {/* v1.16: the change sits with the Charge button, so the button can
+          never cover it. */}
+        {!splitMode && method === 'cash' && change !== null && (
+          <div className={`mb-2 rounded-input border p-3 flex justify-between items-baseline ${change < 0 ? 'bg-danger-bg border-danger-text/30' : 'bg-paid-bg border-paid-text/30'}`}>
+            <span className={`font-semibold text-base ${change < 0 ? 'text-danger-text' : 'text-paid-text'}`}>
+              {change < 0 ? 'Still owed' : 'Change'}
+            </span>
+            <span className={`font-bold text-2xl tabular ${change < 0 ? 'text-danger-text' : 'text-paid-text'}`}>
+              {formatMoney(Math.abs(change))}
+            </span>
+          </div>
+          )}
       <Button
         variant="primary"
         size="lg"
@@ -2046,5 +2050,8 @@ function friendlyCheckoutError(msg?: string): string {
   if (m.includes('not enough store credit')) return 'The customer does not have enough store credit. Take the rest in cash or M-Pesa.'
   if (m.includes('not enough loyalty points') || m.includes('points value too small')) return 'Not enough points for this sale. Use fewer points.'
   if (m.includes('permission')) return 'Your account is not allowed to do this. Ask the owner.'
-  return msg as string
+  if (m.includes('active m-pesa session') || m.includes('moments ago')) return 'The customer’s phone already shows an M-Pesa prompt. Ask them to finish or cancel it, then send again.'
+  // v1.16: anything else goes through the shared plain-sentence mapping
+  // instead of showing raw server text.
+  return plainError(msg as string, tr('pay.failed'))
 }

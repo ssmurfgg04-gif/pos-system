@@ -127,7 +127,7 @@ export async function flushQueue(): Promise<FlushSummary> {
           if (q && (q.attempts || 0) + 1 === MAX_FLUSH_ATTEMPTS) {
             toast.error(
               `A sale could not be sent after ${MAX_FLUSH_ATTEMPTS} tries`,
-              'It is still saved on this phone and will keep trying. Tell the owner.',
+              'It is still saved on this device and will keep trying. Tell the owner.',
             )
           }
         }

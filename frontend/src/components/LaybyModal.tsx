@@ -8,6 +8,7 @@ import { useCart } from '../stores/cart'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
 import { laybyCartProblem, laybyMinDeposit } from '../lib/layby'
+import { errText } from '../lib/errors'
 import { Button, Field, Input, Modal, MoneyInput, Select, Spinner } from './ui'
 
 export function LaybyModal({
@@ -33,6 +34,10 @@ export function LaybyModal({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // v1.16: a new walk-in can be added here instead of leaving the sale.
+  const [newName, setNewName] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [adding, setAdding] = useState(false)
 
   const minDeposit = laybyMinDeposit(totals.total, pct)
   const problem = laybyCartProblem(cart.lines, discountCents)
@@ -65,6 +70,35 @@ export function LaybyModal({
     return () => window.clearTimeout(t)
   }, [open, query, customer])
 
+  const startAdd = () => {
+    const q = query.trim()
+    const looksLikePhone = /^[+\d\s]{7,}$/.test(q)
+    setNewName(looksLikePhone ? '' : q)
+    setNewPhone(looksLikePhone ? q : '')
+    setAdding(true)
+  }
+
+  const addCustomer = async () => {
+    if (busy) return
+    setError('')
+    if (!newName.trim()) return setError('Type the customer’s name.')
+    if (newPhone.replace(/\D/g, '').length < 9) return setError('Type the customer’s phone number, for reminders about the balance.')
+    setBusy(true)
+    try {
+      const c = await api.post<Customer>('/api/v1/customers', {
+        name: newName.trim(), phone: newPhone.trim(), email: '', notes: 'added at lay-by', creditLimitCents: 0, priceTier: 'retail',
+      })
+      if (c) {
+        setCustomer(c)
+        setAdding(false)
+      }
+    } catch (e: any) {
+      setError(errText(e) || 'Could not add the customer.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const save = async () => {
     if (busy) return
     setError('')
@@ -86,7 +120,7 @@ export function LaybyModal({
       })
       onCreated(l)
     } catch (e: any) {
-      setError(e?.message || 'Could not open the lay-by')
+      setError(errText(e) || 'Could not open the lay-by.')
     } finally {
       setBusy(false)
     }
@@ -108,21 +142,33 @@ export function LaybyModal({
         {problem && <p role="alert" className="text-danger-text text-sm font-semibold">{problem}</p>}
         <Field label="Customer">
           {customer ? (
-            <div className="flex items-center justify-between rounded-input border-2 border-line px-3 py-2">
+            <div className="flex items-center justify-between rounded-input border border-line px-3 py-2">
               <span className="font-semibold text-ink">{customer.name}<span className="text-ink-muted font-normal"> · {customer.phone}</span></span>
-              <button className="text-[12px] font-semibold text-ink-muted hover:text-ink" onClick={() => setCustomer(null)}>Change</button>
+              <button className="text-sm font-semibold text-ink-muted hover:text-ink" onClick={() => setCustomer(null)}>Change</button>
+            </div>
+          ) : adding ? (
+            <div className="space-y-2 rounded-input border border-line p-3">
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Customer name" aria-label="New customer name" autoFocus />
+              <Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="Phone, 07XX XXX XXX" inputMode="tel" aria-label="New customer phone" />
+              <div className="flex gap-2 justify-end">
+                <Button variant="ghost" size="sm" onClick={() => setAdding(false)} disabled={busy}>Back</Button>
+                <Button variant="secondary" size="sm" onClick={addCustomer} disabled={busy}>Add customer</Button>
+              </div>
             </div>
           ) : (
             <>
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or phone" autoFocus />
               <div className="mt-1 max-h-40 overflow-y-auto">
                 {options.map((c) => (
-                  <button key={c.id} onClick={() => setCustomer(c)} className="block w-full text-left px-2 py-1.5 rounded hover:bg-surface-2 text-[13px]">
+                  <button key={c.id} onClick={() => setCustomer(c)} className="block w-full text-left px-2 py-1.5 rounded hover:bg-surface-2 text-sm">
                     {c.name} <span className="text-ink-muted">{c.phone}</span>
                   </button>
                 ))}
-                {options.length === 0 && <p className="text-xs text-ink-subtle px-2 py-1">No customer found. Add them on the Customers page.</p>}
+                {options.length === 0 && <p className="text-sm text-ink-subtle px-2 py-1">No customer with that name or phone.</p>}
               </div>
+              <button type="button" onClick={startAdd} className="mt-1 text-sm font-semibold text-brand hover:underline">
+                + Add a new customer
+              </button>
             </>
           )}
         </Field>

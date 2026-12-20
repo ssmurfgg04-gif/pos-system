@@ -44,3 +44,16 @@ describe('loyalty redemption mirrors services.Checkout (M7)', () => {
     expect(redeemValueCents(0, 100000, 100, 50)).toBe(0)
   })
 })
+
+describe('quickCashAmounts (v1.16)', () => {
+  it('offers the exact amount then notes above the total, never below it', async () => {
+    const { quickCashAmounts } = await import('./money')
+    expect(quickCashAmounts(155000)).toEqual([155000, 160000, 200000, 500000, 1000000])
+    for (const t of [155000, 70000, 1234567, 100000]) {
+      const q = quickCashAmounts(t)
+      expect(q[0]).toBe(t)
+      expect(q.slice(1).every((v) => v > t)).toBe(true)
+    }
+    expect(quickCashAmounts(100000)).toEqual([100000, 110000, 120000, 150000, 200000])
+  })
+})
