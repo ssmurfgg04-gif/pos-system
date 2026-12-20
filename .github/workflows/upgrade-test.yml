@@ -1,0 +1,89 @@
+name: Upgrade test to v1.16 (throwaway, not for merge)
+
+on:
+  push:
+    branches: [ci/upgrade-test-v116]
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        from: [v1.15.0, v1.14.1]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: new
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.from }}
+          path: old
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: new/go.mod
+      - name: Build a ${{ matrix.from }} till with sales
+        env:
+          UPGRADE_DB: ${{ runner.temp }}/till.db
+        run: |
+          mkdir -p old/frontend/dist && touch old/frontend/dist/index.html
+          cp new/upgradetest/old_seed_test.go.txt old/internal/services/zz_upgrade_seed_test.go
+          cd old && go test ./internal/services/ -run '^TestUpgradeSeedOld$' -count=1 -v
+          cp "$UPGRADE_DB" "$RUNNER_TEMP/till-binary.db"
+          cp "$UPGRADE_DB.facts.json" "$RUNNER_TEMP/till-binary.db.facts.json"
+      - name: Upgrade it with v1.16 and check old sales and new parts
+        env:
+          UPGRADE_DB: ${{ runner.temp }}/till.db
+        run: |
+          mkdir -p new/frontend/dist && touch new/frontend/dist/index.html
+          cp new/upgradetest/new_check_test.go.txt new/internal/services/zz_upgrade_check_test.go
+          cd new && go test ./internal/services/ -run '^TestUpgradeCheckNew$' -count=1 -v
+      - name: Boot the v1.16 binary on the old database
+        run: |
+          cd new && go build -o ledgerpos-new.exe .
+          DB_PATH="$RUNNER_TEMP/till-binary.db" PORT=3999 MDNS_ENABLED=false ./ledgerpos-new.exe serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          pid=$!
+          ok=0
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3999/api/v1/health; then ok=1; break; fi
+            sleep 1
+          done
+          tail -20 "$RUNNER_TEMP/serve.log"
+          kill $pid 2>/dev/null || true
+          if [ "$RUNNER_OS" = "Windows" ]; then taskkill //F //IM ledgerpos-new.exe >/dev/null 2>&1 || true; fi
+          sleep 2
+          [ "$ok" = 1 ] || { echo "the new binary did not answer on the old database"; exit 1; }
+          python3 - <<'PY'
+          import json, os, sqlite3
+          path = os.environ["RUNNER_TEMP"] + "/till-binary.db"
+          facts = json.load(open(path + ".facts.json"))
+          db = sqlite3.connect(path)
+          v = db.execute("select max(version) from schema_migrations").fetchone()[0]
+          n = db.execute("select count(*) from orders").fetchone()[0]
+          s = db.execute("select coalesce(sum(total_cents),0) from orders").fetchone()[0]
+          print("binary upgraded schema to", v, "orders", n, "sales", s)
+          assert v == 52 and n == facts["orders"] and s == facts["sales"], (v, n, s, facts)
+          PY
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile every till target
+        run: |
+          mkdir -p frontend/dist && touch frontend/dist/index.html
+          GOOS=windows GOARCH=amd64 go build -o /tmp/w.exe .
+          GOOS=darwin GOARCH=arm64 go build -o /tmp/m .
+          GOOS=darwin GOARCH=amd64 go build -o /tmp/mi .
+          GOOS=linux GOARCH=amd64 go build -o /tmp/l .
+          GOOS=linux GOARCH=arm64 go build -o /tmp/la .
+          GOOS=linux GOARCH=arm GOARM=7 go build -o /tmp/l7 .
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -o /tmp/an . || echo "::warning::android/arm64 Go build did not compile"
+          ls -la /tmp/w.exe /tmp/m /tmp/mi /tmp/l /tmp/la /tmp/l7

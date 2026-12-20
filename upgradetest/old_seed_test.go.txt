@@ -1,0 +1,85 @@
+package services
+
+// Copied into an old (v1.15.0 or v1.14.1) checkout by the upgrade-test workflow: builds a
+// till database the way that version writes it, with real sales on it.
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"testing"
+
+	"posapp/internal/auth"
+	"posapp/internal/database"
+	"posapp/internal/models"
+	"posapp/internal/printer"
+	"posapp/internal/settings"
+)
+
+func TestUpgradeSeedOld(t *testing.T) {
+	path := os.Getenv("UPGRADE_DB")
+	db, err := database.Open("sqlite", path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := settings.New(db)
+	s := &Service{db: db, settings: st, appVersion: "old", printer: printer.NewWorker(db, st)}
+	db.Exec(`INSERT INTO roles (name) VALUES ('Cashier')`)
+	db.Exec(`INSERT INTO users (username, role_id) SELECT 'cash1', id FROM roles WHERE name='Cashier'`)
+	db.Exec(`INSERT INTO categories (name, slug) VALUES ('C', 'c')`)
+	db.Exec(`INSERT INTO products (sku, name, category_id, price_cents, stock_qty_milli) SELECT 'SKU-U1', 'U1', id, 60000, 50000 FROM categories LIMIT 1`)
+	var prod, user, role int64
+	db.QueryRow(`SELECT id FROM products WHERE sku='SKU-U1'`).Scan(&prod)
+	db.QueryRow(`SELECT id FROM users WHERE username='cash1'`).Scan(&user)
+	db.QueryRow(`SELECT id FROM roles WHERE name='Cashier'`).Scan(&role)
+	p := &auth.Principal{ID: user, Username: "cash1", RoleID: role, RoleName: "Cashier", Active: true,
+		Permissions: map[string]bool{"payments.apply_discount": true}}
+	cust, err := s.CreateCustomer("Upgrade Customer", "0711000111", "", "", 500000, "retail", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.OpenShift(p, 5000); err != nil {
+		t.Fatal(err)
+	}
+	disc, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
+		Items: []models.CheckoutItem{{ProductID: prod, QtyMilli: 2000}}, PaymentMethod: models.MethodCash,
+		ClientUUID: "ut-disc", DiscountCents: 20000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateReturn(models.CreateReturnRequest{OrderID: disc.ID, Method: models.RefundCash,
+		Lines: []models.CreateReturnLine{{OrderItemID: disc.Items[0].ID, QtyMilli: 500}}}, p); err != nil {
+		t.Fatal(err)
+	}
+	tab, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
+		Items: []models.CheckoutItem{{ProductID: prod, QtyMilli: 1000}}, PaymentMethod: models.MethodAccount,
+		CustomerID: cust.ID, ClientUUID: "ut-tab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if _, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
+			Items: []models.CheckoutItem{{ProductID: prod, QtyMilli: 1000}}, PaymentMethod: models.MethodCash,
+			ClientUUID: "ut-cash-" + string(rune('a'+i))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	facts := map[string]int64{"disc": disc.ID, "discItem": disc.Items[0].ID, "tab": tab.ID, "cust": cust.ID,
+		"user": user, "role": role, "prod": prod}
+	for k, q := range map[string]string{
+		"orders": `SELECT COUNT(*) FROM orders`, "payments": `SELECT COUNT(*) FROM payments`,
+		"returns": `SELECT COUNT(*) FROM returns`, "items": `SELECT COUNT(*) FROM order_items`,
+		"sales": `SELECT COALESCE(SUM(total_cents),0) FROM orders`, "stock": `SELECT stock_qty_milli FROM products WHERE sku='SKU-U1'`,
+	} {
+		var n int64
+		db.QueryRow(q).Scan(&n)
+		facts[k] = n
+	}
+	raw, _ := json.Marshal(facts)
+	os.WriteFile(path+".facts.json", raw, 0o644)
+	t.Logf("old till: %s", raw)
+}
