@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "ok": true,
+  "body": {
+    "id": 1,
+    "userId": 1,
+    "userName": "System Admin",
+    "openingFloatCents": 200000,
+    "expectedCents": 0,
+    "countedCents": 0,
+    "varianceCents": 0,
+    "openedAt": "2026-12-20T07:36:26Z",
+    "closedAt": ""
+  }
+}

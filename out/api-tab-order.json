@@ -1,0 +1,63 @@
+{
+  "id": 3,
+  "number": "ORD202612200003",
+  "status": "PENDING",
+  "subtotalCents": 55000,
+  "discountCents": 0,
+  "discountLabel": "",
+  "pointsRedeemed": 0,
+  "taxCents": 7586,
+  "totalCents": 55000,
+  "taxPercent": 16,
+  "taxIncluded": true,
+  "cashierId": 1,
+  "customerPhone": "",
+  "cashierName": "System Admin",
+  "customerName": "",
+  "customerId": 1,
+  "note": "",
+  "clientUuid": "web-mxvj9k3u-l4jp98tx",
+  "discrepancy": false,
+  "createdAt": "2026-12-20T07:37:17.325Z",
+  "paidAt": "",
+  "voidedAt": "",
+  "voidReason": "",
+  "deviceId": "dev-runnervmee2he-6152edc9",
+  "items": [
+    {
+      "id": 4,
+      "productId": 10,
+      "name": "Canvas Tote Bag",
+      "sku": "AC-003",
+      "qtyMilli": 1000,
+      "unitPriceCents": 55000,
+      "lineTotalCents": 55000,
+      "costCents": 28000,
+      "taxType": "B",
+      "taxRate": 16,
+      "taxCents": 7586,
+      "paidCents": 55000
+    }
+  ],
+  "payments": [
+    {
+      "id": 5,
+      "orderId": 0,
+      "method": "account",
+      "mode": "",
+      "amountCents": 55000,
+      "status": "PENDING",
+      "phone": "",
+      "email": "",
+      "mpesaReceipt": "",
+      "resultDesc": "",
+      "discrepancy": false,
+      "createdAt": "2026-12-20T07:37:17.325Z",
+      "completedAt": ""
+    }
+  ],
+  "assignedToId": 0,
+  "notifiedAt": "",
+  "buyerPin": "",
+  "invoiceNumber": ""
+}
