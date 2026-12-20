@@ -332,8 +332,8 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	// firewall prompt must never take the till down; the owner can
 	// always read the code aloud as before.
 	// v1.17: on a Windows desktop till, the network listener and the mDNS
-	// announcement only start once the till is part of a team (two or
-	// more tills). They are what makes Windows show its firewall popup on
+	// announcement only start once a second till is on this till's team
+	// roster. They are what makes Windows show its firewall popup on
 	// first start, and a one-till shop has no sibling to talk to. A
 	// cashier pressing Cancel there also left Windows blocking the app
 	// for good. Server/appliance mode keeps announcing from the start
@@ -369,16 +369,18 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 			startLAN()
 		} else {
 			go func() {
+				wait := 20 * time.Second
 				for {
-					if _, _, ok := defSvc.PublicSyncIdentity(); ok {
-						startLAN()
-						return
-					}
 					select {
 					case <-ctx.Done():
 						return
-					case <-time.After(30 * time.Second):
+					case <-time.After(wait):
 					}
+					if siblings, _ := defSvc.HasSiblingTills(); siblings {
+						startLAN()
+						return
+					}
+					wait = 5 * time.Minute
 				}
 			}()
 		}

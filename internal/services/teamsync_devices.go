@@ -384,3 +384,26 @@ func (s *Service) TeamSyncUseCloud() error {
 }
 
 // TeamSyncLoop runs until ctx closes, syncing every interval when enabled.
+
+// HasSiblingTills reports whether another, not revoked till is on this
+// till's team roster (v1.17). The Windows desktop till starts its LAN
+// listener only then: on a one-till shop it would only make Windows show
+// a firewall popup for a link with nobody to talk to. Every till gets a
+// cloud team on first start, so having a team is not the signal; a second
+// till on it is. ok=false when the roster couldn't be read.
+func (s *Service) HasSiblingTills() (siblings, ok bool) {
+	c, cok := s.syncConfig()
+	if !cok || c == nil || c.device == "" {
+		return false, false
+	}
+	devices, err := c.fetchDevices(s)
+	if err != nil {
+		return false, false
+	}
+	for _, d := range devices {
+		if d.DeviceID != c.device && !d.ThisDevice && !d.Revoked {
+			return true, true
+		}
+	}
+	return false, true
+}
