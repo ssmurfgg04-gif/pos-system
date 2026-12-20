@@ -6,7 +6,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useToasts } from '../stores/toasts'
 import { useDialogs, type DialogRequest } from '../stores/dialogs'
-import { X, Check, AlertTriangle, Info, Package } from 'lucide-react'
+import { X, Check, AlertTriangle, Info, Package, MoreHorizontal, CalendarDays } from 'lucide-react'
+import { fmtDayNum } from '../lib/when'
 
 // ---- Button ----
 
@@ -226,11 +227,13 @@ export function MoneyInput({
 
 // ---- StatusPill (text + dot, never color-only) ----
 
-export type PillStatus = 'paid' | 'pending' | 'void' | 'danger' | 'info' | 'queued' | 'progress' | 'ready' | 'delivered'
+export type PillStatus = 'paid' | 'pending' | 'review' | 'void' | 'danger' | 'info' | 'queued' | 'progress' | 'ready' | 'delivered'
 
 const pillMap: Record<PillStatus, { label: string; cls: string }> = {
   paid: { label: 'Paid', cls: 'bg-paid-bg text-paid-text' },
   pending: { label: 'Pending', cls: 'bg-pending-bg text-pending-text' },
+  // Amber: money came in but something needs a look (amount mismatch).
+  review: { label: 'Check amount', cls: 'bg-pending-bg text-pending-text' },
   void: { label: 'Voided', cls: 'bg-void-bg text-void-text' },
   danger: { label: 'Failed', cls: 'bg-danger-bg text-danger-text' },
   info: { label: 'Info', cls: 'bg-info-bg text-info-text' },
@@ -241,7 +244,7 @@ const pillMap: Record<PillStatus, { label: string; cls: string }> = {
 }
 
 const pillDot: Record<PillStatus, string> = {
-  paid: 'bg-paid-text', pending: 'bg-pending-text', void: 'bg-void-text',
+  paid: 'bg-paid-text', pending: 'bg-pending-text', review: 'bg-pending-text', void: 'bg-void-text',
   danger: 'bg-danger-text', info: 'bg-info-text', queued: 'bg-void-text',
   progress: 'bg-pending-text', ready: 'bg-paid-text', delivered: 'bg-void-text',
 }
@@ -281,16 +284,16 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
 
 // ---- Tabs ----
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; icon?: React.ReactNode }[]; value: T; onChange: (t: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange, compact = false }: { tabs: { key: T; label: string; icon?: React.ReactNode }[]; value: T; onChange: (t: T) => void; compact?: boolean }) {
   return (
-    <div role="tablist" className="flex gap-1 p-1 bg-surface-muted rounded-input overflow-x-auto">
+    <div role="tablist" className={`flex gap-1 p-1 bg-surface-muted rounded-input overflow-x-auto ${compact ? 'shrink-0' : ''}`}>
       {tabs.map((t) => (
         <button
           key={t.key}
           role="tab"
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
-          className={`min-h-9 px-3.5 rounded-[7px] text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+          className={`${compact ? 'min-h-9 px-2.5' : 'min-h-9 px-3.5'} rounded-[7px] text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
             value === t.key ? 'bg-surface text-ink shadow-brutal-sm' : 'text-ink-muted hover:text-ink'
           }`}
         >
@@ -299,6 +302,202 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
         </button>
       ))}
     </div>
+  )
+}
+
+// ---- RowMenu (one "More" button per table row) ----
+// Secondary row actions live here so a row keeps a single visible button.
+// The menu is position:fixed so a table's overflow box never clips it.
+
+export interface RowMenuItem {
+  label: string
+  onSelect: () => void
+  danger?: boolean
+  disabled?: boolean
+  /** Shown as the item's tooltip, e.g. why it is disabled. */
+  hint?: string
+}
+
+export function RowMenu({
+  items,
+  label = 'More',
+  ariaLabel,
+}: {
+  items: (RowMenuItem | false | null | undefined)[]
+  label?: string
+  /** Names the row for screen readers: "More actions for Wanjiku". */
+  ariaLabel?: string
+}) {
+  const shown = items.filter(Boolean) as RowMenuItem[]
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<React.CSSProperties>({})
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+
+  const close = (refocus = true) => {
+    setOpen(false)
+    if (refocus) btnRef.current?.focus()
+  }
+
+  const toggle = () => {
+    if (open) return close()
+    const r = btnRef.current?.getBoundingClientRect()
+    if (r) {
+      const right = Math.max(8, window.innerWidth - r.right)
+      const roomBelow = window.innerHeight - r.bottom
+      const estimate = shown.length * 44 + 12
+      setPos(roomBelow < estimate && r.top > roomBelow
+        ? { position: 'fixed', right, bottom: window.innerHeight - r.top + 4 }
+        : { position: 'fixed', right, top: r.bottom + 4 })
+    }
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')
+    first?.focus()
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const t = e.target as Node
+      if (menuRef.current?.contains(t) || btnRef.current?.contains(t)) return
+      close(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close() }
+    }
+    const onScroll = (e: Event) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      close(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown)
+    document.addEventListener('keydown', onKey, true)
+    window.addEventListener('resize', onScroll)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+      document.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('resize', onScroll)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const els = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])]
+    if (els.length === 0) return
+    const i = els.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length].focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length].focus() }
+    else if (e.key === 'Home') { e.preventDefault(); els[0].focus() }
+    else if (e.key === 'End') { e.preventDefault(); els[els.length - 1].focus() }
+    else if (e.key === 'Tab') close(false)
+  }
+
+  if (shown.length === 0) return null
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={ariaLabel}
+        onClick={toggle}
+        className="inline-flex items-center gap-1 min-h-11 md:min-h-9 px-2.5 rounded-input border border-transparent text-sm font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink whitespace-nowrap"
+      >
+        <MoreHorizontal size={16} strokeWidth={2.25} aria-hidden />
+        {label}
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          onKeyDown={onMenuKey}
+          style={pos}
+          className="z-50 min-w-44 py-1 bg-surface border border-line rounded-input shadow-brutal text-left"
+        >
+          {shown.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              disabled={it.disabled}
+              title={it.hint}
+              onClick={() => { close(); it.onSelect() }}
+              className={`block w-full text-left px-3 min-h-11 md:min-h-9 text-sm whitespace-nowrap hover:bg-surface-muted focus:bg-surface-muted focus:outline-none disabled:opacity-55 ${it.danger ? 'text-danger-text' : 'text-ink'}`}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+// ---- DateField (day-first date picker) ----
+// The native date input renders mm/dd/yyyy on US-locale browsers. This
+// keeps the native picker (value stays YYYY-MM-DD) but shows the chosen
+// day as dd/mm/yyyy on a button that opens it.
+
+export function DateField({
+  value,
+  onChange,
+  label,
+  placeholder,
+  min,
+  max,
+  className = '',
+}: {
+  value: string
+  onChange: (v: string) => void
+  /** Accessible name, also used for the native input ("From date"). */
+  label: string
+  /** Text on the button while no date is chosen. */
+  placeholder?: string
+  min?: string
+  max?: string
+  className?: string
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  const shown = fmtDayNum(value)
+  const openPicker = () => {
+    const el = ref.current as (HTMLInputElement & { showPicker?: () => void }) | null
+    if (!el) return
+    try {
+      if (el.showPicker) { el.showPicker(); return }
+    } catch { /* not allowed here: fall back to focusing the input */ }
+    el.focus()
+    el.click()
+  }
+  return (
+    <span className={`relative inline-flex ${className}`}>
+      <input
+        ref={ref}
+        type="date"
+        aria-label={label}
+        tabIndex={-1}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 w-full h-full opacity-0 pointer-events-none"
+      />
+      <button
+        type="button"
+        onClick={openPicker}
+        aria-label={`${label}: ${shown || 'not set'}`}
+        className="relative inline-flex items-center gap-1.5 min-h-9 px-2 rounded-input text-sm tabular whitespace-nowrap text-ink hover:bg-surface-muted"
+      >
+        <CalendarDays size={15} strokeWidth={2.25} className="text-ink-muted" aria-hidden />
+        {shown || <span className="text-ink-subtle">{placeholder ?? 'dd/mm/yyyy'}</span>}
+      </button>
+    </span>
   )
 }
 
