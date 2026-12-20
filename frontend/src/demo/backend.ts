@@ -815,6 +815,7 @@ const ALLOWED_KEYS = new Set([
   'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
   'scale_labels_enabled', 'scale_label_formats', 'scale_label_price_decimals', 'scale_port', 'scale_baud', 'scale_request',
   'layby_min_deposit_pct',
+  'modules_off',
 ])
 
 function isSecretKey(k: string) {
@@ -836,6 +837,7 @@ function brandingDTO() {
     till_number: s.till_number || '',
     paybill_number: s.paybill_number || '',
     mpesa_env: s.mpesa_env || 'mock',
+    modules_off: s.modules_off || '',
   }
 }
 
@@ -912,6 +914,9 @@ function demoScaleConfig(d: DemoDB): ScaleConfig {
 
 const DEMO_SCALE_PORT = /^(COM[1-9][0-9]?|\/dev\/(ttyUSB[0-9]{1,2}|ttyACM[0-9]{1,2}|ttyS[0-9]{1,2}|serial\/by-id\/[A-Za-z0-9._:+-]{1,120}))$/
 
+/** v1.16: mirror of settings.OptionalModules. */
+const DEMO_MODULES = new Set(['quotes', 'design', 'laybys', 'transfers', 'promotions', 'time', 'books'])
+
 /** Mirror of settings.validScaleSetting. */
 function demoScaleSettingError(k: string, v: string): string | null {
   switch (k) {
@@ -921,6 +926,10 @@ function demoScaleSettingError(k: string, v: string): string | null {
     case 'scale_baud': return ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].includes(v) ? null : 'the scale speed must be one of 1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200'
     case 'scale_request': return v.length > 16 ? 'the scale request is at most 16 characters' : null
     case 'layby_min_deposit_pct': return /^\d{1,2}$/.test(v) ? null : 'the lay-by deposit must be a percent from 0 to 99'
+    case 'modules_off': {
+      const bad = v.split(',').map((x) => x.trim()).find((x) => x && !DEMO_MODULES.has(x))
+      return v === '' || (bad === undefined && !v.split(',').some((x) => !x.trim())) ? null : `unknown module "${bad ?? ''}": the modules you can switch off are quotes, design, laybys, transfers, promotions, time and books`
+    }
   }
   return null
 }
