@@ -188,3 +188,18 @@ export function redeemValueCents(points: number, totalCents: number, pointCents 
   if (r > cap) r = pc > 0 ? cap - (cap % pc) : cap
   return Math.max(0, r)
 }
+
+/** v1.16: quick-cash buttons for a cash sale: the exact amount, then the
+ *  next amounts a customer is likely to hand over (rounded up to a note,
+ *  then 1,000s), all above the total. A KES 1,550 sale offers Exact,
+ *  1,600, 2,000, 5,000, 10,000; it never offers less than the total. */
+export function quickCashAmounts(totalCents: number, count = 4): number[] {
+  const total = Math.max(0, Math.round(totalCents))
+  const steps = [10000, 20000, 50000, 100000, 200000, 500000, 1000000] // KES 100 .. 10,000
+  const next = new Set<number>()
+  for (const s of steps) {
+    const v = Math.ceil(total / s) * s
+    if (v > total) next.add(v)
+  }
+  return [total, ...[...next].sort((a, b) => a - b).slice(0, count)]
+}

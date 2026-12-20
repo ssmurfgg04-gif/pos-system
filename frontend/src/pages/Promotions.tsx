@@ -5,8 +5,9 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { Megaphone, Pause, Play, Plus, Send, Settings2, UserX, X } from 'lucide-react'
 import { PromoAudience, PromoCampaign, PromoRecipient, PromoSegment } from '../lib/v112'
 
@@ -45,9 +46,8 @@ export function Promotions() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Promotions"
-        sub="Offers by SMS or WhatsApp to customers who agreed to receive them."
+      <PageHeader title="Promotions"
+        subtitle="Offers by SMS or WhatsApp to customers who agreed to receive them."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setOptOut(true)}><UserX size={15} aria-hidden />Opt someone out</Button>
@@ -55,8 +55,8 @@ export function Promotions() {
             <Button variant="primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden />New promotion</Button>
           </div>
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         {!list ? <div className="py-10 flex justify-center"><Spinner /></div> : list.length === 0 ? (
           <EmptyState icon={<Megaphone size={24} />} title="No promotions yet"
             body="Mark customers who agree to offers (Customers → edit → 'OK to send offers'), then create a promotion." />
@@ -64,13 +64,13 @@ export function Promotions() {
           <Table head={['Name', 'Channel', 'Status', 'Sent', 'Failed', 'Left', 'Created']}>
             {list.map((c) => (
               <tr key={c.id} className="cursor-pointer hover:bg-surface-muted" onClick={() => setDetail(c.id)}>
-                <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-[12px] text-danger-text">{c.lastError}</span>}</td>
-                <td className="px-3 py-2.5 uppercase text-[12px] font-bold text-ink-muted">{c.channel}</td>
+                <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-xs text-danger-text">{c.lastError}</span>}</td>
+                <td className="px-3 py-2.5 uppercase text-xs font-semibold text-ink-muted">{c.channel}</td>
                 <td className="px-3 py-2.5">{pill(c)}</td>
                 <td className="px-3 py-2.5 tabular">{c.sent}/{c.total}</td>
-                <td className="px-3 py-2.5 tabular">{c.failed || '—'}</td>
-                <td className="px-3 py-2.5 tabular">{c.pending || '—'}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-subtle">{c.createdAt.slice(0, 10)} by {c.createdBy}</td>
+                <td className="px-3 py-2.5 tabular">{c.failed || '-'}</td>
+                <td className="px-3 py-2.5 tabular">{c.pending || '-'}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{c.createdAt.slice(0, 10)} by {c.createdBy}</td>
               </tr>
             ))}
           </Table>
@@ -140,11 +140,11 @@ function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: (id: nu
         </details>
         {aud && (
           <div className="bg-surface-muted rounded-input px-3 py-2.5 text-sm">
-            <p className="font-bold text-ink">{aud.count} customer(s) will get it{channel === 'sms' ? ` · ${aud.segments} SMS each (${aud.count * aud.segments} SMS in total)` : ''}</p>
+            <p className="font-semibold text-ink">{aud.count} customer(s) will get it{channel === 'sms' ? ` · ${aud.segments} SMS each (${aud.count * aud.segments} SMS in total)` : ''}</p>
             {aud.noConsent > 0 && <p className="text-ink-muted">{aud.noConsent} matching customer(s) have not agreed to offers and are left out.</p>}
             {aud.badPhone > 0 && <p className="text-ink-muted">{aud.badPhone} have no valid Kenyan mobile number.</p>}
-            <p className="text-[12px] text-ink-subtle mt-2">Preview:</p>
-            <pre className="whitespace-pre-wrap text-[13px] text-ink font-sans">{aud.previewBody}</pre>
+            <p className="text-xs text-ink-subtle mt-2">Preview:</p>
+            <pre className="whitespace-pre-wrap text-sm text-ink font-sans">{aud.previewBody}</pre>
           </div>
         )}
         {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
@@ -169,8 +169,18 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
     return () => clearInterval(t)
   }, [c?.status])
   const act = async (action: 'start' | 'pause' | 'resume' | 'cancel') => {
-    if (action === 'start' && c && !window.confirm(`Send "${c.name}" to ${c.total} customer(s) now?`)) return
-    if (action === 'cancel' && !window.confirm('Cancel? Messages not sent yet will not go.')) return
+    if (action === 'start' && c && !(await askConfirm({
+      title: `Send "${c.name}" now?`,
+      body: `It goes to ${c.total} customer(s).`,
+      confirmLabel: 'Send now',
+    }))) return
+    if (action === 'cancel' && !(await askConfirm({
+      title: 'Cancel this promotion?',
+      body: 'Messages not sent yet will not go.',
+      confirmLabel: 'Cancel promotion',
+      cancelLabel: 'Keep sending',
+      danger: true,
+    }))) return
     setBusy(true)
     try {
       setC(await api.post<PromoCampaign>(`/api/v1/promotions/${id}/${action}`))
@@ -197,14 +207,14 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
           {!c.providerSet && <p className="text-sm text-pending-text font-semibold">Set up {c.channel === 'sms' ? 'SMS' : 'WhatsApp'} sending first (Sending setup).</p>}
           {c.quietNow && c.status === 'sending' && <p className="text-sm text-ink-muted">Quiet hours now: sending resumes in the morning.</p>}
           {c.lastError && <p className="text-sm text-danger-text font-semibold">{c.lastError}</p>}
-          <pre className="whitespace-pre-wrap text-[13px] bg-surface-muted rounded-input px-3 py-2 font-sans">{c.body}</pre>
+          <pre className="whitespace-pre-wrap text-sm bg-surface-muted rounded-input px-3 py-2 font-sans">{c.body}</pre>
           <Table head={['Customer', 'Phone', 'Status', '']}>
             {rcp.slice(0, 300).map((r) => (
               <tr key={r.phone}>
-                <td className="px-3 py-2 text-[13px]">{r.name}</td>
-                <td className="px-3 py-2 text-[13px] tabular">{r.phone}</td>
-                <td className="px-3 py-2 text-[12px] font-bold uppercase text-ink-muted">{r.status}</td>
-                <td className="px-3 py-2 text-[12px] text-danger-text">{r.error}</td>
+                <td className="px-3 py-2 text-sm">{r.name}</td>
+                <td className="px-3 py-2 text-sm tabular">{r.phone}</td>
+                <td className="px-3 py-2 text-xs font-semibold text-ink-muted capitalize">{r.status}</td>
+                <td className="px-3 py-2 text-xs text-danger-text">{r.error}</td>
               </tr>
             ))}
           </Table>

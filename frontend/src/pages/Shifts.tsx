@@ -7,7 +7,7 @@ import { t } from '../lib/i18n'
 import { useNet } from '../offline/heartbeat'
 import { api, Shift, ShiftReport } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, MoneyInput, Modal, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
 import { useApproval } from '../components/ApprovalPrompt'
 import { cleanCounts, Counts, countTotalCents, DENOMINATIONS } from '../lib/cashup'
 import { centsToAmount, formatMoney } from '../lib/money'
@@ -15,6 +15,7 @@ import { toast } from '../stores/toasts'
 import { onWsEvent } from '../ws/client'
 import { Coins, FileText } from 'lucide-react'
 import { fmtDate, fmtDateTime, fmtTime } from '../lib/when'
+import { errText } from '../lib/errors'
 
 export function Shifts() {
   const { user } = useAuth()
@@ -32,7 +33,7 @@ export function Shifts() {
       const all = await api.get<Shift[]>('/api/v1/shifts')
       setHistory(all)
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => {
@@ -48,7 +49,7 @@ export function Shifts() {
       setReport({ rep, loading: false })
     } catch (e: any) {
       setReport(null)
-      toast.error('Report failed', e?.message)
+      toast.error('Report failed', errText(e))
     }
   }
 
@@ -56,9 +57,8 @@ export function Shifts() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Cash drawer shift"
-        sub={current ? `Opened ${fmtTime(current.openedAt)}` : 'No open shift'}
+      <PageHeader title="Cash drawer shift"
+        subtitle={current ? `Opened ${fmtTime(current.openedAt)}` : 'No open shift'}
         actions={
           <div className="flex items-center gap-2">
             {current && (
@@ -73,7 +73,8 @@ export function Shifts() {
             )}
           </div>
         }
-      >
+      />
+      <Card>
         {current ? (
           <div className="grid grid-cols-3 gap-3">
             <Stat label={t('shift.startCash')} value={formatMoney(current.openingFloatCents)} />
@@ -105,24 +106,24 @@ export function Shifts() {
           <Table head={['When', 'Who', 'Cash at start', 'Expected', 'Counted', 'Short / over', 'Status', 'Report']}>
             {(tab === 'mine' ? shown.filter((s) => s.userId === user?.id) : shown).map((s) => (
               <tr key={s.id}>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">
+                <td className="px-3 py-2.5 text-sm text-ink-muted">
                   {fmtDate(s.openedAt)}
-                  <span className="text-ink-subtle block text-[11px]">
+                  <span className="text-ink-subtle block text-xs">
                     {fmtTime(s.openedAt)}
                     {s.closedAt && ` → ${fmtTime(s.closedAt)}`}
                   </span>
                 </td>
-                <td className="px-3 py-2.5 text-[13px] font-semibold text-ink">{s.userName}</td>
+                <td className="px-3 py-2.5 text-sm font-semibold text-ink">{s.userName}</td>
                 <td className="px-3 py-2.5 tabular text-ink-muted">{centsToAmount(s.openingFloatCents)}</td>
-                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.expectedCents) : ', '}</td>
-                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.countedCents) : ', '}</td>
+                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.expectedCents) : '-'}</td>
+                <td className="px-3 py-2.5 tabular text-ink-muted">{s.closedAt ? centsToAmount(s.countedCents) : '-'}</td>
                 <td className="px-3 py-2.5">
                   {s.closedAt ? (
-                    <span className={`font-bold tabular text-[13px] ${s.varianceCents === 0 ? 'text-paid-text' : Math.abs(s.varianceCents) > 10000 ? 'text-danger-text' : 'text-pending-text'}`}>
+                    <span className={`font-bold tabular text-sm ${s.varianceCents === 0 ? 'text-paid-text' : Math.abs(s.varianceCents) > 10000 ? 'text-danger-text' : 'text-pending-text'}`}>
                       {s.varianceCents > 0 ? '+' : ''}{centsToAmount(s.varianceCents)}
                     </span>
                   ) : (
-                    <span className="text-ink-subtle">,</span>
+                    <span className="text-sm text-ink-subtle whitespace-nowrap">Not closed yet</span>
                   )}
                 </td>
                 <td className="px-3 py-2.5">
@@ -131,10 +132,10 @@ export function Shifts() {
                 <td className="px-3 py-2.5">
                   <button
                     onClick={() => openReport(s.id)}
-                    className="text-[12px] font-bold text-brand hover:underline"
-                    title={s.closedAt ? 'Day closed' : 'Today so far'}
+                    className="text-sm font-semibold text-brand hover:underline whitespace-nowrap"
+                    title={s.closedAt ? 'End-of-day report (Z report) for this shift' : 'Report for this shift so far (X report)'}
                   >
-                    {s.closedAt ? 'Z' : 'X'}
+                    {s.closedAt ? 'Z report' : 'X report'}
                   </button>
                 </td>
               </tr>
@@ -162,9 +163,9 @@ export function Shifts() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-surface-muted border-2 border-line rounded-input p-3 text-center">
-      <p className="text-[11px] uppercase font-bold text-ink-muted">{label}</p>
-      <p className="font-black text-ink tabular text-lg mt-0.5">{value}</p>
+    <div className="bg-surface-muted border border-line rounded-input p-3 text-center">
+      <p className="text-sm font-semibold text-ink-muted">{label}</p>
+      <p className="font-bold text-ink tabular text-xl mt-0.5">{value}</p>
     </div>
   )
 }
@@ -178,10 +179,10 @@ function ShiftReportModal({ report, loading, onClose }: { report: ShiftReport | 
       {loading || !report ? (
         <div className="py-10 flex justify-center"><Spinner /></div>
       ) : (
-        <div className="space-y-3 text-[13px]">
+        <div className="space-y-3 text-sm">
           <div className="flex items-center justify-between text-ink-muted">
             <span className="font-semibold">{report.shift.userName}</span>
-            <span className="text-[12px]">
+            <span className="text-xs">
               {fmtDateTime(report.shift.openedAt)}
               {report.shift.closedAt && <> → {fmtTime(report.shift.closedAt)}</>}
             </span>
@@ -214,7 +215,7 @@ function ShiftReportModal({ report, loading, onClose }: { report: ShiftReport | 
             )}
           </div>
           {report.open && (
-            <p className="text-[13px] text-ink-subtle">
+            <p className="text-sm text-ink-subtle">
               Nothing is final yet. Count the cash when you close the day; the numbers are then saved.
             </p>
           )}
@@ -247,7 +248,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: () => voi
       toast.success('Shift opened', `Cash at start ${formatMoney(float)}`)
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -293,7 +294,7 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
       toast.success(t('shift.dayClosed'), v === 0 ? t('shift.exact') : v < 0 ? t('shift.short', { amount: centsToAmount(-v) }) : t('shift.over', { amount: centsToAmount(v) }))
       onDone()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -308,23 +309,23 @@ function CloseModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => v
         </Button>
       </>
     }>
-      {!useNet.getState().online && <p role="status" className="text-pending-text text-[13px] font-semibold mb-2">{t('shift.offlineWarn')}</p>}
-      <p className="text-[13px] text-ink-muted mb-2">Started with {formatMoney(shift.openingFloatCents)}. We add the cash sales to know what should be there.</p>
+      {!useNet.getState().online && <p role="status" className="text-pending-text text-sm font-semibold mb-2">{t('shift.offlineWarn')}</p>}
+      <p className="text-sm text-ink-muted mb-2">Started with {formatMoney(shift.openingFloatCents)}. We add the cash sales to know what should be there.</p>
       <Tabs
         value={byNotes ? 'notes' : 'total'}
         onChange={(v) => setByNotes(v === 'notes')}
         tabs={[{ key: 'notes' as const, label: 'Count notes and coins' }, { key: 'total' as const, label: 'Type the total' }]}
       />
       {byNotes ? (
-        <div className="grid grid-cols-2 gap-2 mt-3" aria-label="Notes and coins">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 mt-3" aria-label="Notes and coins">
           {DENOMINATIONS.map((d) => (
-            <label key={d.value} className="flex items-center gap-2 text-[13px]">
-              <span className="w-20 tabular text-ink">KES {d.value.toLocaleString()}</span>
-              <span aria-hidden className="text-ink-subtle">×</span>
+            <label key={d.value} className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="shrink-0 w-20 tabular text-ink whitespace-nowrap">KES {d.value.toLocaleString()}</span>
+              <span aria-hidden className="shrink-0 text-ink-subtle">×</span>
               <Input
                 aria-label={`How many ${d.value} shilling ${d.kind}s`}
                 inputMode="numeric"
-                className="w-20"
+                className="min-w-0 flex-1"
                 value={counts[String(d.value)] ? String(counts[String(d.value)]) : ''}
                 onChange={(e) => setCounts({ ...counts, [String(d.value)]: Number(e.target.value.replace(/\D/g, '').slice(0, 6)) || 0 })}
               />

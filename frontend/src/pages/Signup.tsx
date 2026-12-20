@@ -48,11 +48,11 @@ export function Signup() {
       <div className="w-full max-w-sm">
         <form
           onSubmit={submit}
-          className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5 space-y-4"
+          className="bg-surface border border-line-strong rounded-card p-5 space-y-4"
         >
           <div>
-            <h1 className="font-black text-xl text-ink">Open a new shop</h1>
-            <p className="text-[13px] text-ink-muted mt-0.5">Your own database, your own login, nobody sees anyone else's shop.</p>
+            <h1 className="font-bold text-xl text-ink">Open a new shop</h1>
+            <p className="text-sm text-ink-muted mt-0.5">Your own database, your own login, nobody sees anyone else's shop.</p>
           </div>
           <Field label="Username">
             <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required placeholder="e.g. wanjiku" />

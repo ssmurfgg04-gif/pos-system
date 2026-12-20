@@ -5,13 +5,18 @@ import { usePosSearch } from '../stores/search'
 import { navigate } from '../lib/router'
 import { Spinner, Modal } from './ui'
 import { useT, type MsgKey } from '../lib/i18n'
+import { parseModulesOff, type ModuleId } from '../lib/modules'
 import { OfflineBar } from './OfflineBar'
 import { LanguageSwitch } from './LanguageSwitch'
 import { startHeartbeat, flushQueue } from '../offline/heartbeat'
 import { connectWs, disconnectWs, onWsEvent, onWsReconnect } from '../ws/client'
 import { toast } from '../stores/toasts'
+import { isOwnSale } from '../lib/ownSales'
+import { askConfirm, askText } from '../stores/dialogs'
 import { useNet } from '../offline/heartbeat'
 import { backendMode, isDemoSync, getDesktopStatus, api, type DesktopStatus, setToken } from '../lib/api'
+import { BrandMark } from './BrandMark'
+import { firstName, initials, shopName } from '../lib/brand'
 import {
   ShoppingCart, ReceiptText, Palette, Package, Coins, BarChart3, Users, Settings,
   LogOut, RefreshCw, FlaskConical, Power, PowerOff, BookUser, Truck, Search, AlertTriangle, FileText, LifeBuoy, Wallet,
@@ -19,7 +24,7 @@ import {
 } from 'lucide-react'
 
 // Phone bottom bar (< 768px): the four places a shop uses all day. The
-// rest of NAV lives behind "More". Desktop keeps its rail unchanged.
+// rest of the menu lives behind "More" (switched-off modules hidden).
 const BOTTOM: { to: string; key: MsgKey; perm: string; icon: typeof ShoppingCart }[] = [
   { to: '/', key: 'nav.sell', perm: 'pos.sell', icon: ShoppingCart },
   { to: '/orders', key: 'nav.salesToday', perm: 'orders.view', icon: ReceiptText },
@@ -29,31 +34,78 @@ const BOTTOM: { to: string; key: MsgKey; perm: string; icon: typeof ShoppingCart
 // Nav items: shown strictly by permission (server enforces regardless).
 // Lucide icons (shadcn's icon set) — no emoji anywhere in the chrome.
 // perm '' = visible to every signed-in user (the Help page is operational
-// knowledge, not a privilege).
-const NAV: { to: string; label: string; perm: string; icon: typeof ShoppingCart }[] = [
-  { to: '/', label: 'Sell', perm: 'pos.sell', icon: ShoppingCart },
-  { to: '/orders', label: 'Orders', perm: 'orders.view', icon: ReceiptText },
-  { to: '/quotes', label: 'Quotes', perm: 'quotes.view', icon: FileText },
-  { to: '/laybys', label: 'Lay-by', perm: 'pos.sell', icon: PackageCheck },
-  { to: '/customers', label: 'Customers', perm: 'customers.view', icon: BookUser },
-  { to: '/design', label: 'Design', perm: 'design.view', icon: Palette },
-  { to: '/inventory', label: 'Inventory', perm: 'products.view', icon: Package },
-  { to: '/suppliers', label: 'Suppliers', perm: 'suppliers.view', icon: Truck },
-  { to: '/shifts', label: 'Shifts', perm: 'shifts.manage', icon: Coins },
-  { to: '/time', label: 'Time', perm: '', icon: Clock },
-  { to: '/transfers', label: 'Transfers', perm: 'transfers.manage', icon: ArrowRightLeft },
-  { to: '/reports', label: 'Reports', perm: 'reports.view', icon: BarChart3 },
-  { to: '/mpesa-check', label: 'M-Pesa check', perm: 'payments.reconcile', icon: ShieldCheck },
-  { to: '/expenses', label: 'Expenses', perm: 'expenses.view', icon: Wallet },
-  { to: '/books', label: 'Books', perm: 'accounting.export', icon: BookOpen },
-  { to: '/promotions', label: 'Promotions', perm: 'marketing.send', icon: Megaphone },
-  { to: '/users', label: 'People', perm: 'users.manage', icon: Users },
-  { to: '/settings', label: 'Settings', perm: 'settings.manage', icon: Settings },
-  { to: '/help', label: 'Help', perm: '', icon: LifeBuoy },
+// knowledge, not a privilege). `module` marks an optional module the owner
+// can switch off in Settings (v1.16, shop setting modules_off); switching
+// one off only hides it from the menu.
+type NavItem = { to: string; label: string; perm: string; icon: typeof ShoppingCart; module?: ModuleId }
+
+// v1.16: the desktop rail is grouped. A group with no heading sits at the
+// bottom of the rail (Settings, Help).
+const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
+  {
+    heading: 'Sell',
+    items: [
+      { to: '/', label: 'Sell', perm: 'pos.sell', icon: ShoppingCart },
+      { to: '/orders', label: 'Orders', perm: 'orders.view', icon: ReceiptText },
+      { to: '/quotes', label: 'Quotes', perm: 'quotes.view', icon: FileText, module: 'quotes' },
+      { to: '/laybys', label: 'Lay-by', perm: 'pos.sell', icon: PackageCheck, module: 'laybys' },
+    ],
+  },
+  {
+    heading: 'Stock',
+    items: [
+      { to: '/inventory', label: 'Inventory', perm: 'products.view', icon: Package },
+      { to: '/suppliers', label: 'Suppliers', perm: 'suppliers.view', icon: Truck },
+      { to: '/transfers', label: 'Transfers', perm: 'transfers.manage', icon: ArrowRightLeft, module: 'transfers' },
+      { to: '/design', label: 'Design', perm: 'design.view', icon: Palette, module: 'design' },
+    ],
+  },
+  {
+    heading: 'Money',
+    items: [
+      { to: '/shifts', label: 'Shifts', perm: 'shifts.manage', icon: Coins },
+      { to: '/mpesa-check', label: 'M-Pesa check', perm: 'payments.reconcile', icon: ShieldCheck },
+      { to: '/expenses', label: 'Expenses', perm: 'expenses.view', icon: Wallet },
+      { to: '/books', label: 'Books', perm: 'accounting.export', icon: BookOpen, module: 'books' },
+      { to: '/reports', label: 'Reports', perm: 'reports.view', icon: BarChart3 },
+    ],
+  },
+  {
+    heading: 'People',
+    items: [
+      { to: '/customers', label: 'Customers', perm: 'customers.view', icon: BookUser },
+      { to: '/users', label: 'People', perm: 'users.manage', icon: Users },
+      { to: '/time', label: 'Time', perm: '', icon: Clock, module: 'time' },
+      { to: '/promotions', label: 'Promotions', perm: 'marketing.send', icon: Megaphone, module: 'promotions' },
+    ],
+  },
+  {
+    heading: '',
+    items: [
+      { to: '/settings', label: 'Settings', perm: 'settings.manage', icon: Settings },
+      { to: '/help', label: 'Help', perm: '', icon: LifeBuoy },
+    ],
+  },
 ]
 
-// Desktop composition: 72px header on top; below it a dark 190px navigation
-// rail (light workspace starts after it) — the POS adds the 430px checkout
+// The rail goes icon-only (64px) on the Sell screen and below 1280px, so a
+// 1024px touch till keeps room for the products next to the cart.
+const WIDE_RAIL_QUERY = '(min-width: 1280px)'
+function useWideViewport() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(WIDE_RAIL_QUERY).matches)
+  useEffect(() => {
+    const mq = window.matchMedia?.(WIDE_RAIL_QUERY)
+    if (!mq) return
+    const on = () => setWide(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+// Desktop composition: 72px header on top; below it a dark navigation rail,
+// 190px with labels or 64px icon-only (light workspace starts after it) — the POS adds the 430px checkout
 // rail on the right. The zones never collapse or overlap at desktop sizes.
 export function AppShell({ current, children }: { current: string; children: React.ReactNode }) {
   const { user, logout } = useAuth()
@@ -96,8 +148,11 @@ export function AppShell({ current, children }: { current: string; children: Rea
     getDesktopStatus().then((d) => { if (mounted) setDesk(d) }).catch(() => undefined)
     const off = onWsEvent('SETTINGS_UPDATED', () => useBranding.getState().load())
     const offPaid = onWsEvent('ORDER_PAID', (o: any) => {
-      // Another terminal completed a sale — surface it.
-      toast.success(`Order ${o?.number} paid`)
+      // Another terminal completed a sale: surface it. The notice can beat
+      // this screen's own checkout answer, so wait a moment before deciding.
+      window.setTimeout(() => {
+        if (!isOwnSale(o?.number)) toast.success(`Order ${o?.number} paid`)
+      }, 1500)
     })
     const offOffline = onWsEvent('ORDER_CREATED', () => undefined)
     // Socket back after a gap: pages may have missed broadcasts — tell them
@@ -126,14 +181,23 @@ export function AppShell({ current, children }: { current: string; children: Rea
   const canQuit = !!(desk?.desktop && (desk as { platform?: string }).platform !== 'android' && user?.permissions.includes('settings.manage'))
   const quitApp = async () => {
     if (stopping) return
-    if (!window.confirm(`Quit ${branding.app_name || 'the app'}? The local app and its server will stop, your data is saved on this machine.`)) return
+    if (!(await askConfirm({
+      title: `Quit ${branding.app_name || 'the app'}?`,
+      body: 'The local app and its server will stop. Your data is saved on this machine.',
+      confirmLabel: 'Quit',
+    }))) return
     setStopping(true)
     try { await api.post('/api/v1/system/quit') } catch { /* server is going away, expected */ }
     logout()
     disconnectWs()
   }
 
-  const items = NAV.filter((n) => !n.perm || user?.permissions.includes(n.perm))
+  const modulesOff = parseModulesOff(branding.modules_off)
+  const visible = (n: NavItem) => (!n.perm || !!user?.permissions.includes(n.perm)) && !(n.module && modulesOff.has(n.module))
+  const groups = NAV_GROUPS.map((g) => ({ heading: g.heading, items: g.items.filter(visible) })).filter((g) => g.items.length > 0)
+  const items = groups.flatMap((g) => g.items)
+  const wide = useWideViewport()
+  const compact = current === '/' || !wide
   const tr = useT()
   const [moreOpen, setMoreOpen] = useState(false)
   const bottom = BOTTOM.filter((n) => !n.perm || user?.permissions.includes(n.perm))
@@ -157,27 +221,22 @@ export function AppShell({ current, children }: { current: string; children: Rea
       {updateNote && (
         <button
           onClick={() => navigate('/settings')}
-          className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-[13px] font-bold text-pending-text text-center hover:underline"
+          className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-sm font-semibold text-pending-text text-center hover:underline"
         >
-          Update {updateNote.latest} is ready, install it in Settings → System
+          Update {updateNote.latest} is ready. Install it in Settings, System.
         </button>
       )}
       {/* Header, 72px, logo left, global search centered, status right */}
       <header className="bg-surface border-b border-line h-[72px] px-2 sm:px-4 flex items-center gap-2 sm:gap-4 shrink-0 overflow-hidden">
-        <div className="flex items-center gap-2.5 min-w-0 w-auto max-w-52 shrink">
-          {branding.brand_logo_url ? (
-            <img src={branding.brand_logo_url} alt="" className="w-9 h-9 rounded-input object-contain bg-surface border border-line shrink-0" />
-          ) : (
-            <div className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white font-black text-lg shrink-0">
-              {(branding.store_name || branding.app_name || 'P').slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <div className="hidden sm:block min-w-0">
-            <p className="text-ink font-bold text-sm truncate leading-tight">
-              {branding.store_name || branding.app_name}
+        <div className="flex items-center gap-2.5 min-w-0 w-auto max-w-52 md:max-w-96 shrink">
+          {/* Logo, or the LedgerPOS wordmark. On a phone with no logo the
+              shop's own name is the more useful thing to show. */}
+          <BrandMark className={!branding.brand_logo_url && shopName(branding) ? 'hidden sm:inline' : ''} />
+          {shopName(branding) && (
+            <p className="min-w-0 text-ink font-semibold text-sm truncate leading-tight" title={shopName(branding)}>
+              {shopName(branding)}
             </p>
-            <p className="text-ink-subtle text-[13px] md:text-[11px] leading-tight truncate">{branding.app_name}</p>
-          </div>
+          )}
         </div>
         {shops && shops.length > 1 && (
           <select
@@ -200,7 +259,14 @@ export function AppShell({ current, children }: { current: string; children: Rea
                   toast.error('Switch failed', first?.message)
                   return
                 }
-                const password = window.prompt(`Enter your password for ${name}`)
+                const password = await askText({
+                  title: `Switch to ${name}`,
+                  body: `Enter your password to open ${name}.`,
+                  label: 'Password',
+                  password: true,
+                  required: true,
+                  confirmLabel: 'Switch shop',
+                })
                 if (!password) {
                   e.target.value = user?.shopId || ''
                   return
@@ -213,7 +279,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                 }
               }
             }}
-            className="hidden sm:block min-h-9 px-2 rounded-input bg-surface text-ink text-[12px] font-semibold border border-line-strong"
+            className="hidden sm:block min-h-9 px-2 rounded-input bg-surface text-ink text-xs font-semibold border border-line-strong"
             title="Switch shop"
           >
             {shops.map((s) => (
@@ -234,19 +300,19 @@ export function AppShell({ current, children }: { current: string; children: Rea
               onKeyDown={(e) => { if (e.key === 'Enter') navigate('/') }}
               placeholder="Search products…"
               aria-label="Search products"
-              className="w-full min-h-10 pl-9 pr-3 bg-surface-muted border border-line rounded-input text-ink text-[13px] placeholder:text-ink-subtle focus:outline-none focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-1"
+              className="w-full min-h-10 pl-9 pr-3 bg-surface-muted border border-line rounded-input text-ink text-sm placeholder:text-ink-subtle focus:outline-none focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-1"
             />
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 ml-auto">
-          <span className="hidden lg:block text-[12.5px] font-semibold text-ink-muted tabular whitespace-nowrap" title="Local time">
+          <span className="hidden lg:block text-xs font-semibold text-ink-muted tabular whitespace-nowrap" title="Local time">
             {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
           {demo && (
             <span
-              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-[13px] md:text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-              title="Demo sandbox, a deliberately reduced playground (data lives in your browser only, 3 sample roles). The real app enforces the full role model."
+              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              title="Demo: data stays in this browser and there are 3 sample roles. The real app has the full role model."
             >
               <FlaskConical size={12} aria-hidden />
               Demo sandbox
@@ -260,7 +326,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                   ? `${net.pending} offline sale(s) queued, ${net.failed} hit errors and will keep retrying. Click to sync now.`
                   : 'Sync queued offline sales'
               }
-              className={`min-h-9 px-2.5 rounded-input text-[12px] font-bold border inline-flex items-center gap-1.5 ${
+              className={`min-h-9 px-2.5 rounded-input text-xs font-semibold border inline-flex items-center gap-1.5 ${
                 net.failed > 0
                   ? 'bg-danger-bg text-danger-text border-danger-text/40'
                   : 'bg-pending-bg text-pending-text border-pending-text/40'
@@ -272,9 +338,21 @@ export function AppShell({ current, children }: { current: string; children: Rea
             </button>
           )}
           <div className="hidden md:flex flex-col items-end leading-tight mr-1">
-            <span className="text-ink text-[13px] font-bold">{user?.fullName || user?.username}</span>
-            <span className="text-ink-subtle text-[13px] md:text-[11px]">{user?.roleName}</span>
+            <span className="text-ink text-sm font-semibold">{user?.fullName || user?.username}</span>
+            <span className="text-ink-subtle text-sm">{user?.roleName}</span>
           </div>
+          {/* Phones: who is signed in, as a first name (or initials when long). */}
+          {user && (
+            <span
+              className="md:hidden max-w-24 truncate text-sm font-semibold text-ink"
+              title={`${user.fullName || user.username}, ${user.roleName}`}
+            >
+              {(() => {
+                const f = firstName(user.fullName) || user.username
+                return f.length > 10 ? initials(user.fullName || user.username) : f
+              })()}
+            </span>
+          )}
           <button
             onClick={doLogout}
             className="min-h-11 min-w-11 md:min-h-10 md:min-w-10 rounded-input text-ink-muted hover:text-ink hover:bg-surface-muted flex items-center justify-center"
@@ -299,34 +377,59 @@ export function AppShell({ current, children }: { current: string; children: Rea
       <OfflineBar />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
-        {/* Dark slim navigation rail, 190px at desktop; below lg a horizontally
+        {/* Dark navigation rail at desktop: grouped with headings at 190px,
+            or icon-only at 64px (Sell screen, or below 1280px) with thin
+            dividers between the groups. Below lg it is a horizontally
             scrolling strip ABOVE the content (the wrapper stacks as a column —
             as a row, the unshrinkable strip pushed the page ~1000px wide) */}
         <nav
           ref={navRef}
-          className="bg-sidebar hidden md:flex lg:flex-col items-center lg:items-stretch gap-1 p-2 lg:p-2.5 w-full lg:w-[190px] shrink-0 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden"
+          className={`bg-sidebar hidden md:flex lg:flex-col items-center lg:items-stretch gap-1 p-2 w-full shrink-0 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden ${
+            compact ? 'lg:w-16' : 'lg:w-[190px] lg:p-2.5'
+          }`}
           aria-label="Main"
         >
-          {items.map((n) => {
-            const Icon = n.icon
-            const isActive = active(n.to)
-            return (
-              <button
-                key={n.to}
-                onClick={() => navigate(n.to)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`min-h-11 lg:min-h-12 px-3 lg:px-3.5 rounded-input text-[13.5px] font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-2.5 relative ${
-                  isActive
-                    ? 'bg-sidebar-raised text-sidebar-ink'
-                    : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-raised'
-                }`}
-              >
-                {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 hidden lg:block w-1 h-6 rounded-pill bg-brand" aria-hidden />}
-                <Icon size={17} strokeWidth={2.25} aria-hidden />
-                {n.label}
-              </button>
-            )
-          })}
+          {groups.map((g, gi) => (
+            <div
+              key={g.heading || 'bottom'}
+              role="group"
+              aria-label={g.heading || 'Settings and help'}
+              className={`flex lg:flex-col items-center lg:items-stretch gap-1 shrink-0 ${g.heading ? '' : 'lg:mt-auto'}`}
+            >
+              {(compact || !g.heading) && gi > 0 && (
+                <span className="shrink-0 bg-sidebar-line w-px h-6 mx-1 lg:w-auto lg:h-px lg:mx-1 lg:my-1" aria-hidden />
+              )}
+              {!compact && g.heading && (
+                <p className={`hidden lg:block px-3.5 pb-1 text-xs font-semibold text-sidebar-muted ${gi > 0 ? 'pt-3' : 'pt-1'}`} aria-hidden>
+                  {g.heading}
+                </p>
+              )}
+              {g.items.map((n) => {
+                const Icon = n.icon
+                const isActive = active(n.to)
+                return (
+                  <button
+                    key={n.to}
+                    onClick={() => navigate(n.to)}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={compact ? n.label : undefined}
+                    title={compact ? n.label : undefined}
+                    className={`min-h-11 lg:min-h-12 rounded-input text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center relative shrink-0 focus-visible:outline-2 focus-visible:outline-sidebar-ink focus-visible:-outline-offset-2 ${
+                      compact ? 'min-w-11 lg:min-w-12 justify-center px-0' : 'gap-2.5 px-3 lg:px-3.5'
+                    } ${
+                      isActive
+                        ? 'bg-sidebar-raised text-sidebar-ink'
+                        : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-raised'
+                    }`}
+                  >
+                    {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 hidden lg:block w-1 h-6 rounded-pill bg-brand" aria-hidden />}
+                    <Icon size={compact ? 20 : 17} strokeWidth={2.25} aria-hidden />
+                    {compact ? <span className="sr-only">{n.label}</span> : n.label}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Content canvas, light workspace, full bleed at desktop */}
@@ -345,7 +448,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
               key={n.to}
               onClick={() => navigate(n.to)}
               aria-current={on ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold ${on ? 'text-brand' : 'text-ink-muted'}`}
+              className={`flex flex-col items-center justify-center gap-0.5 text-sm font-semibold ${on ? 'text-brand' : 'text-ink-muted'}`}
             >
               <Icon size={22} strokeWidth={2.25} aria-hidden />
               {tr(n.key)}
@@ -355,7 +458,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
         <button
           onClick={() => setMoreOpen(true)}
           aria-haspopup="dialog"
-          className={`flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold ${moreItems.some((n) => active(n.to)) ? 'text-brand' : 'text-ink-muted'}`}
+          className={`flex flex-col items-center justify-center gap-0.5 text-sm font-semibold ${moreItems.some((n) => active(n.to)) ? 'text-brand' : 'text-ink-muted'}`}
         >
           <Menu size={22} strokeWidth={2.25} aria-hidden />
           {tr('nav.more')}
@@ -371,7 +474,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                 key={n.to}
                 onClick={() => { setMoreOpen(false); navigate(n.to) }}
                 aria-current={active(n.to) ? 'page' : undefined}
-                className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
+                className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-base font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
               >
                 <Icon size={18} strokeWidth={2.25} aria-hidden />
                 {n.label}
@@ -380,7 +483,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
           })}
           <button
             onClick={() => { setMoreOpen(false); doLogout() }}
-            className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
+            className="min-h-14 px-3 rounded-input border border-line bg-surface text-ink text-base font-semibold inline-flex items-center gap-2.5 hover:bg-surface-muted"
           >
             <LogOut size={18} strokeWidth={2.25} aria-hidden />
             Log out
@@ -391,11 +494,11 @@ export function AppShell({ current, children }: { current: string; children: Rea
       {/* Desktop app stopped, safe-to-close takeover */}
       {stopping && (
         <div className="fixed inset-0 z-70 bg-shell flex items-center justify-center p-4" role="status">
-          <div className="bg-surface border border-line rounded-card shadow-brutal p-6 max-w-sm w-full text-center">
+          <div className="bg-surface border border-line rounded-card p-6 max-w-sm w-full text-center">
             <div className="w-12 h-12 mx-auto rounded-input bg-surface-muted border border-line flex items-center justify-center mb-3 text-ink-subtle">
               <PowerOff size={22} aria-hidden />
             </div>
-            <h2 className="text-ink font-bold text-lg">
+            <h2 className="text-ink font-semibold text-xl">
               {branding.app_name || 'The app'} has stopped
             </h2>
             <p className="text-ink-muted text-sm mt-1.5">

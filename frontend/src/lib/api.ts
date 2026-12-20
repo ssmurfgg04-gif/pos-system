@@ -294,6 +294,8 @@ export interface PinUser {
 export interface Category { id: number; name: string; slug: string; productCount?: number }
 
 export interface Product {
+  /** v1.16: a photo was uploaded (older servers omit it). */
+  hasImage?: boolean
   id: number
   sku: string
   barcode: string
@@ -473,6 +475,10 @@ export interface Payment {
   email?: string
   mpesaReceipt: string
   resultDesc: string
+  /** The STK prompt for this leg already reached the provider (v1.16). */
+  promptSent?: boolean
+  /** Cash handed over on a cash leg (0 = not recorded); change = tendered - amount. */
+  tenderedCents?: number
   discrepancy: boolean
   createdAt: string
   completedAt: string
@@ -583,6 +589,9 @@ export interface Branding {
   /** eTIMS (P6): the shop's KRA PIN — when set, checkout offers a buyer
    *  PIN field and receipts can print the tax-invoice header. */
   kra_pin?: string
+  /** v1.16: optional modules the owner switched off, comma-separated
+   *  (see lib/modules.ts). Empty or missing means every module is on. */
+  modules_off?: string
 }
 
 /** One tender in a split/mixed payment. Account tabs cannot be split and
@@ -614,6 +623,8 @@ export interface CheckoutRequest {
   /** Mixed tender: legs must sum exactly to the amount due (after
    *  discount/redemption). paymentMethod stays the display method. */
   splitPayments?: SplitLeg[]
+  /** v1.16: cash handed over on a cash sale (receipt prints cash given and change). */
+  cashTenderedCents?: number
   /** Offline queue only: the M-Pesa code typed at the till (checked at sync). */
   mpesaReceipt?: string
   /** Offline queue only: when the sale was rung up (keeps its day/shift). */

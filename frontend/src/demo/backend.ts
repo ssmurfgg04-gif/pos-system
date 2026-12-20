@@ -815,6 +815,7 @@ const ALLOWED_KEYS = new Set([
   'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
   'scale_labels_enabled', 'scale_label_formats', 'scale_label_price_decimals', 'scale_port', 'scale_baud', 'scale_request',
   'layby_min_deposit_pct',
+  'modules_off',
 ])
 
 function isSecretKey(k: string) {
@@ -827,7 +828,7 @@ function brandingDTO() {
     app_name: s.app_name || 'Point of Sale',
     store_name: s.store_name || '',
     brand_logo_url: '',
-    brand_color: s.brand_color || '#10B981',
+    brand_color: s.brand_color || '#0047AB',
     currency_symbol: s.currency_symbol || 'KES',
     currency_code: s.currency_code || 'KES',
     tax_percent: Number(s.tax_percent) || 16,
@@ -836,6 +837,7 @@ function brandingDTO() {
     till_number: s.till_number || '',
     paybill_number: s.paybill_number || '',
     mpesa_env: s.mpesa_env || 'mock',
+    modules_off: s.modules_off || '',
   }
 }
 
@@ -912,6 +914,9 @@ function demoScaleConfig(d: DemoDB): ScaleConfig {
 
 const DEMO_SCALE_PORT = /^(COM[1-9][0-9]?|\/dev\/(ttyUSB[0-9]{1,2}|ttyACM[0-9]{1,2}|ttyS[0-9]{1,2}|serial\/by-id\/[A-Za-z0-9._:+-]{1,120}))$/
 
+/** v1.16: mirror of settings.OptionalModules. */
+const DEMO_MODULES = new Set(['quotes', 'design', 'laybys', 'transfers', 'promotions', 'time', 'books'])
+
 /** Mirror of settings.validScaleSetting. */
 function demoScaleSettingError(k: string, v: string): string | null {
   switch (k) {
@@ -921,6 +926,10 @@ function demoScaleSettingError(k: string, v: string): string | null {
     case 'scale_baud': return ['1200', '2400', '4800', '9600', '19200', '38400', '57600', '115200'].includes(v) ? null : 'the scale speed must be one of 1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200'
     case 'scale_request': return v.length > 16 ? 'the scale request is at most 16 characters' : null
     case 'layby_min_deposit_pct': return /^\d{1,2}$/.test(v) ? null : 'the lay-by deposit must be a percent from 0 to 99'
+    case 'modules_off': {
+      const bad = v.split(',').map((x) => x.trim()).find((x) => x && !DEMO_MODULES.has(x))
+      return v === '' || (bad === undefined && !v.split(',').some((x) => !x.trim())) ? null : `unknown module "${bad ?? ''}": the modules you can switch off are quotes, design, laybys, transfers, promotions, time and books`
+    }
   }
   return null
 }
@@ -939,7 +948,7 @@ function demoLaybyTender(d: DemoDB, perms: string[], body: any): { method: 'cash
   const method = String(body?.method || 'cash')
   if (method === 'cash') return { method: 'cash', reference: '' }
   if (method !== 'mpesa') throw new ApiError(400, 'a lay-by payment is cash or M-Pesa')
-  if (!perms.includes('payments.manual')) throw new ApiError(403, 'entering an M-Pesa code needs the payments.manual permission')
+  if (!perms.includes('payments.manual')) throw new ApiError(403, "Your role can't enter M-Pesa codes by hand. Ask a manager.")
   const code = String(body?.reference || '').trim().toUpperCase()
   if (!/^[A-Z0-9]{10}$/.test(code)) throw new ApiError(400, 'receipt code must be 10 letters/digits')
   const used = d.orders.some((o) => o.payments.some((pp) => pp.mpesaReceipt === code)) ||
@@ -2146,7 +2155,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     const o = d.orders.find((x) => x.id === Number(waSendMatch[1]))
     if (!o) throw new ApiError(404, 'order not found')
     if (o.status !== 'PAID') throw new ApiError(409, 'only a PAID sale can be sent to the customer’s WhatsApp')
-    throw new ApiError(409, 'WhatsApp gateway not connected on this till — the image is shared from the device instead')
+    throw new ApiError(409, 'WhatsApp sending is not set up on this till. Share the image from this device instead.')
   }
   if (m === 'POST' && p === '/orders/checkout') {
     requirePerm(perms, 'pos.sell')
@@ -2235,7 +2244,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       throw new ApiError(400, `discount out of range (0 to ${t.subtotal - 1})`)
     }
     if (discount > 0 && !perms.includes('payments.apply_discount')) {
-      throw new ApiError(403, 'applying a discount requires payments.apply_discount permission')
+      throw new ApiError(403, "Your role can't give discounts. Ask a manager.")
     }
     // v1.15 discount cap (services/limits.go)
     if (discount > 0) {
@@ -2260,7 +2269,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     let redeemCents = 0
     let redeemSpent = 0
     if (wantPoints > 0) {
-      if (!perms.includes('loyalty.redeem')) throw new ApiError(403, 'redeeming points requires loyalty.redeem permission')
+      if (!perms.includes('loyalty.redeem')) throw new ApiError(403, "Your role can't redeem loyalty points. Ask a manager.")
       if ((d.settings.loyalty_enabled ?? 'true') === 'false') throw new ApiError(400, 'loyalty program is disabled')
       if (!tabCustomer) throw new ApiError(400, 'redeeming points needs a customer')
       const capCents = (totalCents * maxPct) / 100
@@ -2403,6 +2412,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       id: d.seq.pay++, orderId: o.id, method: method as 'cash' | 'mpesa' | 'account', mode: mode as string, amountCents: payable,
       status: 'PENDING' as const, phone: '', mpesaReceipt: '', checkoutRequestId: '',
       resultDesc: '', discrepancy: false, createdAt: nowIso(), completedAt: '',
+      tenderedCents: method === 'cash' && Number(body?.cashTenderedCents) >= payable ? Number(body?.cashTenderedCents) : 0,
     }
     if (method === 'layby') {
       const lc = d.customers.find((c) => c.id === Number(body?.customerId))
@@ -3246,8 +3256,21 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (!(cents > 0)) throw new ApiError(400, 'payment amount must be positive')
       if (!c.active) throw new ApiError(409, 'customer is inactive')
       if (cents > c.balanceCents) throw new ApiError(409, `overpayment: ${cents} against balance ${c.balanceCents}`)
-      postLedger(c.id, 0, 'payment', -cents, 0, String(body?.note || 'walk-in payment'), user.id)
-      audit(user.id, user.username, 'CUSTOMER_PAYMENT', 'customer', String(c.id), String(cents))
+      // v1.16 parity: cash (default) or an M-Pesa code paid to the till.
+      const method = String(body?.method || 'cash').toLowerCase()
+      let note = String(body?.note || '').trim()
+      if (method === 'mpesa') {
+        const code = String(body?.receiptCode || '').trim().toUpperCase()
+        if (!/^[A-Z0-9]{10}$/.test(code)) throw new ApiError(400, 'invalid input: the M-Pesa code must be 10 letters and numbers')
+        const used = d.ledger.some((e) => e.kind === 'payment' && (e.note === `M-Pesa ${code}` || String(e.note || '').startsWith(`M-Pesa ${code},`)))
+          || d.orders.some((o) => o.payments.some((pay) => pay.mpesaReceipt === code))
+        if (used) throw new ApiError(409, `receipt code already recorded: ${code}`)
+        note = note ? `M-Pesa ${code}, ${note}` : `M-Pesa ${code}`
+      } else if (method !== 'cash') {
+        throw new ApiError(400, 'invalid input: payment method must be cash or mpesa')
+      }
+      postLedger(c.id, 0, 'payment', -cents, 0, note || 'walk-in payment', user.id)
+      audit(user.id, user.username, 'CUSTOMER_PAYMENT', 'customer', String(c.id), `${cents} ${method}`)
       persist()
       return customerDTO(c) as T
     }
@@ -4235,15 +4258,15 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   if (/^\/design\/\d+\/files$/.test(p)) {
     if (m === 'GET') requirePerm(perms, 'design.view')
     if (m === 'POST') requirePerm(perms, 'design.manage')
-    throw new ApiError(501, 'Attachments live on a real till — try it there')
+    throw new ApiError(501, 'Attachments work on a real till, not in the demo.')
   }
   if (m === 'DELETE' && /^\/design\/\d+\/files\/\d+$/.test(p)) {
     requirePerm(perms, 'design.manage')
-    throw new ApiError(501, 'Attachments live on a real till — try it there')
+    throw new ApiError(501, 'Attachments work on a real till, not in the demo.')
   }
   if (m === 'POST' && /^\/design-jobs\/\d+\/notify$/.test(p)) {
     requirePermAny(perms, ['orders.notify', 'pos.sell'])
-    throw new ApiError(501, 'WhatsApp notify needs the whapi gateway on a real till')
+    throw new ApiError(501, 'WhatsApp messages need WhatsApp sending set up on a real till.')
   }
   const designMatch = p.match(/^\/design\/(\d+)$/)
   if (designMatch) {

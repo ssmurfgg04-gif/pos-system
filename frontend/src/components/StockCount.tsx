@@ -59,8 +59,8 @@ export function StockCountPanel({ onChanged }: { onChanged?: () => void }) {
               return (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-[13px] tabular">{c.number}</p>
-                    {c.note && <p className="text-[11px] text-ink-subtle max-w-44 truncate" title={c.note}>{c.note}</p>}
+                    <p className="font-semibold text-ink text-sm tabular">{c.number}</p>
+                    {c.note && <p className="text-xs text-ink-subtle max-w-44 truncate" title={c.note}>{c.note}</p>}
                   </td>
                   <td className="px-3 py-2.5">
                     <StatusPill
@@ -68,15 +68,15 @@ export function StockCountPanel({ onChanged }: { onChanged?: () => void }) {
                       label={c.status === 'OPEN' ? 'Open' : c.status === 'DONE' ? 'Closed' : 'Cancelled'}
                     />
                   </td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted whitespace-nowrap">{c.openedAt ? fmtDateTime(c.openedAt) : '-'}</td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted whitespace-nowrap">{c.closedAt ? fmtDateTime(c.closedAt) : '-'}</td>
-                  <td className="px-3 py-2.5 tabular text-[13px] font-semibold text-ink">{c.linesCounted}/{c.linesTotal}</td>
-                  <td className={`px-3 py-2.5 text-[13px] font-bold tabular ${!closed ? 'text-ink-subtle' : shrink ? 'text-danger-text' : surplus ? 'text-paid-text' : 'text-ink-muted'}`}>
+                  <td className="px-3 py-2.5 text-xs text-ink-muted whitespace-nowrap">{c.openedAt ? fmtDateTime(c.openedAt) : '-'}</td>
+                  <td className="px-3 py-2.5 text-xs text-ink-muted whitespace-nowrap">{c.closedAt ? fmtDateTime(c.closedAt) : '-'}</td>
+                  <td className="px-3 py-2.5 tabular text-sm font-semibold text-ink">{c.linesCounted}/{c.linesTotal}</td>
+                  <td className={`px-3 py-2.5 text-sm font-bold tabular ${!closed ? 'text-ink-subtle' : shrink ? 'text-danger-text' : surplus ? 'text-paid-text' : 'text-ink-muted'}`}>
                     {closed
                       ? `${c.varianceUnits > 0 ? '+' : ''}${fmtQty(c.varianceUnits)} · ${c.varianceValueCents > 0 ? '+' : ''}${centsToAmount(c.varianceValueCents)}`
                       : '-'}
                   </td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted">{c.countedByName || '-'}</td>
+                  <td className="px-3 py-2.5 text-xs text-ink-muted">{c.countedByName || '-'}</td>
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
                     <Button size="sm" variant="ghost" onClick={() => setOpenId(c.id)}>{closed ? 'View' : 'Count'}</Button>
                   </td>
@@ -141,7 +141,7 @@ function NewCountModal({ open, onClose, onCreated }: { open: boolean; onClose: (
       </>
     }>
       <div className="space-y-3">
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           Snapshots every stock-tracked product (gift cards excluded, they never track stock). Count at your own pace;
           sales keep working while the count is open.
         </p>
@@ -269,7 +269,7 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={open ? 'progress' : count.status === 'DONE' ? 'paid' : 'void'} label={open ? 'Open' : count.status === 'DONE' ? 'Closed' : 'Cancelled'} />
-          <span className="text-[12px] text-ink-muted">
+          <span className="text-xs text-ink-muted">
             Opened {count.openedAt ? fmtDateTime(count.openedAt) : '-'} by {count.countedByName || '-'}
             {count.closedAt ? ` · closed ${fmtDateTime(count.closedAt)}` : ''}
           </span>
@@ -277,22 +277,22 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
 
         {/* Progress: counted / total */}
         <div>
-          <div className="flex justify-between text-[12px] font-bold text-ink-muted mb-1">
+          <div className="flex justify-between text-xs font-semibold text-ink-muted mb-1">
             <span>{count.linesCounted} of {count.linesTotal} lines counted</span>
             <span className="tabular">{pct}%</span>
           </div>
-          <div className="h-3 bg-surface-muted rounded-pill overflow-hidden border-2 border-line" aria-hidden>
+          <div className="h-3 bg-surface-muted rounded-pill overflow-hidden border border-line" aria-hidden>
             <div className="h-full bg-paid-text transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
         </div>
 
         {!open && count.status === 'DONE' && (
-          <div className={`rounded-input border-2 p-3 ${shrink ? 'bg-danger-bg border-danger-text/30' : surplus ? 'bg-paid-bg border-paid-text/30' : 'bg-surface-muted border-line'}`}>
-            <p className="text-[13px] font-bold text-ink">Variance summary</p>
+          <div className={`rounded-input border p-3 ${shrink ? 'bg-danger-bg border-danger-text/30' : surplus ? 'bg-paid-bg border-paid-text/30' : 'bg-surface-muted border-line'}`}>
+            <p className="text-sm font-semibold text-ink">Variance summary</p>
             <p className={`text-sm font-bold tabular mt-0.5 ${shrink ? 'text-danger-text' : surplus ? 'text-paid-text' : 'text-ink-muted'}`}>
               {count.varianceUnits > 0 ? '+' : ''}{fmtQty(count.varianceUnits)} units · {count.varianceValueCents > 0 ? '+' : ''}{formatMoney(count.varianceValueCents)} at cost
             </p>
-            <p className="text-[12px] text-ink-muted mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               Negative = shrinkage (counted less than the system believed). Report only, system stock was left untouched.
             </p>
           </div>
@@ -308,9 +308,9 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
               : l.countedQtyMilli !== null ? l.countedQtyMilli - l.systemQtyMilli : null
             return (
               <tr key={l.id}>
-                <td className="px-3 py-2 font-mono text-[12px] text-ink-muted">{l.sku || '-'}</td>
-                <td className="px-3 py-2 font-semibold text-ink text-[13px]">{l.name}</td>
-                <td className="px-3 py-2 tabular text-[13px] text-ink-muted">{fmtQty(l.expectedQtyMilli)}</td>
+                <td className="px-3 py-2 font-mono text-xs text-ink-muted">{l.sku || '-'}</td>
+                <td className="px-3 py-2 font-semibold text-ink text-sm">{l.name}</td>
+                <td className="px-3 py-2 tabular text-sm text-ink-muted">{fmtQty(l.expectedQtyMilli)}</td>
                 <td className="px-3 py-2">
                   <Input
                     value={drafts[l.productId] ?? ''}
@@ -325,15 +325,15 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
                   />
                   {saving === l.productId && <span className="ml-2 inline-block align-middle"><Spinner className="w-4 h-4" /></span>}
                 </td>
-                <td className={`px-3 py-2 tabular text-[13px] font-bold ${diff === null ? 'text-ink-subtle' : diff > 0 ? 'text-paid-text' : diff < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
+                <td className={`px-3 py-2 tabular text-sm font-bold ${diff === null ? 'text-ink-subtle' : diff > 0 ? 'text-paid-text' : diff < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
                   {diff === null ? '-' : `${diff > 0 ? '+' : ''}${fmtQty(diff)}`}
                 </td>
               </tr>
             )
           })}
         </Table>
-        {open && <p className="text-[11px] text-ink-subtle">Type the physical quantity (decimals for weighed goods), it saves when you leave the field or press Enter. Clear a field to un-count that line.</p>}
-        {!open && <p className="text-[11px] text-ink-subtle">This count is closed, the sheet is read-only.</p>}
+        {open && <p className="text-xs text-ink-subtle">Type the physical quantity (decimals for weighed goods), it saves when you leave the field or press Enter. Clear a field to un-count that line.</p>}
+        {!open && <p className="text-xs text-ink-subtle">This count is closed, the sheet is read-only.</p>}
       </div>
 
       {confirmApply && (

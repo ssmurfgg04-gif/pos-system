@@ -7,6 +7,8 @@ import { navigate, homeFor } from '../lib/router'
 import { reconnectWs } from '../ws/client'
 import { toast } from '../stores/toasts'
 import { LifeBuoy, Clock } from 'lucide-react'
+import { BrandMark } from '../components/BrandMark'
+import { shopName } from '../lib/brand'
 
 // Shift-handoff screen: pick your face, tap your 4-digit PIN. PINs are
 // bcrypt-hashed server-side with escalating lockout — brute force is slow.
@@ -172,8 +174,9 @@ export function Pin() {
   return (
     <div className="min-h-full flex flex-col items-center justify-center bg-shell px-4 py-8">
       <div className="w-full max-w-sm">
-        <h1 className="text-ink text-lg font-bold text-center mb-1">
-          {recover ? 'Forgot your PIN?' : selected ? `Hello, ${selected.fullName}` : branding.store_name || branding.app_name}
+        <div className="flex justify-center mb-3"><BrandMark size="lg" /></div>
+        <h1 className="text-ink text-xl font-bold text-center mb-1">
+          {recover ? 'Forgot your PIN?' : selected ? `Hello, ${selected.fullName}` : shopName(branding) || 'Sign in'}
         </h1>
         <p className="text-ink-muted text-sm text-center mb-5">
           {recover ? 'The owner can get you back in, it takes a minute'
@@ -189,7 +192,7 @@ export function Pin() {
                 aria-selected={mode === m}
                 onClick={() => { cancelPendingSubmit(); setMode(m); setPin(''); setError('') }}
                 className={`flex-1 min-h-10 rounded-[7px] text-sm font-semibold inline-flex items-center justify-center gap-1.5 ${
-                  mode === m ? 'bg-surface text-ink shadow-brutal-sm' : 'text-ink-muted hover:text-ink'}`}
+                  mode === m ? 'bg-surface text-ink shadow-card-sm' : 'text-ink-muted hover:text-ink'}`}
               >
                 {m === 'clock' && <Clock size={14} aria-hidden />}{m === 'signin' ? 'Sign in' : 'Clock in / out'}
               </button>
@@ -223,7 +226,7 @@ export function Pin() {
             onCancel={() => { setRecover(null); setError('') }}
           />
         ) : (
-          <div className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5">
+          <div className="bg-surface border border-line-strong rounded-card p-5">
             {!users ? (
               <div className="py-10 flex justify-center"><Spinner /></div>
             ) : !userId ? (
@@ -232,10 +235,11 @@ export function Pin() {
                   <button
                     key={u.id}
                     onClick={() => setUserId(u.id)}
-                    className="min-h-20 px-3 py-3 bg-surface-muted border-2 border-line-strong rounded-input shadow-brutal-sm
-                      active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform duration-75 text-left"
+                    aria-pressed={userId === u.id}
+                    className={`min-h-20 px-3 py-3 border rounded-input text-left transition-colors ${
+                      userId === u.id ? 'bg-brand text-brand-ink border-brand' : 'bg-surface-muted border-line-strong hover:bg-surface'}`}
                   >
-                    <p className="font-bold text-ink text-sm leading-tight">{u.fullName}</p>
+                    <p className="font-semibold text-ink text-sm leading-tight">{u.fullName}</p>
                     <p className="text-ink-muted text-xs mt-0.5">{u.roleName}</p>
                   </button>
                 ))}
@@ -249,7 +253,7 @@ export function Pin() {
                   {[0, 1, 2, 3].map((i) => (
                     <span
                       key={i}
-                      className={`w-12 h-12 rounded-input border-2 flex items-center justify-center text-xl font-bold ${
+                      className={`w-12 h-12 rounded-input border flex items-center justify-center text-xl font-semibold ${
                         pin.length > i ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface-muted border-line text-ink-subtle'
                       }`}
                     >
@@ -258,7 +262,7 @@ export function Pin() {
                   ))}
                 </div>
                 {grantNote && (
-                  <div className="bg-paid-bg border-2 border-paid-text/40 rounded-input px-3 py-2.5 text-[12.5px] font-semibold text-paid-text mb-3">
+                  <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text mb-3">
                     {grantNote}
                   </div>
                 )}
@@ -447,20 +451,20 @@ export function ForgotPinPanel({
 
   if (state.step === 'request') {
     return (
-      <div className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5 space-y-4">
-        <p className="text-[13px] text-ink-muted">
-          Send a reset request for <span className="font-bold text-ink">{username}</span>, then the owner sets your
+      <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
+        <p className="text-sm text-ink-muted">
+          Send a reset request for <span className="font-semibold text-ink">{username}</span>, then the owner sets your
           new PIN from their till. Your till picks it up by itself.
         </p>
         {!(preselect?.username) && (
           <label className="block">
-            <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">Your login name</span>
+            <span className="block text-sm font-semibold text-ink-muted mb-1">Your login name</span>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoFocus
               placeholder="exactly as it appears on your sign-in button"
-              className="w-full min-h-11 rounded-input border-2 border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
+              className="w-full min-h-11 rounded-input border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
             />
           </label>
         )}
@@ -472,11 +476,11 @@ export function ForgotPinPanel({
         <button
           onClick={sendRequest}
           disabled={busy || !username.trim()}
-          className="w-full min-h-12 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-bold text-sm shadow-brutal-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform duration-75 disabled:opacity-50 inline-flex items-center justify-center gap-2"
+          className="w-full min-h-12 rounded-input bg-brand border border-brand-strong text-brand-ink font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
         >
           {busy ? <Spinner className="border-t-brand-ink" /> : 'Send reset request'}
         </button>
-        <p className="text-[11.5px] text-ink-subtle">
+        <p className="text-xs text-ink-subtle">
           Nothing is deleted and no money is touched, this only lets the owner set you a fresh PIN.
         </p>
         <button
@@ -491,13 +495,13 @@ export function ForgotPinPanel({
 
   if (grantDone) {
     return (
-      <div className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5 space-y-4">
-        <div className="bg-paid-bg border-2 border-paid-text/40 rounded-input px-3 py-2.5 text-[12.5px] font-semibold text-paid-text">
-          The owner just set your PIN. Go back and type it — you are in.
+      <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
+        <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
+          The owner just set your PIN. Go back and type it, and you are in.
         </div>
         <button
           onClick={onCancel}
-          className="w-full min-h-12 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-bold text-sm shadow-brutal-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform duration-75"
+          className="w-full min-h-12 rounded-input bg-brand border border-brand-strong text-brand-ink font-semibold text-sm"
         >
           Back to my PIN pad
         </button>
@@ -506,33 +510,33 @@ export function ForgotPinPanel({
   }
 
   return (
-    <div className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-5 space-y-4">
+    <div className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
       {wifiCode ? (
-        <div className="bg-paid-bg border-2 border-paid-text/40 rounded-input px-3 py-2.5 text-[12.5px] font-semibold text-paid-text">
+        <div className="bg-paid-bg border border-paid-text/40 rounded-input px-3 py-2.5 text-xs font-semibold text-paid-text">
           The owner just approved you, the code arrived on this till over the WiFi.
           Type your new PIN below and you are in.
         </div>
       ) : (
-        <div className="bg-brand-soft border border-brand/30 rounded-input px-3 py-2.5 text-[12.5px] text-brand font-semibold">
-          Request sent. Now call or message the owner — on their till they open{' '}
-          <span className="font-bold">Settings → Team → PIN reset requests</span>, type a 4-digit PIN next to your name and tap{' '}<span className="font-bold">Approve</span>.
+        <div className="bg-brand-soft border border-brand/30 rounded-input px-3 py-2.5 text-xs text-brand font-semibold">
+          Request sent. Now call or message the owner. On their till they open{' '}
+          <span className="font-semibold">Settings → Team → PIN reset requests</span>, type a 4-digit PIN next to your name and tap{' '}<span className="font-semibold">Approve</span>.
           Your till picks it up by itself.
         </div>
       )}
       <label className="block">
-        <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">The 8-digit code</span>
+        <span className="block text-sm font-semibold text-ink-muted mb-1">The 8-digit code</span>
         <input
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
           inputMode="numeric"
           autoFocus={!wifiCode}
           placeholder="e.g. 48291305"
-          className="w-full min-h-12 rounded-input border-2 border-line bg-surface px-3 text-lg font-mono tracking-widest text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
+          className="w-full min-h-12 rounded-input border border-line bg-surface px-3 text-xl font-mono tracking-widest text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
         />
       </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">New PIN</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-1">New PIN</span>
           <input
             ref={pinRef}
             value={pin}
@@ -540,18 +544,18 @@ export function ForgotPinPanel({
             inputMode="numeric"
             type="password"
             placeholder="4 digits"
-            className="w-full min-h-11 rounded-input border-2 border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
+            className="w-full min-h-11 rounded-input border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
           />
         </label>
         <label className="block">
-          <span className="block text-[12px] font-bold text-ink-muted uppercase tracking-wide mb-1">Repeat PIN</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-1">Repeat PIN</span>
           <input
             value={pin2}
             onChange={(e) => setPin2(e.target.value.replace(/\D/g, '').slice(0, 4))}
             inputMode="numeric"
             type="password"
             placeholder="4 digits"
-            className="w-full min-h-11 rounded-input border-2 border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
+            className="w-full min-h-11 rounded-input border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand focus:outline-none"
           />
         </label>
       </div>
@@ -563,11 +567,11 @@ export function ForgotPinPanel({
       <button
         onClick={redeem}
         disabled={busy || code.length !== 8 || pin.length !== 4 || pin !== pin2}
-        className="w-full min-h-12 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-bold text-sm shadow-brutal-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-transform duration-75 disabled:opacity-50"
+        className="w-full min-h-12 rounded-input bg-brand border border-brand-strong text-brand-ink font-semibold text-sm disabled:opacity-50"
       >
         {busy ? <Spinner className="border-t-brand-ink" /> : 'Set my new PIN'}
       </button>
-      <p className="text-[11.5px] text-ink-subtle">
+      <p className="text-xs text-ink-subtle">
         The code works for 15 minutes, on this till only. Expired or mistyped past the retries? Ask the
         owner to tap Approve again, they'll get a fresh code for the same request.
       </p>

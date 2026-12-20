@@ -5,10 +5,11 @@
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
+import { askText } from '../stores/dialogs'
 import { Clock, Coffee, LogIn, LogOut, Plus, Download, Pencil, Ban, Play } from 'lucide-react'
 import { TimecardReport, TimeEntry, fromLocalInput, hm, toLocalInput } from '../lib/v112'
 
@@ -19,7 +20,7 @@ const weekAgo = () => {
 }
 
 const when = (s: string) => {
-  if (!s) return '—'
+  if (!s) return '-'
   const d = new Date(s)
   return isNaN(d.getTime()) ? s : d.toLocaleString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' })
 }
@@ -83,7 +84,10 @@ function MyClock() {
 
   return (
     <>
-      <Card title="Time clock" sub={open ? (open.onBreak ? 'On a break' : `Clocked in since ${when(open.clockIn)}`) : 'You are clocked out'}>
+      <PageHeader title="Time clock"
+        subtitle={open ? (open.onBreak ? 'On a break' : `Clocked in since ${when(open.clockIn)}`) : 'You are clocked out'}
+      />
+      <Card>
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-4xl font-bold tabular text-ink mr-4" aria-live="polite">{open ? hm(liveSeconds) : '0:00'}</div>
           {!open && (
@@ -108,11 +112,11 @@ function MyClock() {
           <Table head={['In', 'Out', 'Break', 'Hours', '']}>
             {rep.entries.map((e) => (
               <tr key={e.id}>
-                <td className="px-3 py-2.5 text-[13px] tabular">{when(e.clockIn)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{Math.round(e.breakSeconds / 60)} min</td>
-                <td className="px-3 py-2.5 font-bold tabular">{hm(e.workedSeconds)}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-subtle">{e.editedBy ? `edited by ${e.editedBy}: ${e.editReason}` : ''}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{when(e.clockIn)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{Math.round(e.breakSeconds / 60)} min</td>
+                <td className="px-3 py-2.5 font-semibold tabular">{hm(e.workedSeconds)}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{e.editedBy ? `edited by ${e.editedBy}: ${e.editReason}` : ''}</td>
               </tr>
             ))}
           </Table>
@@ -138,7 +142,13 @@ function TeamTimecards() {
   useEffect(() => { load() }, [from, to])
 
   const voidEntry = async (e: TimeEntry) => {
-    const reason = window.prompt(`Void ${e.fullName}'s entry of ${when(e.clockIn)}? Say why:`)
+    const reason = await askText({
+      title: `Void ${e.fullName}'s entry?`,
+      body: `This voids the entry of ${when(e.clockIn)}. Say why.`,
+      label: 'Reason',
+      required: true,
+      confirmLabel: 'Void entry',
+    })
     if (!reason?.trim()) return
     try {
       await api.post(`/api/v1/timecards/${e.id}/void`, { reason })
@@ -174,11 +184,11 @@ function TeamTimecards() {
               <tr key={p.username}>
                 <td className="px-3 py-2.5 font-semibold">{p.fullName}{p.openEntries > 0 && <span className="ml-2"><StatusPill status="progress" label="In" /></span>}</td>
                 <td className="px-3 py-2.5 tabular">{p.daysWorked}</td>
-                <td className="px-3 py-2.5 font-bold tabular">{hm(p.workedSeconds)}</td>
+                <td className="px-3 py-2.5 font-semibold tabular">{hm(p.workedSeconds)}</td>
                 <td className="px-3 py-2.5 tabular">{hm(p.normalSeconds)}</td>
-                <td className="px-3 py-2.5 tabular">{p.overtimeSeconds > 0 ? hm(p.overtimeSeconds) : '—'}</td>
+                <td className="px-3 py-2.5 tabular">{p.overtimeSeconds > 0 ? hm(p.overtimeSeconds) : '-'}</td>
                 <td className="px-3 py-2.5 tabular">{p.hourlyRateCents ? formatMoney(p.hourlyRateCents) : 'not set'}</td>
-                <td className="px-3 py-2.5 font-bold tabular">{p.hourlyRateCents ? formatMoney(p.payCents) : '—'}</td>
+                <td className="px-3 py-2.5 font-bold tabular">{p.hourlyRateCents ? formatMoney(p.payCents) : '-'}</td>
                 <td className="px-3 py-2.5">
                   {p.userId > 0 && (
                     <Button size="sm" variant="ghost" onClick={() => setRateFor({ userId: p.userId, name: p.fullName, cents: p.hourlyRateCents })}>Set rate</Button>
@@ -194,12 +204,12 @@ function TeamTimecards() {
           <Table head={['Person', 'In', 'Out', 'Break', 'Hours', 'Note', '']}>
             {rep.entries.map((e) => (
               <tr key={e.id} className={e.status === 'void' ? 'opacity-50 line-through' : ''}>
-                <td className="px-3 py-2.5 font-semibold text-[13px]">{e.fullName}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{when(e.clockIn)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
-                <td className="px-3 py-2.5 text-[13px] tabular">{Math.round(e.breakSeconds / 60)} min</td>
-                <td className="px-3 py-2.5 font-bold tabular">{hm(e.workedSeconds)}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-muted max-w-64">
+                <td className="px-3 py-2.5 font-semibold text-sm">{e.fullName}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{when(e.clockIn)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{e.open ? <StatusPill status="progress" label="Clocked in" /> : when(e.clockOut)}</td>
+                <td className="px-3 py-2.5 text-sm tabular">{Math.round(e.breakSeconds / 60)} min</td>
+                <td className="px-3 py-2.5 font-semibold tabular">{hm(e.workedSeconds)}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-muted max-w-64">
                   {e.flag && <span className="block text-danger-text font-semibold">{e.flag}</span>}
                   {e.note}{e.editedBy && <span className="block text-ink-subtle">edited by {e.editedBy}: {e.editReason}</span>}
                 </td>

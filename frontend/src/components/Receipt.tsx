@@ -17,7 +17,7 @@
 // A secondary "Send image…" keeps the one-tap Web Share where it works.
 
 import { Branding, Order, api, blob } from '../lib/api'
-import { centsToAmount } from '../lib/money'
+import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { itemQtyLabel } from '../lib/packs'
 import { openWhatsAppChat } from '../lib/whatsapp'
@@ -63,10 +63,15 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
   // receipt must render, never crash the POS after money has moved.
   const items = order.items ?? []
   const store = branding.store_name || 'Store'
+  // v1.16: the change stays on screen after a cash sale.
+  const changeDue = (order.payments ?? []).reduce(
+    (sum, p) => sum + (p.method === 'cash' && p.status !== 'FAILED' && (p.tenderedCents ?? 0) > p.amountCents ? (p.tenderedCents ?? 0) - p.amountCents : 0),
+    0,
+  )
 
   const caption = () => {
     const first = (order.customerName || '').trim().split(/\s+/)[0]
-    const base = `Thank you for shopping with ${store} — we're glad you chose us.`
+    const base = `Thank you for shopping with ${store}. We're glad you chose us.`
     return first ? `Hi ${first}! ${base}` : base
   }
   // wa.me needs full international form (2547…). A stored 07… number
@@ -123,7 +128,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         const r = await api.post<{ opened: boolean; remote?: boolean }>(`/api/v1/whatsapp-open`, { phone: digits, text: caption() })
         if (r.opened) {
           setShareState('saved')
-          toast.success('WhatsApp opened', digits ? `Chat to ${digits} is open — paste (Ctrl+V) or attach the saved receipt, then send.` : 'Pick the chat, attach the saved receipt image and send.')
+          toast.success('WhatsApp opened', digits ? `Chat to ${digits} is open. Paste (Ctrl+V) or attach the saved receipt, then send.` : 'Pick the chat, attach the saved receipt image and send.')
           return
         }
         // v1.12: opened=false is never a dead end. A cashier PC using the
@@ -199,11 +204,11 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
             {shareState === 'queued' ? <Check size={16} strokeWidth={2.25} aria-hidden /> : <Share2 size={16} strokeWidth={2.25} aria-hidden />}
             {shareState === 'working' ? 'Preparing…'
               : shareState === 'queued' ? `Image queued to ${shareTarget || 'the customer'} on WhatsApp`
-              : shareState === 'saved' ? (shareTarget ? `Image saved — WhatsApp opened for ${shareTarget}; attach and send` : 'Image saved — attach it in the chat')
+              : shareState === 'saved' ? (shareTarget ? `Image saved. WhatsApp opened for ${shareTarget}: attach and send` : 'Image saved. Attach it in the chat')
               : 'Share via WhatsApp'}
           </Button>
           {typeof navigator.share === 'function' && (
-            <Button variant="secondary" disabled={shareState === 'working'} onClick={shareImageSheet} title="The OS share sheet carries the image itself — pick WhatsApp there, the contact is chosen in the sheet">
+            <Button variant="secondary" disabled={shareState === 'working'} onClick={shareImageSheet} title="Your phone's share menu sends the image itself. Pick WhatsApp there, then the contact.">
               <ImageDown size={16} strokeWidth={2.25} aria-hidden />
               Send image…
             </Button>
@@ -212,20 +217,26 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       }
     >
       {shareError && (
-        <p className="mb-2 rounded-input border-2 bg-danger-bg px-3 py-2 text-[12px] font-semibold text-danger-text border-danger-text/30">
+        <p className="mb-2 rounded-input border bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text border-danger-text/30">
           {shareError}
         </p>
       )}
-      <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border-2 border-line-strong rounded-input p-5 font-mono text-[12px] leading-relaxed text-ink">
+      {changeDue > 0 && (
+        <div className="mb-3 rounded-input border border-paid-text/30 bg-paid-bg px-4 py-3 flex items-baseline justify-between print:hidden" role="status">
+          <span className="text-base font-semibold text-paid-text">Change to give</span>
+          <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
+        </div>
+      )}
+      <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
-          <p className="font-bold text-[15px] uppercase tracking-wide">{store}</p>
+          <p className="font-semibold text-base uppercase tracking-wide">{store}</p>
           {(branding.store_address || branding.store_phone) && (
-            <p className="text-[12px] md:text-[10px] text-ink-muted">
+            <p className="text-xs text-ink-muted">
               {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
             </p>
           )}
           {branding.app_name && branding.app_name !== store && (
-            <p className="text-[12px] md:text-[10px] text-ink-muted">{branding.app_name}</p>
+            <p className="text-xs text-ink-muted">{branding.app_name}</p>
           )}
           {/* A buyer KRA PIN makes this an INVOICE with both PINs on it, but
               NOT a tax invoice: only an invoice transmitted to KRA eTIMS
@@ -233,24 +244,24 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               LedgerPOS does not transmit yet. Saying "TAX INVOICE" here
               would mislead the buyer's accountant. */}
           {order.etims?.status === 'signed' ? (
-            <p className="font-bold text-[12px] tracking-widest uppercase mt-1">Tax invoice</p>
+            <p className="font-semibold text-xs tracking-widest uppercase mt-1">Tax invoice</p>
           ) : order.buyerPin && (
             <>
-              <p className="font-bold text-[12px] tracking-widest uppercase mt-1">Invoice</p>
-              <p className="text-[12px] md:text-[10px] text-ink-muted">Not an eTIMS tax invoice</p>
+              <p className="font-semibold text-xs tracking-widest uppercase mt-1">Invoice</p>
+              <p className="text-xs text-ink-muted">Not an eTIMS tax invoice</p>
             </>
           )}
           {branding.kra_pin && (
-            <p className="text-[12px] md:text-[10px] text-ink-muted">KRA PIN: {branding.kra_pin}</p>
+            <p className="text-xs text-ink-muted">KRA PIN: {branding.kra_pin}</p>
           )}
-          {order.buyerPin && <p className="text-[12px] md:text-[10px] text-ink-muted">Buyer PIN: {order.buyerPin}</p>}
-          <p className="text-[12px] md:text-[10px] text-ink-muted mt-0.5">
+          {order.buyerPin && <p className="text-xs text-ink-muted">Buyer PIN: {order.buyerPin}</p>}
+          <p className="text-xs text-ink-muted mt-0.5">
             {new Date(order.paidAt || order.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
           </p>
-          <p className="text-[12px] md:text-[10px] text-ink-muted">Order {order.number}</p>
+          <p className="text-xs text-ink-muted">Order {order.number}</p>
         </div>
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
 
         <table className="w-full">
           <tbody>
@@ -258,7 +269,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               <tr key={i.id} className="align-top">
                 <td className="py-0.5 pr-2">
                   <span className="block">{i.name}</span>
-                  <span className="text-[12px] md:text-[10px] text-ink-muted">
+                  <span className="text-xs text-ink-muted">
                     {i.unitName && i.unitQtyMilli
                       ? `${itemQtyLabel(i)} × ${centsToAmount(Math.round(i.lineTotalCents / (i.unitQtyMilli / 1000)))}`
                       : `${fmtQty(i.qtyMilli)} × ${centsToAmount(i.unitPriceCents)}`}
@@ -270,7 +281,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           </tbody>
         </table>
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
           <Row label="Subtotal" value={centsToAmount(order.subtotalCents)} />
@@ -292,7 +303,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
                   value={centsToAmount(order.taxCents)}
                 />
                 {groups?.map((g) => (
-                  <div key={g.rate} className="flex justify-between text-[12px] md:text-[10.5px] text-ink-muted pl-2">
+                  <div key={g.rate} className="flex justify-between text-xs text-ink-muted pl-2">
                     <span>{g.label} on {centsToAmount(g.grossCents)}</span>
                     <span className="tabular">{centsToAmount(g.taxCents)}</span>
                   </div>
@@ -300,13 +311,13 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               </>
             )
           })()}
-          <div className="flex justify-between font-bold text-[14px] border-t-2 border-line mt-1 pt-1">
+          <div className="flex justify-between font-bold text-sm border-t border-line mt-1 pt-1">
             <span>TOTAL</span>
             <span className="tabular">{branding.currency_code} {centsToAmount(order.totalCents)}</span>
           </div>
         </div>
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
+        <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
           {/* EVERY payment leg prints (split tender cash 300 + M-Pesa 700 must
@@ -316,9 +327,19 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           {(order.payments ?? []).filter((p) => p.status !== 'FAILED').map((p, i) => (
             <div key={p.id ?? i}>
               <Row label={paymentLabel(p)} value={centsToAmount(p.amountCents)} />
-              {p.method === 'account' && <p className="text-center text-[13px] md:text-[11px] font-semibold text-ink-muted">On tab, balance on Customers → Ledger</p>}
+              {p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents && (
+                <>
+                  <Row label="Cash given" value={centsToAmount(p.tenderedCents ?? 0)} />
+                  <Row label="Change" value={centsToAmount((p.tenderedCents ?? 0) - p.amountCents)} />
+                </>
+              )}
+              {p.method === 'account' && (
+                <p className="text-center text-sm text-ink-muted">
+                  {order.customerName ? `Added to ${order.customerName}'s account` : 'Added to the customer\'s account'}
+                </p>
+              )}
               {p.mpesaReceipt && <Row label="M-Pesa receipt" value={p.mpesaReceipt} />}
-              {p.method === 'credit' && <p className="text-center text-[13px] md:text-[11px] font-semibold text-ink-muted">Paid from store credit</p>}
+              {p.method === 'credit' && <p className="text-center text-sm font-semibold text-ink-muted">Paid from store credit</p>}
             </div>
           ))}
           {(order.giftCards ?? []).map((code) => (
@@ -327,18 +348,18 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           ))}
           {order.customerName && <Row label="Customer" value={order.customerName} />}
           <Row label="Served by" value={order.cashierName} />
-          {order.status === 'VOIDED' && <p className="text-center font-bold mt-1">** VOIDED **</p>}
+          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** VOIDED **</p>}
         </div>
 
         {order.etims && (
           <>
-            <div className="border-t-2 border-dashed border-line my-2.5" />
+            <div className="border-t border-dashed border-line my-2.5" />
             <EtimsReceiptBlock stamp={order.etims} />
           </>
         )}
 
-        <div className="border-t-2 border-dashed border-line my-2.5" />
-        <p className="text-center text-[12px] md:text-[10px] text-ink-muted leading-snug">
+        <div className="border-t border-dashed border-line my-2.5" />
+        <p className="text-center text-xs text-ink-muted leading-snug">
           {branding.store_name || store}, thank you!
           <br />
           {settingFooter(branding)}

@@ -7,6 +7,16 @@ import { reconnectWs } from '../ws/client'
 import { toast } from '../stores/toasts'
 import { api, backendMode, setToken } from '../lib/api'
 import { ShieldCheck, User, Palette, KeyRound, LifeBuoy, LogIn, Store, Users, Hash } from 'lucide-react'
+import { BrandMark } from '../components/BrandMark'
+import { firstName, shopName, signInGreeting } from '../lib/brand'
+import { errText } from '../lib/errors'
+
+/** "Welcome, Asha" on someone's first sign-in on this till, "Welcome back, Asha" after. */
+function greet(fallbackName: string): string {
+  const u = useAuth.getState().user
+  const name = firstName(u?.fullName) || u?.username || fallbackName
+  return u ? `${signInGreeting(u)}, ${name}` : 'Signed in'
+}
 
 const DEMO_ACCOUNTS = [
   { username: 'admin', password: '0000', label: 'Admin', hint: 'Full control, settings, stock, KRA reports', icon: ShieldCheck },
@@ -67,7 +77,7 @@ export function Login() {
     setError('')
     try {
       await login(username.trim(), password, shopPick ? shopPick.id : undefined)
-      toast.success(`Welcome back, ${username.trim()}`)
+      toast.success(greet(username.trim()))
       land()
     } catch (err: any) {
       if (err?.status === 409 && err?.body?.needsShop && Array.isArray(err.body.shops) && err.body.shops.length) {
@@ -76,7 +86,7 @@ export function Login() {
         setShopPick({ shops: err.body.shops, id: err.body.shops[0]?.id ?? '' })
         setError('')
       } else {
-        setError(err?.message || 'Login failed')
+        setError(errText(err, 'Sign-in failed. Check your username and password.'))
       }
     } finally {
       setBusy(false)
@@ -89,10 +99,10 @@ export function Login() {
     setError('')
     try {
       await login(u, p)
-      toast.success(`Welcome back, ${u}`)
+      toast.success(greet(u))
       land()
     } catch (err: any) {
-      setError(err?.message || 'Login failed')
+      setError(errText(err, 'Sign-in failed. Check your username and password.'))
     } finally {
       setBusy(false)
     }
@@ -105,17 +115,10 @@ export function Login() {
     <div className="min-h-full flex flex-col items-center justify-center bg-shell px-4 py-10 overflow-y-auto">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          {branding.brand_logo_url ? (
-            <img src={branding.brand_logo_url} alt={branding.store_name || branding.app_name} className="w-16 h-16 rounded-card object-contain bg-surface border border-line shadow-brutal mb-4" />
-          ) : (
-            <div className="w-16 h-16 rounded-card bg-brand shadow-brutal-brand flex items-center justify-center text-white font-black text-2xl mb-4">
-              {(branding.store_name || branding.app_name || 'P').slice(0, 1).toUpperCase()}
-            </div>
+          <BrandMark size="lg" />
+          {shopName(branding) && (
+            <h1 className="text-ink text-xl font-bold text-center mt-3">{shopName(branding)}</h1>
           )}
-          <h1 className="text-ink text-xl font-bold text-center">
-            {branding.store_name || branding.app_name}
-          </h1>
-          <p className="text-ink-subtle text-sm mt-0.5">{branding.app_name}</p>
         </div>
 
         {mode === 'welcome' && <WelcomeChoice onSignIn={() => { setMode('owner'); setError('') }} onRegister={() => { setMode('setup'); setError('') }} onPassword={() => { setMode('login'); setError('') }} />}
@@ -129,11 +132,11 @@ export function Login() {
         {mode === 'login' && (
           <form
             onSubmit={submit}
-            className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4"
+            className="bg-surface border border-line rounded-card p-5 space-y-4"
           >
             <div>
-              <h2 className="text-ink font-bold leading-tight">Welcome back</h2>
-              <p className="text-[12px] text-ink-subtle">Sign in to start your shift.</p>
+              <h2 className="text-ink text-base font-semibold leading-tight">Sign in</h2>
+              <p className="text-sm text-ink-muted">Use your username and password.</p>
             </div>
             {shopPick && (
               <Field label="Which shop?">
@@ -143,7 +146,7 @@ export function Login() {
                       key={s.id}
                       type="button"
                       onClick={() => setShopPick({ ...shopPick, id: s.id })}
-                      className={`w-full text-left px-3 py-2.5 rounded-input border text-sm font-bold transition-colors ${shopPick.id === s.id ? 'border-brand bg-brand/10 text-ink' : 'border-line bg-surface text-ink-muted hover:border-line-strong'}`}
+                      className={`w-full text-left px-3 py-2.5 rounded-input border text-sm font-semibold transition-colors ${shopPick.id === s.id ? 'border-brand bg-brand/10 text-ink' : 'border-line bg-surface text-ink-muted hover:border-line-strong'}`}
                     >
                       {s.name || s.id}
                     </button>
@@ -176,29 +179,14 @@ export function Login() {
                 {error}
               </p>
             )}
-            <div className="flex gap-2">
-              <Button type="submit" variant="primary" size="lg" className="flex-1" disabled={busy}>
-                {busy ? <Spinner className="border-t-white" /> : 'Sign in'}
-              </Button>
-              {!demo && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="flex-1"
-                  disabled={busy}
-                  onClick={() => { setMode('welcome'); setError('') }}
-                  title="New here? Register a business or join your team"
-                >
-                  <span className="inline-flex items-center gap-2"><Store size={16} strokeWidth={2.5} aria-hidden />Register</span>
-                </Button>
-              )}
-            </div>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+              {busy ? <Spinner className="border-t-white" /> : 'Sign in'}
+            </Button>
             <div className="pt-1 border-t border-line space-y-0.5">
               <button
                 type="button"
                 onClick={() => { setMode('forgot'); setError('') }}
-                className="w-full min-h-11 flex items-center gap-2 text-left text-[13px] font-semibold text-ink-muted hover:text-ink rounded-input px-1"
+                className="w-full min-h-11 flex items-center gap-2 text-left text-sm font-semibold text-ink-muted hover:text-ink rounded-input px-1"
               >
                 <LifeBuoy size={15} strokeWidth={2.25} aria-hidden />
                 Forgot password?
@@ -206,7 +194,7 @@ export function Login() {
               <button
                 type="button"
                 onClick={() => navigate('/pin')}
-                className="w-full min-h-11 flex items-center gap-2 text-left text-[13px] font-semibold text-ink-muted hover:text-ink rounded-input px-1"
+                className="w-full min-h-11 flex items-center gap-2 text-left text-sm font-semibold text-ink-muted hover:text-ink rounded-input px-1"
                 title="Shared-terminal PIN pad for shift handoffs"
               >
                 <Hash size={15} strokeWidth={2.25} aria-hidden />
@@ -215,13 +203,25 @@ export function Login() {
               <button
                 type="button"
                 onClick={() => navigate('/join')}
-                className="w-full min-h-11 flex items-center gap-2 text-left text-[13px] font-semibold text-ink-muted hover:text-ink rounded-input px-1"
+                className="w-full min-h-11 flex items-center gap-2 text-left text-sm font-semibold text-ink-muted hover:text-ink rounded-input px-1"
               >
                 <Users size={15} strokeWidth={2.25} aria-hidden />
                 Joining a team? Paste your join link
               </button>
             </div>
           </form>
+        )}
+        {mode === 'login' && !demo && (
+          <p className="mt-4 text-center text-sm text-ink-muted">
+            Setting up a new shop?{' '}
+            <button
+              type="button"
+              onClick={() => { setMode('setup'); setError('') }}
+              className="font-semibold text-brand hover:underline min-h-11 px-1"
+            >
+              Create one
+            </button>
+          </p>
         )}
         {mode === 'forgot' && (
           <ForgotPassword
@@ -231,8 +231,8 @@ export function Login() {
         )}
 
         {demo && mode === 'login' && (
-          <div className="mt-4 bg-surface border border-line rounded-card shadow-brutal p-4">
-            <p className="text-[12px] uppercase font-bold text-ink-muted mb-2.5">
+          <div className="mt-4 bg-surface border border-line rounded-card p-4">
+            <p className="text-sm font-semibold text-ink-muted mb-2.5">
               Demo mode, try a role
             </p>
             <div className="space-y-2">
@@ -250,16 +250,16 @@ export function Login() {
                       <Icon size={17} strokeWidth={2.25} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-bold text-ink">
-                        {a.label} <span className="font-mono font-normal text-ink-subtle text-[11px]">{a.username} / {a.password}</span>
+                      <span className="block text-sm font-semibold text-ink">
+                        {a.label} <span className="font-mono font-normal text-ink-subtle text-xs">{a.username} / {a.password}</span>
                       </span>
-                      <span className="block text-[11px] text-ink-muted truncate">{a.hint}</span>
+                      <span className="block text-xs text-ink-muted truncate">{a.hint}</span>
                     </span>
                   </button>
                 )
               })}
             </div>
-            <p className="text-[11px] text-ink-subtle mt-2.5">
+            <p className="text-xs text-ink-subtle mt-2.5">
               Data lives in this browser only, a demo of the full POS. Reset it anytime in Settings → System.
             </p>
           </div>
@@ -275,10 +275,10 @@ export function Login() {
 
 function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => void; onRegister: () => void; onPassword: () => void }) {
   return (
-    <div className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-3">
+    <div className="bg-surface border border-line rounded-card p-5 space-y-3">
       <div className="text-center">
-        <h2 className="text-ink font-bold">Welcome</h2>
-        <p className="text-[12.5px] text-ink-muted mt-0.5">
+        <h2 className="text-ink font-semibold">Welcome</h2>
+        <p className="text-xs text-ink-muted mt-0.5">
           Sign in to your business, start a new one, or join your team.
         </p>
       </div>
@@ -298,11 +298,11 @@ function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => v
       <button
         type="button"
         onClick={onPassword}
-        className="w-full min-h-11 flex items-center justify-center text-center text-[13px] font-semibold text-ink-muted hover:text-ink"
+        className="w-full min-h-11 flex items-center justify-center text-center text-sm font-semibold text-ink-muted hover:text-ink"
       >
         I use a username &amp; password on this till →
       </button>
-      <p className="text-[11.5px] text-ink-subtle text-center pt-1">
+      <p className="text-xs text-ink-subtle text-center pt-1">
         Your products, customers and history sync safely from the cloud when
         you sign in. Nothing is created until you choose to.
       </p>
@@ -331,7 +331,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
       setToken(res.token)
       await useAuth.getState().refresh()
       await useBranding.getState().load()
-      toast.success(`Welcome back, ${username.trim()}`,
+      toast.success(greet(username.trim()),
         res.storeName ? `Your ${res.storeName} shop is syncing down now.` : undefined)
       onDone()
     } catch (err: any) {
@@ -342,14 +342,14 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
   }
 
   return (
-    <form onSubmit={submit} className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4">
+    <form onSubmit={submit} className="bg-surface border border-line rounded-card p-5 space-y-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
           <LogIn size={17} strokeWidth={2.25} />
         </span>
         <div>
-          <h2 className="text-ink font-bold leading-tight">Sign in to your business</h2>
-          <p className="text-[12px] text-ink-subtle">Your shop syncs down from the cloud, no setup, nothing to create.</p>
+          <h2 className="text-ink font-semibold leading-tight">Sign in to your business</h2>
+          <p className="text-xs text-ink-subtle">Your shop syncs down from the cloud, no setup, nothing to create.</p>
         </div>
       </div>
       <Field label="Username">
@@ -366,7 +366,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
       <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
         {busy ? <Spinner className="border-t-white" /> : 'Sign in & sync my shop'}
       </Button>
-      <p className="text-[11.5px] text-ink-subtle">
+      <p className="text-xs text-ink-subtle">
         These are your owner credentials (the same ones as the owner web
         portal). Cloud sign-in needs to be activated once from
         Settings → Team on any till of the business, otherwise use a join link.
@@ -431,19 +431,19 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
 
   if (recoveryCode) {
     return (
-      <div className="bg-surface border border-brand rounded-card shadow-brutal-brand p-5 space-y-4">
+      <div className="bg-surface border border-brand rounded-card p-5 space-y-4">
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
             <KeyRound size={17} strokeWidth={2.25} />
           </span>
-          <h2 className="text-ink font-bold">Owner account created</h2>
+          <h2 className="text-ink font-semibold">Owner account created</h2>
         </div>
-        <p className="text-[13px] text-ink-muted">
-          This is your <span className="font-bold text-ink">recovery code</span>, the only way back in if
+        <p className="text-sm text-ink-muted">
+          This is your <span className="font-semibold text-ink">recovery code</span>, the only way back in if
           the password is ever forgotten. Write it down and store it away from this machine.
-          It is shown <span className="font-bold text-ink">only once</span>.
+          It is shown <span className="font-semibold text-ink">only once</span>.
         </p>
-        <p className="text-center text-2xl font-mono font-bold tracking-widest text-ink bg-surface-muted border border-line rounded-input py-3 select-all">
+        <p className="text-center text-2xl font-mono font-semibold tracking-widest text-ink bg-surface-muted border border-line rounded-input py-3 select-all">
           {recoveryCode}
         </p>
         <Button
@@ -463,14 +463,14 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
   }
 
   return (
-    <form onSubmit={submit} className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4">
+    <form onSubmit={submit} className="bg-surface border border-line rounded-card p-5 space-y-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
           <ShieldCheck size={17} strokeWidth={2.25} />
         </span>
         <div>
-          <h2 className="text-ink font-bold leading-tight">Set up your store's owner</h2>
-          <p className="text-[12px] text-ink-subtle">This machine has no accounts yet, create the first one.</p>
+          <h2 className="text-ink font-semibold leading-tight">Set up your store's owner</h2>
+          <p className="text-xs text-ink-subtle">This machine has no accounts yet, create the first one.</p>
         </div>
       </div>
       <Field label="Your name">
@@ -544,14 +544,14 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
   }
 
   return (
-    <form onSubmit={submit} className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4">
+    <form onSubmit={submit} className="bg-surface border border-line rounded-card p-5 space-y-4">
       <div className="flex items-center gap-2.5">
         <span className="w-9 h-9 rounded-input bg-surface-muted border border-line flex items-center justify-center text-ink shrink-0" aria-hidden>
           <LifeBuoy size={17} strokeWidth={2.25} />
         </span>
         <div>
-          <h2 className="text-ink font-bold leading-tight">Reset your password</h2>
-          <p className="text-[12px] text-ink-subtle">Use the recovery code you saved at setup.</p>
+          <h2 className="text-ink font-semibold leading-tight">Reset your password</h2>
+          <p className="text-xs text-ink-subtle">Use the recovery code you saved at setup.</p>
         </div>
       </div>
       <Field label="Username">
@@ -584,11 +584,11 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
       >
         Back to sign in
       </button>
-      <p className="text-[11.5px] text-ink-subtle">
+      <p className="text-xs text-ink-subtle">
         No recovery code? You are not stuck: the owner can reset your PIN from
-        another till (you tap <span className="font-bold text-ink">Forgot PIN?</span> on
+        another till (you tap <span className="font-semibold text-ink">Forgot PIN?</span> on
         the PIN pad), or whoever set the store up can run{' '}
-        <span className="font-mono font-bold text-ink">ledgerpos reset-owner --username you</span>{' '}
+        <span className="font-mono font-semibold text-ink">ledgerpos reset-owner --username you</span>{' '}
         on the till machine to mint a fresh code.
       </p>
     </form>

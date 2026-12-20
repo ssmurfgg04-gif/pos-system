@@ -8,7 +8,7 @@ import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
 import { fmtQty, unitLabel } from '../lib/qty'
 import { packLabel } from '../lib/packs'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { Truck, X } from 'lucide-react'
 import { fmtDate } from '../lib/when'
@@ -59,42 +59,42 @@ function SupplierList({ manage }: { manage: boolean }) {
   }, [search])
 
   return (
-    <Card
-      title="Suppliers"
-      sub="Who you buy stock from"
-      actions={manage ? <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ Supplier</Button> : undefined}
-      pad={false}
-    >
-      <div className="px-4 py-3">
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone…" />
-      </div>
-      {!suppliers ? (
-        <div className="py-12 flex justify-center"><Spinner /></div>
-      ) : suppliers.length === 0 ? (
-        <EmptyState icon={<Truck size={24} strokeWidth={2.25} />} title="No suppliers" />
-      ) : (
-        <Table head={['Supplier', 'Contact', 'Status', '']}>
-          {suppliers.map((s) => (
-            <tr key={s.id} className={s.active ? '' : 'opacity-50'}>
-              <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px]">{s.name}</p>
-                <p className="text-[11px] text-ink-subtle">{s.address || 'no address'}</p>
-              </td>
-              <td className="px-3 py-2.5 text-[13px] text-ink-muted">{s.phone || s.email || '-'}</td>
-              <td className="px-3 py-2.5">
-                <StatusPill status={s.active ? 'paid' : 'void'} label={s.active ? 'Active' : 'Inactive'} />
-              </td>
-              <td className="px-3 py-2.5 text-right">
-                {manage && <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>Edit</Button>}
-              </td>
-            </tr>
-          ))}
-        </Table>
-      )}
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New supplier' : 'Edit supplier'}>
-        {editing && <SupplierForm initial={editing === 'new' ? null : editing} onDone={() => { setEditing(null); load() }} />}
-      </Modal>
-    </Card>
+    <div className="space-y-4">
+      <PageHeader title="Suppliers"
+        actions={manage ? <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ Supplier</Button> : undefined}
+      />
+      <Card pad={false}>
+        <div className="px-4 py-3">
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone…" />
+        </div>
+        {!suppliers ? (
+          <div className="py-12 flex justify-center"><Spinner /></div>
+        ) : suppliers.length === 0 ? (
+          <EmptyState icon={<Truck size={24} strokeWidth={2.25} />} title="No suppliers" />
+        ) : (
+          <Table head={['Supplier', 'Contact', 'Status', '']}>
+            {suppliers.map((s) => (
+              <tr key={s.id} className={s.active ? '' : 'opacity-50'}>
+                <td className="px-3 py-2.5">
+                  <p className="font-semibold text-ink text-sm">{s.name}</p>
+                  <p className="text-xs text-ink-subtle">{s.address || 'no address'}</p>
+                </td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{s.phone || s.email || '-'}</td>
+                <td className="px-3 py-2.5">
+                  <StatusPill status={s.active ? 'paid' : 'void'} label={s.active ? 'Active' : 'Inactive'} />
+                </td>
+                <td className="px-3 py-2.5 text-right">
+                  {manage && <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>Edit</Button>}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New supplier' : 'Edit supplier'}>
+          {editing && <SupplierForm initial={editing === 'new' ? null : editing} onDone={() => { setEditing(null); load() }} />}
+        </Modal>
+      </Card>
+    </div>
   )
 }
 
@@ -138,7 +138,7 @@ function SupplierForm({ initial, onDone }: { initial: Supplier | null; onDone: (
       <Field label="Address"><Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Shop, street, town" /></Field>
       <Field label="Notes"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery days, terms…" /></Field>
       {initial && (
-        <label className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <label className="flex items-center gap-2 text-sm font-semibold text-ink">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="w-5 h-5" />
           Active
         </label>
@@ -178,7 +178,7 @@ function POList({ manage }: { manage: boolean }) {
   return (
     <Card
       title="Purchase orders"
-      sub="Receive posts stock + averages cost"
+      sub="Receiving adds the stock and updates the average cost"
       actions={manage ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}>+ Order</Button> : undefined}
       pad={false}
     >
@@ -191,8 +191,8 @@ function POList({ manage }: { manage: boolean }) {
           {orders.map((o) => (
             <tr key={o.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px] tabular">{o.number}</p>
-                <p className="text-[11px] text-ink-subtle">{o.supplierName} · {fmtDate(o.createdAt)}</p>
+                <p className="font-semibold text-ink text-sm tabular">{o.number}</p>
+                <p className="text-xs text-ink-subtle">{o.supplierName} · {fmtDate(o.createdAt)}</p>
               </td>
               <td className="px-3 py-2.5">
                 <StatusPill status={o.status === 'RECEIVED' ? 'paid' : o.status === 'PENDING' ? 'pending' : 'void'} label={o.status} />
@@ -222,17 +222,17 @@ function POList({ manage }: { manage: boolean }) {
             {viewing.items.map((i) => (
               <tr key={i.id}>
                 <td className="px-3 py-2">
-                  <p className="font-semibold text-ink text-[13px]">{i.name}</p>
-                  <p className="text-[11px] text-ink-subtle">{i.sku}</p>
+                  <p className="font-semibold text-ink text-sm">{i.name}</p>
+                  <p className="text-xs text-ink-subtle">{i.sku}</p>
                   {(i.expiryDate || i.batchNo) && (
-                    <p className="text-[11px] text-ink-muted">
-                      lot {i.batchNo || '—'}{i.expiryDate ? ` · exp ${i.expiryDate}` : ''}
+                    <p className="text-xs text-ink-muted">
+                      lot {i.batchNo || '-'}{i.expiryDate ? ` · exp ${i.expiryDate}` : ''}
                     </p>
                   )}
                 </td>
                 <td className="px-3 py-2 tabular">
                   {fmtQty(i.qtyMilli)}
-                  {i.unitName && i.unitFactorMilli ? <span className="block text-[11px] text-ink-subtle">{fmtQty((i.qtyMilli / i.unitFactorMilli) * 1000)} × {packLabel({ name: i.unitName, factorMilli: i.unitFactorMilli })}</span> : null}
+                  {i.unitName && i.unitFactorMilli ? <span className="block text-xs text-ink-subtle">{fmtQty((i.qtyMilli / i.unitFactorMilli) * 1000)} × {packLabel({ name: i.unitName, factorMilli: i.unitFactorMilli })}</span> : null}
                 </td>
                 <td className="px-3 py-2 tabular text-ink-muted">{formatMoney(i.costCents)}</td>
                 <td className="px-3 py-2 tabular font-semibold">{formatMoney(i.lineTotalCents)}</td>
@@ -334,7 +334,7 @@ function POForm({ onDone }: { onDone: () => void }) {
         const packs = prod ? units.filter((u) => u.productId === prod.id) : []
         const pack = packs.find((u) => u.id === Number(l.unitId))
         return (
-          <div key={i} className="border-2 border-line rounded-input p-2.5 space-y-2">
+          <div key={i} className="border border-line rounded-input p-2.5 space-y-2">
             <div className="grid grid-cols-[1fr_84px_110px_auto] gap-2 items-end">
               <Field label={i === 0 ? 'Product' : ''}>
                 <Select value={l.productId} onChange={(e) => setLine(i, { productId: e.target.value, unitId: '', cost: String((products.find((p) => p.id === Number(e.target.value))?.costCents ?? 0) / 100) })}>
@@ -483,7 +483,7 @@ function TakeList({ manage }: { manage: boolean }) {
   return (
     <Card
       title="Stock takes"
-      sub="Count the shelves, apply the truth"
+      sub="Count what is on the shelves, then update stock to match"
       actions={manage ? <Button variant="primary" size="sm" onClick={create}>+ Start count</Button> : undefined}
       pad={false}
     >
@@ -496,8 +496,8 @@ function TakeList({ manage }: { manage: boolean }) {
           {takes.map((t) => (
             <tr key={t.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-[13px] tabular">{t.number}</p>
-                <p className="text-[11px] text-ink-subtle">{fmtDate(t.createdAt)}</p>
+                <p className="font-semibold text-ink text-sm tabular">{t.number}</p>
+                <p className="text-xs text-ink-subtle">{fmtDate(t.createdAt)}</p>
               </td>
               <td className="px-3 py-2.5">
                 <StatusPill status={t.status === 'APPLIED' ? 'paid' : t.status === 'OPEN' ? 'pending' : 'void'} label={t.status} />
@@ -524,7 +524,7 @@ function TakeList({ manage }: { manage: boolean }) {
               const varianceMilli = countedMilli - i.expectedQtyMilli
               return (
                 <tr key={i.id}>
-                  <td className="px-3 py-2"><p className="font-semibold text-ink text-[13px]">{i.name}</p><p className="text-[11px] text-ink-subtle">{i.sku}</p></td>
+                  <td className="px-3 py-2"><p className="font-semibold text-ink text-sm">{i.name}</p><p className="text-xs text-ink-subtle">{i.sku}</p></td>
                   <td className="px-3 py-2 tabular text-ink-muted">{fmtQty(i.expectedQtyMilli)}</td>
                   <td className="px-3 py-2">
                     {manage && viewing.status === 'OPEN' ? (
@@ -533,7 +533,7 @@ function TakeList({ manage }: { manage: boolean }) {
                       <span className="tabular">{fmtQty(i.countedQtyMilli)}</span>
                     )}
                   </td>
-                  <td className={`px-3 py-2 tabular font-bold ${varianceMilli === 0 ? 'text-ink-muted' : varianceMilli > 0 ? 'text-paid-text' : 'text-danger-text'}`}>
+                  <td className={`px-3 py-2 tabular font-semibold ${varianceMilli === 0 ? 'text-ink-muted' : varianceMilli > 0 ? 'text-paid-text' : 'text-danger-text'}`}>
                     {varianceMilli === 0 ? '-' : varianceMilli > 0 ? `+${fmtQty(varianceMilli)}` : fmtQty(varianceMilli)}
                   </td>
                 </tr>

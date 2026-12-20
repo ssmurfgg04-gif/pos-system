@@ -1,0 +1,120 @@
+# LedgerPOS end-to-end + UI audit. Runs on every pull request to main, so
+# each change keeps the till flows working (v1.16).
+#
+# Builds the real single binary (embedded React build), starts two tills
+# in `serve` mode with the demo seed and mock M-Pesa:
+#   :3000  prepared through the API (rotated logins, onboarding done)
+#   :3001  a brand-new till, for the first-run screens
+# then drives them with Playwright (e2e/). Screenshots, page metrics,
+# axe results and findings upload as the `e2e-audit` artifact.
+#
+# The fleet Supabase project is blocked in /etc/hosts so no test run can
+# ever reach production (SEED_DEMO=true already disables the cloud pull).
+name: E2E audit
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["e2e/**", "release/**"]
+    paths:
+      - "e2e/**"
+      - ".github/workflows/e2e.yml"
+      - "frontend/**"
+      - "**.go"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Block production cloud
+        run: echo "0.0.0.0 ixxiqrobcwkvyjtxdkvh.supabase.co" | sudo tee -a /etc/hosts
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Build binary
+        run: go build -o "$RUNNER_TEMP/ledgerpos" .
+
+      - name: Start tills
+        run: |
+          mkdir -p "$RUNNER_TEMP/main" "$RUNNER_TEMP/fresh"
+          for spec in "3000 main" "3001 fresh"; do
+            set -- $spec
+            (cd "$RUNNER_TEMP/$2" && PORT=$1 DB_PATH="$RUNNER_TEMP/$2/pos.db" SEED_DEMO=true ALLOW_MOCK_PAYMENTS=true \
+              MDNS_ENABLED=false GIN_MODE=release nohup "$RUNNER_TEMP/ledgerpos" serve > "$RUNNER_TEMP/$2/server.log" 2>&1 &)
+          done
+          for p in 3000 3001; do
+            for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$p/api/v1/health" >/dev/null && break; sleep 1; done
+            curl -fsS "http://127.0.0.1:$p/api/v1/health"; echo
+          done
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Run E2E + audit
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p e2e/out
+          cp "$RUNNER_TEMP/main/server.log" e2e/out/server-main.log || true
+          cp "$RUNNER_TEMP/fresh/server.log" e2e/out/server-fresh.log || true
+          ls -la e2e/out | head -50
+          echo "### findings" >> "$GITHUB_STEP_SUMMARY"
+          cat e2e/out/findings.jsonl >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      # A flow step that fails records a "bug" finding and carries on, so
+      # Playwright alone can pass with a broken flow. Fail the run on any.
+      - name: Gate on findings
+        if: always()
+        run: |
+          f=e2e/out/findings.jsonl
+          if [ -f "$f" ] && grep -q '"kind":"bug"' "$f"; then
+            echo "::error::E2E flow bugs found:"; grep '"kind":"bug"' "$f"; exit 1
+          fi
+          echo "No flow bugs."
+
+      # Artifacts can't be fetched from the review machine, so the results
+      # also land on a throwaway branch: e2e-results/<run id>.
+      - name: Publish results branch
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          set -e
+          dir=$(mktemp -d)
+          cp -r e2e/out "$dir/out"
+          rm -rf "$dir/out/html" "$dir/out/test-results"/*/trace.zip
+          cd "$dir"
+          git init -q -b results
+          git config user.name "e2e-bot"; git config user.email "e2e-bot@users.noreply.github.com"
+          git add -A && git commit -qm "e2e results run ${{ github.run_id }} (${{ github.sha }})"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "results:refs/heads/e2e-results/${{ github.run_id }}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-audit
+          path: e2e/out
+          retention-days: 14

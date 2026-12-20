@@ -2570,6 +2570,17 @@ CREATE TABLE IF NOT EXISTS mpesa_safaricom_checks (
 CREATE INDEX IF NOT EXISTS idx_mpesa_safaricom_state ON mpesa_safaricom_checks(state, next_at);
 `,
 	},
+	{
+		// v1.16: the cash the customer handed over, kept on the cash leg so
+		// the receipt can print cash given and change.
+		Version: 52,
+		SQLite: `
+ALTER TABLE payments ADD COLUMN tendered_cents INTEGER NOT NULL DEFAULT 0;
+`,
+		Pg: `
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tendered_cents BIGINT NOT NULL DEFAULT 0;
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one

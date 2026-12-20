@@ -307,7 +307,7 @@ func (w *Worker) loadOrder(orderID int64) (*models.Order, error) {
 
 	payRows, err := w.db.Query(w.db.Rebind(`SELECT id, order_id, method, COALESCE(mode,''), amount_cents, status,
                 COALESCE(phone,''), COALESCE(mpesa_receipt,''), COALESCE(result_desc,''), COALESCE(discrepancy,0),
-                created_at, COALESCE(completed_at,'')
+                created_at, COALESCE(completed_at,''), COALESCE(tendered_cents,0)
                 FROM payments WHERE order_id = ? ORDER BY id`), orderID)
 	if err != nil {
 		return nil, err
@@ -315,7 +315,7 @@ func (w *Worker) loadOrder(orderID int64) (*models.Order, error) {
 	for payRows.Next() {
 		var pm models.Payment
 		if err := payRows.Scan(&pm.ID, &pm.OrderID, &pm.Method, &pm.Mode, &pm.AmountCents, &pm.Status,
-			&pm.Phone, &pm.MpesaReceipt, &pm.ResultDesc, &pm.Discrepancy, &pm.CreatedAt, &pm.CompletedAt); err != nil {
+			&pm.Phone, &pm.MpesaReceipt, &pm.ResultDesc, &pm.Discrepancy, &pm.CreatedAt, &pm.CompletedAt, &pm.TenderedCents); err != nil {
 			payRows.Close()
 			return nil, err
 		}

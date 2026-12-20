@@ -262,6 +262,11 @@ func BuildReceiptData(o *models.Order, storeName, storeAddr, storePhone, footer,
 		switch pm.Method {
 		case models.MethodCash:
 			payLines = append(payLines, "PAID: Cash")
+			if pm.TenderedCents > pm.AmountCents {
+				payLines = append(payLines,
+					"Cash given: "+FormatMoney(pm.TenderedCents, currency),
+					"Change: "+FormatMoney(pm.TenderedCents-pm.AmountCents, currency))
+			}
 		case models.MethodMpesa:
 			label := "M-Pesa (pending)"
 			if done {

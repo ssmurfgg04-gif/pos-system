@@ -118,7 +118,7 @@ describe('Receipt share via WhatsApp', () => {
     })
     // No browser deep link when the app opened.
     expect(waChatMock).not.toHaveBeenCalled()
-    expect(findBtn('Image saved — WhatsApp opened for 254722123456')).toBeTruthy()
+    expect(findBtn('Image saved. WhatsApp opened for 254722123456')).toBeTruthy()
     downloadSpy.mockRestore()
   })
 
@@ -147,7 +147,7 @@ describe('Receipt share via WhatsApp', () => {
     })
     expect(blobMock).toHaveBeenCalledWith('/api/v1/orders/42/receipt-image')
     expect(waChatMock).toHaveBeenCalledTimes(1)
-    expect(waChatMock).toHaveBeenCalledWith('254722123456', expect.stringContaining("we're glad you chose us"))
+    expect(waChatMock).toHaveBeenCalledWith('254722123456', expect.stringContaining("We're glad you chose us"))
     downloadSpy.mockRestore()
   })
 

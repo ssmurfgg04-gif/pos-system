@@ -3,9 +3,11 @@
 // (no translate — POS equipment, not toys); targets ≥44px; status pills
 // always carry text (never color-only); toasts bottom-center above modals.
 
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { useToasts } from '../stores/toasts'
-import { X, Check, AlertTriangle, Info, Package } from 'lucide-react'
+import { useDialogs, type DialogRequest } from '../stores/dialogs'
+import { X, Check, AlertTriangle, Info, Ellipsis, CalendarDays } from 'lucide-react'
+import { fmtDayNum } from '../lib/when'
 
 // ---- Button ----
 
@@ -18,7 +20,7 @@ const buttonBase =
   'disabled:opacity-55 disabled:pointer-events-none rounded-input'
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-brand border-brand text-white shadow-brutal-brand hover:bg-brand-strong active:bg-brand-strong',
+  primary: 'bg-brand border-brand text-white shadow-brand hover:bg-brand-strong active:bg-brand-strong',
   secondary: 'bg-surface border-line-strong text-ink hover:bg-surface-muted active:bg-surface-muted',
   danger: 'bg-danger border-danger text-white hover:brightness-95 active:brightness-95',
   ghost: 'bg-transparent text-ink-muted border-transparent hover:bg-surface-muted hover:text-ink',
@@ -26,8 +28,8 @@ const buttonVariants: Record<ButtonVariant, string> = {
 
 const buttonSizes: Record<ButtonSize, string> = {
   sm: 'min-h-11 md:min-h-9 px-3 text-sm',
-  md: 'min-h-11 px-4 text-[15px]',
-  lg: 'min-h-14 px-6 text-lg',
+  md: 'min-h-11 px-4 text-base',
+  lg: 'min-h-14 px-6 text-xl',
 }
 
 export function Button({
@@ -64,18 +66,42 @@ export function Card({
   pad?: boolean
 }) {
   return (
-    <section className={`bg-surface border border-line rounded-card shadow-brutal ${className}`}>
+    <section className={`bg-surface border border-line rounded-card ${className}`}>
       {(title || actions) && (
         <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
           <div>
-            <h2 className="text-[15px] font-bold text-ink leading-tight">{title}</h2>
-            {sub && <p className="text-[13px] text-ink-muted mt-0.5">{sub}</p>}
+            <h2 className="text-base font-semibold text-ink leading-tight">{title}</h2>
+            {sub && <p className="text-sm text-ink-muted mt-0.5">{sub}</p>}
           </div>
           {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </header>
       )}
       <div className={pad ? 'px-4 pb-4 sm:px-5 sm:pb-5' : ''}>{children}</div>
     </section>
+  )
+}
+
+// ---- PageHeader ----
+// The one page header: title, an optional one-line subtitle, actions on the
+// right. Every back-office page uses it; no icon tiles, no second style.
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: React.ReactNode
+  subtitle?: React.ReactNode
+  actions?: React.ReactNode
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold text-ink leading-tight">{title}</h1>
+        {subtitle && <p className="text-sm text-ink-muted mt-0.5">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
   )
 }
 
@@ -126,11 +152,11 @@ export function Modal({
       <div className="absolute inset-0 bg-ink/45 anim-backdrop" onClick={onClose} aria-hidden />
       <div
         ref={ref}
-        className={`relative w-full ${modalSizes[size]} bg-surface border border-line rounded-card shadow-brutal anim-modal max-h-[92vh] flex flex-col`}
+        className={`relative w-full ${modalSizes[size]} bg-surface border border-line rounded-card shadow-card anim-modal max-h-[92vh] flex flex-col`}
       >
         {title && (
           <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-line">
-            <h2 className="text-lg font-bold text-ink">{title}</h2>
+            <h2 className="text-xl font-semibold text-ink">{title}</h2>
             <button
               onClick={onClose}
               aria-label="Close"
@@ -152,7 +178,7 @@ export function Modal({
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="block text-[13px] font-semibold text-ink-muted mb-1">{label}</span>
+      <span className="block text-sm font-semibold text-ink-muted mb-1">{label}</span>
       {children}
       {hint && <span className="block text-xs text-ink-subtle mt-1">{hint}</span>}
     </label>
@@ -225,11 +251,13 @@ export function MoneyInput({
 
 // ---- StatusPill (text + dot, never color-only) ----
 
-export type PillStatus = 'paid' | 'pending' | 'void' | 'danger' | 'info' | 'queued' | 'progress' | 'ready' | 'delivered'
+export type PillStatus = 'paid' | 'pending' | 'review' | 'void' | 'danger' | 'info' | 'queued' | 'progress' | 'ready' | 'delivered'
 
 const pillMap: Record<PillStatus, { label: string; cls: string }> = {
   paid: { label: 'Paid', cls: 'bg-paid-bg text-paid-text' },
   pending: { label: 'Pending', cls: 'bg-pending-bg text-pending-text' },
+  // Amber: money came in but something needs a look (amount mismatch).
+  review: { label: 'Check amount', cls: 'bg-pending-bg text-pending-text' },
   void: { label: 'Voided', cls: 'bg-void-bg text-void-text' },
   danger: { label: 'Failed', cls: 'bg-danger-bg text-danger-text' },
   info: { label: 'Info', cls: 'bg-info-bg text-info-text' },
@@ -240,7 +268,7 @@ const pillMap: Record<PillStatus, { label: string; cls: string }> = {
 }
 
 const pillDot: Record<PillStatus, string> = {
-  paid: 'bg-paid-text', pending: 'bg-pending-text', void: 'bg-void-text',
+  paid: 'bg-paid-text', pending: 'bg-pending-text', review: 'bg-pending-text', void: 'bg-void-text',
   danger: 'bg-danger-text', info: 'bg-info-text', queued: 'bg-void-text',
   progress: 'bg-pending-text', ready: 'bg-paid-text', delivered: 'bg-void-text',
 }
@@ -249,7 +277,7 @@ export function StatusPill({ status, label }: { status: PillStatus; label?: stri
   const m = pillMap[status]
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-xs font-bold whitespace-nowrap ${m.cls}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-xs font-semibold whitespace-nowrap ${m.cls}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full ${pillDot[status]}`} aria-hidden />
       {label ?? m.label}
@@ -264,9 +292,9 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
     <div className={`overflow-x-auto ${className}`}>
       <table className="w-full text-sm border-collapse">
         <thead>
-          <tr className="border-b-2 border-line-strong bg-surface-muted sticky top-0 z-10">
+          <tr className="border-b border-line-strong bg-surface-muted sticky top-0 z-10">
             {head.map((h, i) => (
-              <th key={i} className="text-left px-3 py-2.5 text-[12px] uppercase tracking-wide font-bold text-ink-muted whitespace-nowrap">
+              <th key={i} className="text-left px-3 py-2.5 text-sm font-semibold text-ink-muted whitespace-nowrap">
                 {h}
               </th>
             ))}
@@ -280,17 +308,17 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
 
 // ---- Tabs ----
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; icon?: React.ReactNode }[]; value: T; onChange: (t: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange, compact = false }: { tabs: { key: T; label: string; icon?: React.ReactNode }[]; value: T; onChange: (t: T) => void; compact?: boolean }) {
   return (
-    <div role="tablist" className="flex gap-1 p-1 bg-surface-muted rounded-input overflow-x-auto">
+    <div role="tablist" className={`flex gap-1 p-1 bg-surface-muted rounded-input overflow-x-auto ${compact ? 'shrink-0' : ''}`}>
       {tabs.map((t) => (
         <button
           key={t.key}
           role="tab"
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
-          className={`min-h-9 px-3.5 rounded-[7px] text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
-            value === t.key ? 'bg-surface text-ink shadow-brutal-sm' : 'text-ink-muted hover:text-ink'
+          className={`${compact ? 'min-h-9 px-2.5' : 'min-h-9 px-3.5'} rounded-[7px] text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
+            value === t.key ? 'bg-surface text-ink shadow-card-sm' : 'text-ink-muted hover:text-ink'
           }`}
         >
           {t.icon}
@@ -301,17 +329,213 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
   )
 }
 
+// ---- RowMenu (one "More" button per table row) ----
+// Secondary row actions live here so a row keeps a single visible button.
+// The menu is position:fixed so a table's overflow box never clips it.
+
+export interface RowMenuItem {
+  label: string
+  onSelect: () => void
+  danger?: boolean
+  disabled?: boolean
+  /** Shown as the item's tooltip, e.g. why it is disabled. */
+  hint?: string
+}
+
+export function RowMenu({
+  items,
+  label = 'More',
+  ariaLabel,
+}: {
+  items: (RowMenuItem | false | null | undefined)[]
+  label?: string
+  /** Names the row for screen readers: "More actions for Wanjiku". */
+  ariaLabel?: string
+}) {
+  const shown = items.filter(Boolean) as RowMenuItem[]
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<React.CSSProperties>({})
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+
+  const close = (refocus = true) => {
+    setOpen(false)
+    if (refocus) btnRef.current?.focus()
+  }
+
+  const toggle = () => {
+    if (open) return close()
+    const r = btnRef.current?.getBoundingClientRect()
+    if (r) {
+      const right = Math.max(8, window.innerWidth - r.right)
+      const roomBelow = window.innerHeight - r.bottom
+      const estimate = shown.length * 44 + 12
+      setPos(roomBelow < estimate && r.top > roomBelow
+        ? { position: 'fixed', right, bottom: window.innerHeight - r.top + 4 }
+        : { position: 'fixed', right, top: r.bottom + 4 })
+    }
+    setOpen(true)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')
+    first?.focus()
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const t = e.target as Node
+      if (menuRef.current?.contains(t) || btnRef.current?.contains(t)) return
+      close(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close() }
+    }
+    const onScroll = (e: Event) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      close(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown)
+    document.addEventListener('keydown', onKey, true)
+    window.addEventListener('resize', onScroll)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+      document.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('resize', onScroll)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const els = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])') ?? [])]
+    if (els.length === 0) return
+    const i = els.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length].focus() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length].focus() }
+    else if (e.key === 'Home') { e.preventDefault(); els[0].focus() }
+    else if (e.key === 'End') { e.preventDefault(); els[els.length - 1].focus() }
+    else if (e.key === 'Tab') close(false)
+  }
+
+  if (shown.length === 0) return null
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={ariaLabel}
+        onClick={toggle}
+        className="inline-flex items-center gap-1 min-h-11 md:min-h-9 px-2.5 rounded-input border border-transparent text-sm font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink whitespace-nowrap"
+      >
+        <Ellipsis size={16} strokeWidth={2.25} aria-hidden />
+        {label}
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          onKeyDown={onMenuKey}
+          style={pos}
+          className="z-50 min-w-44 py-1 bg-surface border border-line rounded-input shadow-card text-left"
+        >
+          {shown.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              disabled={it.disabled}
+              title={it.hint}
+              onClick={() => { close(); it.onSelect() }}
+              className={`block w-full text-left px-3 min-h-11 md:min-h-9 text-sm whitespace-nowrap hover:bg-surface-muted focus:bg-surface-muted focus:outline-none disabled:opacity-55 ${it.danger ? 'text-danger-text' : 'text-ink'}`}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+// ---- DateField (day-first date picker) ----
+// The native date input renders mm/dd/yyyy on US-locale browsers. This
+// keeps the native picker (value stays YYYY-MM-DD) but shows the chosen
+// day as dd/mm/yyyy on a button that opens it.
+
+export function DateField({
+  value,
+  onChange,
+  label,
+  placeholder,
+  min,
+  max,
+  className = '',
+}: {
+  value: string
+  onChange: (v: string) => void
+  /** Accessible name, also used for the native input ("From date"). */
+  label: string
+  /** Text on the button while no date is chosen. */
+  placeholder?: string
+  min?: string
+  max?: string
+  className?: string
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  const shown = fmtDayNum(value)
+  const openPicker = () => {
+    const el = ref.current as (HTMLInputElement & { showPicker?: () => void }) | null
+    if (!el) return
+    try {
+      if (el.showPicker) { el.showPicker(); return }
+    } catch { /* not allowed here: fall back to focusing the input */ }
+    el.focus()
+    el.click()
+  }
+  return (
+    <span className={`relative inline-flex ${className}`}>
+      <input
+        ref={ref}
+        type="date"
+        aria-label={label}
+        tabIndex={-1}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 w-full h-full opacity-0 pointer-events-none"
+      />
+      <button
+        type="button"
+        onClick={openPicker}
+        aria-label={`${label}: ${shown || 'not set'}`}
+        className="relative inline-flex items-center gap-1.5 min-h-9 px-2 rounded-input text-sm tabular whitespace-nowrap text-ink hover:bg-surface-muted"
+      >
+        <CalendarDays size={15} strokeWidth={2.25} className="text-ink-muted" aria-hidden />
+        {shown || <span className="text-ink-subtle">{placeholder ?? 'dd/mm/yyyy'}</span>}
+      </button>
+    </span>
+  )
+}
+
 // ---- Empty / Spinner ----
 
-export function EmptyState({ icon, title, body, action }: { icon?: React.ReactNode; title: string; body?: string; action?: React.ReactNode }) {
+/** v1.16: one quiet empty state. Say what to do next and offer it as an
+ *  action; no icon box (the same grey box on 10 screens read as a template).
+ *  `icon` is still accepted so older callers compile, but not drawn. */
+export function EmptyState({ title, body, action }: { icon?: React.ReactNode; title: string; body?: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
-      <div className="w-14 h-14 rounded-card border border-line bg-surface-muted flex items-center justify-center text-ink-subtle mb-3" aria-hidden>
-        {icon ?? <Package size={24} strokeWidth={2.25} />}
-      </div>
-      <h3 className="font-bold text-ink">{title}</h3>
-      {body && <p className="text-sm text-ink-muted mt-1 max-w-sm">{body}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    <div className="py-10 px-6 text-center">
+      <p className="text-base font-semibold text-ink">{title}</p>
+      {body && <p className="text-sm text-ink-muted mt-1 max-w-sm mx-auto">{body}</p>}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   )
 }
@@ -339,7 +563,7 @@ export function Keypad({ onDigit, onBack, onClear }: { onDigit: (d: string) => v
           <button
             key={i}
             onClick={() => (k === '⌫' ? onBack() : k === 'C' ? onClear?.() : onDigit(k))}
-            className="min-h-14 min-w-14 text-xl font-bold bg-surface border border-line-strong rounded-input shadow-brutal-sm
+            className="min-h-14 min-w-14 text-xl font-semibold bg-surface border border-line-strong rounded-input shadow-card-sm
               hover:bg-surface-muted active:bg-surface-muted transition-colors duration-75"
             aria-label={k === '⌫' ? 'Backspace' : k === 'C' ? 'Clear' : k}
           >
@@ -347,6 +571,93 @@ export function Keypad({ onDigit, onBack, onClear }: { onDigit: (d: string) => v
           </button>
         ),
       )}
+    </div>
+  )
+}
+
+// ---- Confirm / text dialogs (replace window.confirm / window.prompt) ----
+// Driven by askConfirm / askText in stores/dialogs. Sits above other modals
+// (z-55) so it can be raised from inside one; toasts (z-60) stay on top.
+
+export function DialogHost() {
+  const current = useDialogs((s) => s.current)
+  if (!current) return null
+  return <DialogView key={current.id} req={current} />
+}
+
+function DialogView({ req }: { req: DialogRequest }) {
+  const [value, setValue] = useState(req.kind === 'text' ? req.initial ?? '' : '')
+  const done = useRef(false)
+  const formId = useId()
+
+  const finish = (ok: boolean) => {
+    if (done.current) return
+    done.current = true
+    useDialogs.getState().close(req.id)
+    if (req.kind === 'confirm') req.resolve(ok)
+    else req.resolve(ok ? value : null)
+  }
+
+  const blocked = req.kind === 'text' && !!req.required && value.trim() === ''
+  const danger = req.kind === 'confirm' && !!req.danger
+  const confirmLabel = req.confirmLabel || 'OK'
+
+  return (
+    <div
+      className="relative z-[55]"
+      onKeyDown={(e) => {
+        // Handle Escape here so a modal underneath does not close too.
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          finish(false)
+        }
+      }}
+    >
+      <Modal
+        open
+        size="sm"
+        onClose={() => finish(false)}
+        title={req.title}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => finish(false)}>
+              {req.cancelLabel || 'Cancel'}
+            </Button>
+            {req.kind === 'text' ? (
+              <Button type="submit" form={formId} variant="primary" disabled={blocked}>
+                {confirmLabel}
+              </Button>
+            ) : (
+              <Button autoFocus variant={danger ? 'danger' : 'primary'} onClick={() => finish(true)}>
+                {confirmLabel}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {req.body && <p className="text-base text-ink-muted whitespace-pre-line">{req.body}</p>}
+        {req.kind === 'text' && (
+          <form
+            id={formId}
+            className={req.body ? 'mt-3' : ''}
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!blocked) finish(true)
+            }}
+          >
+            <Field label={req.label || (req.password ? 'Password' : 'Answer')}>
+              <Input
+                autoFocus
+                type={req.password ? 'password' : 'text'}
+                autoComplete={req.password ? 'current-password' : 'off'}
+                placeholder={req.placeholder}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+            </Field>
+          </form>
+        )}
+      </Modal>
     </div>
   )
 }
@@ -362,7 +673,7 @@ export function ToastHost() {
         <div
           key={t.id}
           role="status"
-          className={`w-full flex items-start gap-3 px-4 py-3 border border-line rounded-card shadow-brutal anim-toast bg-surface ${
+          className={`w-full flex items-start gap-3 px-4 py-3 border border-line rounded-card shadow-card anim-toast bg-surface ${
             t.kind === 'success' ? 'border-l-4 border-l-paid-text' : t.kind === 'error' ? 'border-l-4 border-l-danger-text' : ''
           }`}
           onClick={() => dismiss(t.id)}
@@ -371,8 +682,8 @@ export function ToastHost() {
             {t.kind === 'success' ? <Check size={18} strokeWidth={2.5} /> : t.kind === 'error' ? <AlertTriangle size={18} strokeWidth={2.5} /> : <Info size={18} strokeWidth={2.5} />}
           </span>
           <div className="min-w-0">
-            <p className="font-bold text-ink text-sm">{t.title}</p>
-            {t.body && <p className="text-[13px] text-ink-muted break-words">{t.body}</p>}
+            <p className="font-semibold text-ink text-sm">{t.title}</p>
+            {t.body && <p className="text-sm text-ink-muted break-words">{t.body}</p>}
           </div>
         </div>
       ))}
@@ -416,9 +727,9 @@ export class ErrorBoundary extends React.Component<
             <AlertTriangle size={22} strokeWidth={2.25} />
           </span>
           <div>
-            <p className="font-bold text-ink">This panel hit a snag</p>
-            <p className="text-[12px] text-ink-muted mt-1 max-w-[280px]">{error.message || 'Unexpected error'}</p>
-            <p className="text-[11px] text-ink-subtle mt-1">The rest of the POS keeps working, your cart is safe.</p>
+            <p className="font-semibold text-ink">This part of the screen stopped working</p>
+            <p className="text-xs text-ink-muted mt-1 max-w-[280px]">{error.message || 'Unexpected error'}</p>
+            <p className="text-xs text-ink-subtle mt-1">The rest of the POS keeps working, your cart is safe.</p>
           </div>
           <div className="flex gap-2">
             <Button size="sm" variant="primary" onClick={this.reset}>Try again</Button>
@@ -429,14 +740,14 @@ export class ErrorBoundary extends React.Component<
     }
     return (
       <div className="min-h-screen bg-shell flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-surface border border-line rounded-card shadow-brutal p-6 text-center space-y-4">
+        <div className="max-w-md w-full bg-surface border border-line rounded-card p-6 text-center space-y-4">
           <span className="w-14 h-14 mx-auto rounded-full bg-danger-bg border border-danger-text/40 text-danger-text flex items-center justify-center" aria-hidden>
             <AlertTriangle size={26} strokeWidth={2.25} />
           </span>
           <div>
-            <p className="font-extrabold text-ink text-lg">Something went wrong</p>
-            <p className="text-[13px] text-ink-muted mt-1">{error.message || 'An unexpected error occurred.'}</p>
-            <p className="text-[12px] text-ink-subtle mt-2">
+            <p className="font-semibold text-ink text-xl">Something went wrong</p>
+            <p className="text-sm text-ink-muted mt-1">{error.message || 'An unexpected error occurred.'}</p>
+            <p className="text-xs text-ink-subtle mt-2">
               Completed sales are safe on the server. If this keeps happening, note the message above and reload.
             </p>
           </div>

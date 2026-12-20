@@ -83,14 +83,14 @@ export function CameraScanner({ open, onClose, onCode }: {
   return (
     <Modal open={open} onClose={onClose} title="Scan with camera" footer={<Button onClick={onClose}>Done</Button>}>
       {error ? (
-        <p className="text-[14px] text-danger" role="alert">{error}</p>
+        <p className="text-sm text-danger" role="alert">{error}</p>
       ) : (
         <div className="space-y-2">
           <div className="relative rounded-input overflow-hidden bg-black aspect-[4/3]">
             <video ref={video} className="w-full h-full object-cover" playsInline muted />
             <div className="absolute inset-x-8 top-1/2 h-0.5 bg-danger/80" aria-hidden />
           </div>
-          <p className="text-[13px] text-ink-muted" aria-live="polite" data-testid="camera-last">
+          <p className="text-sm text-ink-muted" aria-live="polite" data-testid="camera-last">
             {last || 'Point the camera at a barcode. Each item is added to the sale.'}
           </p>
         </div>

@@ -7,14 +7,16 @@
 // needs customers.manage, topping up credit needs credit.manage.
 
 import { useEffect, useState } from 'react'
-import { api, Customer, LedgerEntry, OrderSummary } from '../lib/api'
+import { api, Customer, CustomerStatement, LedgerEntry, OrderSummary } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
-import { BookUser, Ticket, ReceiptText } from 'lucide-react'
+import { BookUser, Ticket, ReceiptText, Banknote, Smartphone, BellRing } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
-import { DebtAgeingCard, StatementView } from '../components/Receivables'
+import { DebtAgeingCard, StatementView, TabPromptList } from '../components/Receivables'
+import { errText } from '../lib/errors'
+import { todayLocal } from '../lib/katime'
 
 // Older backends may not send the prepaid balance yet — optional locally so
 // the shared Customer type stays untouched.
@@ -36,6 +38,7 @@ export function Customers() {
   const { can } = useAuth()
   const manage = can('customers.manage')
   const canCredit = can('credit.manage')
+  const canTakePayment = can('pos.sell')
   const [customers, setCustomers] = useState<CustomerRow[] | null>(null)
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<CustomerRow | 'new' | null>(null)
@@ -55,7 +58,7 @@ export function Customers() {
     try {
       setCustomers(await api.get<Customer[]>(`/api/v1/customers?search=${encodeURIComponent(q)}`))
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load('') }, [])
@@ -70,7 +73,7 @@ export function Customers() {
     try {
       setHistory(await api.get<OrderSummary[]>(`/api/v1/customers/${c.id}/orders`))
     } catch (e: any) {
-      toast.error('History failed', e?.message)
+      toast.error('History failed', errText(e))
     }
   }
 
@@ -82,20 +85,19 @@ export function Customers() {
     try {
       setLedger(await api.get<LedgerEntry[]>(`/api/v1/customers/${c.id}/ledger`))
     } catch (e: any) {
-      toast.error('Ledger failed', e?.message)
+      toast.error('Ledger failed', errText(e))
     }
   }
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Customers"
-        sub="Tabs, loyalty, money owed lives here, not in anyone's head"
+      <PageHeader title="Customers"
+        subtitle="Tabs, store credit and loyalty points"
         actions={manage ? <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ Customer</Button> : undefined}
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3">
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone…" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or phone" aria-label="Search customers" />
         </div>
         {!customers ? (
           <div className="py-12 flex justify-center"><Spinner /></div>
@@ -106,39 +108,48 @@ export function Customers() {
             {customers.map((c) => (
               <tr key={c.id} className={c.active ? '' : 'opacity-50'}>
                 <td className="px-3 py-2.5">
-                  <p className="font-bold text-ink text-[13px]">
+                  <p className="font-semibold text-ink text-sm">
                     {c.name}
                     {c.priceTier === 'wholesale' && (
-                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-pill bg-pending-bg text-pending-text text-[10px] font-bold align-middle">
+                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-pill bg-pending-bg text-pending-text text-xs font-semibold align-middle">
                         WHOLESALE
                       </span>
                     )}
                   </p>
-                  <p className="text-[11px] text-ink-subtle">{c.phone || 'no phone'}</p>
+                  <p className="text-xs text-ink-subtle">{c.phone || 'no phone'}</p>
                 </td>
-                <td className={`px-3 py-2.5 text-[13px] font-bold ${c.balanceCents > 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
+                <td className={`px-3 py-2.5 text-sm font-bold ${c.balanceCents > 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
                   {formatMoney(c.balanceCents)}
                 </td>
-                <td className={`px-3 py-2.5 text-[13px] font-bold ${(c.storeCreditCents ?? 0) > 0 ? 'text-paid-text' : 'text-ink-subtle'}`}>
-                  {c.storeCreditCents !== undefined ? formatMoney(c.storeCreditCents) : ', '}
+                <td className={`px-3 py-2.5 text-sm font-bold ${(c.storeCreditCents ?? 0) > 0 ? 'text-paid-text' : 'text-ink-subtle'}`}>
+                  {c.storeCreditCents !== undefined ? formatMoney(c.storeCreditCents) : '-'}
                 </td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">
-                  {c.creditLimitCents > 0 ? formatMoney(c.creditLimitCents) : '—'}
+                <td className="px-3 py-2.5 text-sm text-ink-muted">
+                  {c.creditLimitCents > 0 ? formatMoney(c.creditLimitCents) : 'None'}
                 </td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{c.loyaltyPoints} pts</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{c.loyaltyPoints} pts</td>
                 <td className="px-3 py-2.5">
                   <StatusPill status={c.active ? 'paid' : 'void'} label={c.active ? 'Active' : 'Inactive'} />
                 </td>
                 <td className="px-3 py-2.5 text-right whitespace-nowrap">
                   <span className="inline-flex items-center gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => openHistory(c)}>History</Button>
-                    <Button size="sm" variant="ghost" onClick={() => openLedger(c)}>Ledger</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setStatementFor({ id: c.id, name: c.name })}>Statement</Button>
-                    {canCredit && <Button size="sm" variant="ghost" onClick={() => setCreditFor(c)}>Top up credit</Button>}
-                    {canCredit && <Button size="sm" variant="ghost" onClick={() => setRedeemFor(c)}>Redeem gift card</Button>}
-                    {manage && <Button size="sm" variant="ghost" onClick={() => setOpeningFor(c)}>Opening balance</Button>}
-                    {c.balanceCents > 0 && <Button size="sm" variant="ghost" onClick={() => setPayFor(c)}>Pay</Button>}
-                    {manage && <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>Edit</Button>}
+                    {c.balanceCents > 0 && canTakePayment ? (
+                      <Button size="sm" variant="secondary" onClick={() => setPayFor(c)}>Take payment</Button>
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => openHistory(c)}>History</Button>
+                    )}
+                    <RowMenu
+                      ariaLabel={`More actions for ${c.name}`}
+                      items={[
+                        c.balanceCents > 0 && canTakePayment && { label: 'Purchase history', onSelect: () => openHistory(c) },
+                        { label: 'Ledger', onSelect: () => openLedger(c) },
+                        { label: 'Statement', onSelect: () => setStatementFor({ id: c.id, name: c.name }) },
+                        canCredit && { label: 'Top up store credit', onSelect: () => setCreditFor(c) },
+                        canCredit && { label: 'Redeem gift card', onSelect: () => setRedeemFor(c) },
+                        manage && { label: 'Opening balance', onSelect: () => setOpeningFor(c) },
+                        manage && { label: 'Edit customer', onSelect: () => setEditing(c) },
+                      ]}
+                    />
                   </span>
                 </td>
               </tr>
@@ -166,11 +177,11 @@ export function Customers() {
           <Table head={['Order', 'Status', 'When', 'Total']}>
             {history.map((o) => (
               <tr key={o.id}>
-                <td className="px-3 py-2 font-bold text-ink text-[13px] tabular">{o.number}</td>
+                <td className="px-3 py-2 font-semibold text-ink text-sm tabular">{o.number}</td>
                 <td className="px-3 py-2">
                   <StatusPill status={o.status === 'PAID' ? 'paid' : o.status === 'PENDING' ? 'pending' : 'void'} label={o.status} />
                 </td>
-                <td className="px-3 py-2 text-[12px] text-ink-subtle">{fmtDateTime(o.paidAt || o.createdAt)}</td>
+                <td className="px-3 py-2 text-xs text-ink-subtle">{fmtDateTime(o.paidAt || o.createdAt)}</td>
                 <td className="px-3 py-2 font-bold tabular text-ink">{formatMoney(o.totalCents)}</td>
               </tr>
             ))}
@@ -191,24 +202,24 @@ export function Customers() {
               const cancelled = reversedIds.has(e.id)
               return (
                 <tr key={e.id} className={cancelled ? 'opacity-50' : ''}>
-                  <td className="px-3 py-2 text-[12px] text-ink-subtle">{e.createdAt}</td>
+                  <td className="px-3 py-2 text-xs text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
                   <td className="px-3 py-2">
                     {kind.cls ? (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-[11px] font-bold ${kind.cls}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-semibold ${kind.cls}`}>
                         {kind.label}
                       </span>
                     ) : (
-                      <span className="text-[12px] font-bold text-ink">{kind.label}</span>
+                      <span className="text-xs font-semibold text-ink">{kind.label}</span>
                     )}
-                    {e.reversalOf ? <span className="ml-1 text-[10px] text-ink-subtle">reversal</span> : null}
+                    {e.reversalOf ? <span className="ml-1 text-xs text-ink-subtle">reversal</span> : null}
                   </td>
-                  <td className={`px-3 py-2 text-[12px] font-bold ${isCredit ? kind.cls : e.amountCents > 0 ? 'text-danger-text' : 'text-paid-text'}`}>
+                  <td className={`px-3 py-2 text-xs font-semibold ${isCredit ? kind.cls : e.amountCents > 0 ? 'text-danger-text' : 'text-paid-text'}`}>
                     {e.amountCents > 0 ? '+' : ''}{formatMoney(e.amountCents)}
                   </td>
-                  <td className="px-3 py-2 text-[12px] font-bold text-ink-muted">
-                    {e.balanceAfter !== undefined ? formatMoney(e.balanceAfter) : '—'}
+                  <td className="px-3 py-2 text-xs font-semibold text-ink-muted">
+                    {e.balanceAfter !== undefined ? formatMoney(e.balanceAfter) : '-'}
                   </td>
-                  <td className="px-3 py-2 text-[12px] text-ink-muted max-w-48 truncate">{e.note}</td>
+                  <td className="px-3 py-2 text-xs text-ink-muted max-w-48 truncate">{e.note}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     {manage && e.orderId === 0 && !cancelled && !e.reversalOf && (
                       <Button size="sm" variant="ghost" onClick={() => setReverseFor(e)}>Reverse</Button>
@@ -314,7 +325,7 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
       }
       onDone()
     } catch (e: any) {
-      toast.error('Save failed', e?.message)
+      toast.error('Save failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -334,7 +345,7 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
       <Field label="Notes (optional)">
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Preferences, sizes, delivery notes…" />
       </Field>
-      <Field label="Credit limit (KES, advisory)" hint="Just a note for the counter — tab charges are allowed for every customer regardless of this number.">
+      <Field label="Credit limit (KES, advisory)" hint="A note for the counter only. Tab charges are allowed for every customer, whatever this number says.">
         <Input value={limit} onChange={(e) => setLimit(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" placeholder="0" />
       </Field>
       <Field label="Price tier" hint="Wholesale customers auto-get each product's wholesale price at the till.">
@@ -343,12 +354,12 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
           <option value="wholesale">Wholesale prices</option>
         </Select>
       </Field>
-      <label className="flex items-start gap-2 text-[13px] font-semibold text-ink">
+      <label className="flex items-start gap-2 text-sm font-semibold text-ink">
         <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} className="w-5 h-5 mt-0.5" />
         <span>OK to send offers by SMS / WhatsApp<span className="block text-xs font-normal text-ink-subtle">Tick only when the customer agreed. They can stop any time.</span></span>
       </label>
       {initial && (
-        <label className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <label className="flex items-center gap-2 text-sm font-semibold text-ink">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="w-5 h-5" />
           Active
         </label>
@@ -360,23 +371,45 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
   )
 }
 
+type PayMethod = 'cash' | 'mpesa' | 'prompt'
+
 function PaymentForm({ customer, onDone }: { customer: Customer; onDone: () => void }) {
+  const [method, setMethod] = useState<PayMethod>('cash')
   const [amount, setAmount] = useState('')
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  // Prompts go per unpaid tab sale; the statement lists them.
+  const [tabs, setTabs] = useState<CustomerStatement | null>(null)
+  useEffect(() => {
+    if (method !== 'prompt' || tabs) return
+    const day = todayLocal()
+    api.get<CustomerStatement>(`/api/v1/customers/${customer.id}/statement?from=${day}&to=${day}`)
+      .then(setTabs)
+      .catch((e) => setError(errText(e, 'Could not load the unpaid tab sales.')))
+  }, [method, tabs, customer.id])
+
+  const cents = Math.round(Number(amount || '0') * 100)
+  const codeOk = /^[A-Z0-9]{10}$/.test(code)
 
   const pay = async () => {
-    const cents = Math.round(Number(amount || '0') * 100)
+    setError('')
     if (!(cents > 0)) {
-      toast.error('Enter an amount')
+      setError('Enter the amount the customer paid.')
+      return
+    }
+    if (method === 'mpesa' && !codeOk) {
+      setError('Type the 10-character code from the M-Pesa message.')
       return
     }
     setBusy(true)
     try {
-      await api.post(`/api/v1/customers/${customer.id}/payments`, { amountCents: cents })
-      toast.success('Payment recorded', formatMoney(cents))
+      await api.post(`/api/v1/customers/${customer.id}/payments`,
+        method === 'mpesa' ? { amountCents: cents, method: 'mpesa', receiptCode: code } : { amountCents: cents, method: 'cash' })
+      toast.success('Payment recorded', `${formatMoney(cents)} ${method === 'mpesa' ? 'by M-Pesa' : 'in cash'}`)
       onDone()
     } catch (e: any) {
-      toast.error('Payment failed', e?.message)
+      setError(errText(e, 'Could not record the payment.'))
     } finally {
       setBusy(false)
     }
@@ -384,15 +417,47 @@ function PaymentForm({ customer, onDone }: { customer: Customer; onDone: () => v
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
-        Owes <strong className="text-danger-text">{formatMoney(customer.balanceCents)}</strong>
+      <p className="text-sm text-ink-muted">
+        Owes <span className="font-bold text-danger-text tabular">{formatMoney(customer.balanceCents)}</span>
       </p>
-      <Field label="Amount (KES)">
-        <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" autoFocus placeholder="0.00" />
-      </Field>
-      <Button variant="primary" size="lg" className="w-full" onClick={pay} disabled={busy}>
-        {busy ? <Spinner /> : 'Record payment'}
-      </Button>
+      <div>
+        <p className="text-sm font-semibold text-ink-muted mb-1">How did they pay?</p>
+        <Tabs
+          tabs={[
+            { key: 'cash' as const, label: 'Cash', icon: <Banknote size={15} strokeWidth={2.25} aria-hidden /> },
+            { key: 'mpesa' as const, label: 'M-Pesa code', icon: <Smartphone size={15} strokeWidth={2.25} aria-hidden /> },
+            { key: 'prompt' as const, label: 'M-Pesa prompt', icon: <BellRing size={15} strokeWidth={2.25} aria-hidden /> },
+          ]}
+          value={method}
+          onChange={(m) => { setMethod(m); setError('') }}
+        />
+      </div>
+      {method === 'prompt' ? (
+        tabs ? (
+          <TabPromptList openTabs={tabs.openTabs} initialPhone={tabs.customer.phone || customer.phone || ''} onPaid={onDone} />
+        ) : !error ? (
+          <div className="py-4 flex justify-center"><Spinner /></div>
+        ) : null
+      ) : (
+        <>
+          <Field label="Amount (KES)">
+            <div className="flex gap-2">
+              <Input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" autoFocus placeholder="0.00" aria-label="Amount paid" />
+              <Button variant="secondary" onClick={() => setAmount((customer.balanceCents / 100).toFixed(2))}>Full amount</Button>
+            </div>
+          </Field>
+          {method === 'mpesa' && (
+            <Field label="M-Pesa code" hint="10 characters, from the customer's M-Pesa message.">
+              <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))} placeholder="SLK4AB12CD" className="font-mono" aria-label="M-Pesa code" />
+            </Field>
+          )}
+          {method === 'cash' && <p className="text-xs text-ink-subtle">Cash goes into this drawer and counts at the shift close.</p>}
+          <Button variant="primary" size="lg" className="w-full" onClick={pay} disabled={busy}>
+            {busy ? <Spinner /> : method === 'mpesa' ? 'Record M-Pesa payment' : 'Record cash payment'}
+          </Button>
+        </>
+      )}
+      {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
     </div>
   )
 }
@@ -417,7 +482,7 @@ function CreditTopUpForm({ customer, onDone }: { customer: CustomerRow; onDone: 
       toast.success('Credit topped up', `${customer.name}, ${formatMoney(cents)}`)
       onDone()
     } catch (e: any) {
-      toast.error('Top-up failed', e?.message)
+      toast.error('Top-up failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -425,7 +490,7 @@ function CreditTopUpForm({ customer, onDone }: { customer: CustomerRow; onDone: 
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Store credit is prepaid money the shop owes the customer, they spend it at checkout.
         {customer.storeCreditCents !== undefined && (
           <> Current balance: <strong className="text-paid-text">{formatMoney(customer.storeCreditCents)}</strong>.</>
@@ -497,7 +562,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
       )
       onDone()
     } catch (e: any) {
-      toast.error('Redeem failed', e?.message)
+      toast.error('Redeem failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -505,7 +570,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         The card's remaining value becomes store credit for the customer, one ledger entry, spendable at checkout.
       </p>
       <Field label="Gift card code" hint="Printed on the card, e.g. GC-KQ7P-2MX9. Case doesn't matter.">
@@ -513,7 +578,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder="GC-XXXX-XXXX"
-          className="font-mono uppercase tracking-wider font-bold"
+          className="font-mono uppercase tracking-wider font-semibold"
           autoFocus
           onKeyDown={(e) => e.key === 'Enter' && redeem()}
         />
@@ -526,7 +591,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
         />
       </Field>
       {!customer && options.length > 0 && (
-        <div className="border-2 border-line rounded-input overflow-hidden">
+        <div className="border border-line rounded-input overflow-hidden">
           {options.slice(0, 6).map((c) => (
             <button
               key={c.id}
@@ -535,10 +600,10 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
               className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-surface-muted active:bg-surface-muted"
             >
               <span>
-                <span className="block text-[13px] font-bold text-ink">{c.name}</span>
-                <span className="block text-[11px] text-ink-subtle">{c.phone || 'no phone'}</span>
+                <span className="block text-sm font-semibold text-ink">{c.name}</span>
+                <span className="block text-xs text-ink-subtle">{c.phone || 'no phone'}</span>
               </span>
-              <span className="text-[12px] font-bold text-ink-muted">
+              <span className="text-xs font-semibold text-ink-muted">
                 {c.storeCreditCents !== undefined ? `${formatMoney(c.storeCreditCents)} credit` : ''}
               </span>
             </button>
@@ -546,7 +611,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
         </div>
       )}
       {!customer && !options.length && (
-        <p className="text-[11px] text-ink-subtle flex items-center gap-1.5">
+        <p className="text-xs text-ink-subtle flex items-center gap-1.5">
           <Ticket size={13} strokeWidth={2.25} aria-hidden />
           Search above and pick who receives the credit.
         </p>
@@ -578,7 +643,7 @@ function OpeningBalanceForm({ customer, onDone }: { customer: CustomerRow; onDon
       toast.success('Opening balance recorded', `${customer.name}, ${formatMoney(cents)}`)
       onDone()
     } catch (e: any) {
-      toast.error('Opening balance failed', e?.message)
+      toast.error('Opening balance failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -586,7 +651,7 @@ function OpeningBalanceForm({ customer, onDone }: { customer: CustomerRow; onDon
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Debt the customer already owes from before the shop started using LedgerPOS
         (an old notebook balance). Positive = they owe the shop. It lands in the
         ledger like any other charge and can be receipted and reversed.
@@ -621,7 +686,7 @@ function ReverseForm({ customer, entry, onDone }: { customer: CustomerRow; entry
       toast.success('Entry reversed', formatMoney(-entry.amountCents))
       onDone()
     } catch (e: any) {
-      toast.error('Reversal failed', e?.message)
+      toast.error('Reversal failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -629,7 +694,7 @@ function ReverseForm({ customer, entry, onDone }: { customer: CustomerRow; entry
 
   return (
     <div className="space-y-3">
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         Cancels <strong className="text-ink">{entry.kind}</strong> of{' '}
         <strong className="text-ink">{formatMoney(entry.amountCents)}</strong> with a mirrored
         entry. The original row stays in the ledger for the audit trail.

@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { api, Expense, ExpenseType } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, Table, Textarea, PageHeader } from '../components/ui'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -53,9 +53,8 @@ export function Expenses() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Expenses"
-        sub={rows
+      <PageHeader title="Expenses"
+        subtitle={rows
           ? `${rows.length} shown · total ${formatMoney(totalCents)}${date ? ` on ${date}` : ' across recent entries'}`
           : 'Loading…'}
         actions={
@@ -72,8 +71,8 @@ export function Expenses() {
             )}
           </div>
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         {!rows ? (
           <div className="py-12 flex justify-center"><Spinner /></div>
         ) : rows.length === 0 ? (
@@ -81,22 +80,22 @@ export function Expenses() {
             icon={<Wallet size={24} strokeWidth={2.25} />}
             title="No expenses"
             body={date
-              ? `Nothing booked on ${date} — clear the date filter to see recent entries.`
-              : 'Rent, power, airtime, salaries — book them here so the reports show true profit.'}
+              ? `Nothing booked on ${date}. Clear the date filter to see recent entries.`
+              : 'Rent, power, airtime, salaries: book them here so the reports show true profit.'}
           />
         ) : (
           <Table head={['Number', 'Date', 'Type', 'Amount', 'Method', 'Reference', 'Note', 'By', 'Created']}>
             {rows.map((e) => (
               <tr key={e.id}>
-                <td className="px-3 py-2.5 font-bold text-ink text-[13px] tabular">{e.number}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted tabular">{e.spentOn}</td>
-                <td className="px-3 py-2.5 font-semibold text-ink text-[13px]">{e.typeName}</td>
+                <td className="px-3 py-2.5 font-semibold text-ink text-sm tabular">{e.number}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted tabular">{e.spentOn}</td>
+                <td className="px-3 py-2.5 font-semibold text-ink text-sm">{e.typeName}</td>
                 <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(e.amountCents)}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted"><MethodLabel method={e.method} /></td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.reference || '—'}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-52 truncate" title={e.note}>{e.note || '—'}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted">{e.createdByName}</td>
-                <td className="px-3 py-2.5 text-[11px] text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted"><MethodLabel method={e.method} /></td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{e.reference || '-'}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted max-w-52 truncate" title={e.note}>{e.note || '-'}</td>
+                <td className="px-3 py-2.5 text-sm text-ink-muted">{e.createdByName}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
               </tr>
             ))}
           </Table>
@@ -161,7 +160,7 @@ function ExpenseModal({ types, onClose, onDone }: { types: ExpenseType[]; onClos
       <div className="space-y-3">
         {types.length === 0 ? (
           <p role="alert" className="text-danger-text text-sm font-semibold">
-            Expense types could not be loaded — close this dialog and retry.
+            Expense types could not be loaded. Close this dialog and try again.
           </p>
         ) : (
           <>

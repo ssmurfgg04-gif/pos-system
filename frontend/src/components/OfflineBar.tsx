@@ -11,6 +11,7 @@ import { drainQueue, removeFromQueue, clearNeedsAttention, type QueuedCheckout }
 import { useT } from '../lib/i18n'
 import { formatMoney } from '../lib/money'
 import { Modal, Button } from './ui'
+import { askConfirm } from '../stores/dialogs'
 
 export function OfflineBar() {
   const { online, pending, attention } = useNet()
@@ -26,7 +27,7 @@ export function OfflineBar() {
         type="button"
         onClick={() => setOpen(true)}
         role="status"
-        className={`w-full min-h-11 px-3 sm:px-4 py-2 text-[14px] font-bold flex items-center gap-2 border-b text-left ${
+        className={`w-full min-h-11 px-3 sm:px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b text-left ${
           attention > 0 && online
             ? 'bg-danger-bg text-danger-text border-danger-text/30'
             : 'bg-pending-bg text-pending-text border-pending-text/30'
@@ -68,9 +69,9 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
     <li key={q.clientUuid} className="border border-line rounded-input p-3 space-y-2">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-bold text-ink tabular">{formatMoney(total(q))}</span>
-        <span className="text-[13px] text-ink-muted">{new Date(q.queuedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
+        <span className="text-sm text-ink-muted">{new Date(q.queuedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
       </div>
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-sm text-ink-muted">
         {q.request.mpesaReceipt ? tr('queue.mpesaCode', { code: q.request.mpesaReceipt }) : tr('queue.cash')}
         {' · '}
         {q.request.items.length} {q.request.items.length === 1 ? 'item' : 'items'}
@@ -78,7 +79,7 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       </p>
       {q.needsAttention && (
         <>
-          <p className="text-[13px] font-semibold text-danger-text">{q.lastError}</p>
+          <p className="text-sm font-semibold text-danger-text">{q.lastError}</p>
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -92,7 +93,7 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
               size="sm"
               variant="secondary"
               onClick={async () => {
-                if (!window.confirm(tr('queue.removeConfirm'))) return
+                if (!(await askConfirm({ title: tr('queue.removeTitle'), body: tr('queue.removeConfirm'), confirmLabel: tr('queue.remove'), danger: true }))) return
                 await removeFromQueue(q.clientUuid)
                 await reload()
               }}
@@ -119,18 +120,18 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       }
     >
       {items.length === 0 ? (
-        <p className="text-ink-muted text-[14px]">{tr('queue.empty')}</p>
+        <p className="text-ink-muted text-sm">{tr('queue.empty')}</p>
       ) : (
         <div className="space-y-4">
           {attention.length > 0 && (
             <section className="space-y-2">
-              <p className="text-[14px] text-ink">{tr('queue.attentionHelp')}</p>
+              <p className="text-sm text-ink">{tr('queue.attentionHelp')}</p>
               <ul className="space-y-2">{attention.map(row)}</ul>
             </section>
           )}
           {waiting.length > 0 && (
             <section className="space-y-2">
-              <p className="text-[14px] text-ink-muted">{tr('queue.waitingHelp')}</p>
+              <p className="text-sm text-ink-muted">{tr('queue.waitingHelp')}</p>
               <ul className="space-y-2">{waiting.map(row)}</ul>
             </section>
           )}

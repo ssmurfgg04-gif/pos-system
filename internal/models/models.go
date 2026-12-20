@@ -134,19 +134,22 @@ type Category struct {
 }
 
 type Product struct {
-	ID            int64  `json:"id"`
-	SKU           string `json:"sku"`
-	Barcode       string `json:"barcode"`
-	Name          string `json:"name"`
-	CategoryID    int64  `json:"categoryId"`
-	CategoryName  string `json:"categoryName"`
-	ImageURL      string `json:"imageUrl"`
-	PriceCents    int64  `json:"priceCents"`
-	CostCents     int64  `json:"costCents"`
-	StockQtyMilli int64  `json:"stockQtyMilli"`
-	TrackStock    bool   `json:"trackStock"`
-	Active        bool   `json:"active"`
-	IsGiftCard    bool   `json:"isGiftCard"` // mints redeemable codes on paid sale
+	ID           int64  `json:"id"`
+	SKU          string `json:"sku"`
+	Barcode      string `json:"barcode"`
+	Name         string `json:"name"`
+	CategoryID   int64  `json:"categoryId"`
+	CategoryName string `json:"categoryName"`
+	ImageURL     string `json:"imageUrl"`
+	// HasImage says a photo was uploaded, so the till only asks for photos
+	// that exist (v1.16: every product used to request /image and 404).
+	HasImage      bool  `json:"hasImage"`
+	PriceCents    int64 `json:"priceCents"`
+	CostCents     int64 `json:"costCents"`
+	StockQtyMilli int64 `json:"stockQtyMilli"`
+	TrackStock    bool  `json:"trackStock"`
+	Active        bool  `json:"active"`
+	IsGiftCard    bool  `json:"isGiftCard"` // mints redeemable codes on paid sale
 	// v1.8.0: sellable unit ('pc', 'kg', 'l', …) + whether the till accepts
 	// fractional quantities (0.5 kg of sugar) + batch/expiry tracking.
 	Unit          string `json:"unit"`
@@ -191,6 +194,9 @@ type CheckoutRequest struct {
 	DiscountLabel string         `json:"discountLabel"` // e.g. "staff 10%", "negotiated"
 	RedeemPoints  int64          `json:"redeemPoints"`  // loyalty points spent as payment (permission-gated)
 	SplitPayments []SplitLeg     `json:"splitPayments"` // optional mixed tender (part cash, part M-Pesa…)
+	// v1.16: cash the customer handed over on a cash sale, for the receipt's
+	// cash given and change lines. Ignored when below the amount due.
+	CashTenderedCents int64 `json:"cashTenderedCents,omitempty"`
 
 	// Offline replay facts (sent by the till's offline queue, honoured only
 	// on /sync). A sale rung up while the server was unreachable already
@@ -267,9 +273,15 @@ type Payment struct {
 	MpesaReceipt      string `json:"mpesaReceipt"` // mpesa code, or the paystack reference once completed
 	CheckoutRequestID string `json:"-"`            // provider checkout id: server-side only (H1 — it was the key to forging a completion)
 	ResultDesc        string `json:"resultDesc"`
-	Discrepancy       bool   `json:"discrepancy"`
-	CreatedAt         string `json:"createdAt"`
-	CompletedAt       string `json:"completedAt"`
+	// PromptSent says an STK prompt for this leg already reached the
+	// provider (a checkout id is bound). The id itself stays server-side.
+	PromptSent bool `json:"promptSent"`
+	// TenderedCents is the cash handed over on a cash leg (0 = not
+	// recorded); change is TenderedCents - AmountCents.
+	TenderedCents int64  `json:"tenderedCents"`
+	Discrepancy   bool   `json:"discrepancy"`
+	CreatedAt     string `json:"createdAt"`
+	CompletedAt   string `json:"completedAt"`
 }
 
 type Order struct {

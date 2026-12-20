@@ -125,11 +125,11 @@ export function AddonsPanel() {
   return (
     <div className="space-y-5">
       {shown && (
-        <div className="border-2 border-brand rounded-input p-3 bg-surface-muted" role="alert">
-          <p className="text-[13px] font-bold text-ink">{shown.title}</p>
-          <p className="text-[12px] text-ink-muted mt-0.5">Copy it now. LedgerPOS shows it only this once.</p>
+        <div className="border border-brand rounded-input p-3 bg-surface-muted" role="alert">
+          <p className="text-sm font-semibold text-ink">{shown.title}</p>
+          <p className="text-xs text-ink-muted mt-0.5">Copy it now. LedgerPOS shows it only this once.</p>
           <div className="flex gap-2 mt-2 items-center">
-            <code className="flex-1 min-w-0 truncate text-[12px] bg-surface px-2 py-1.5 rounded border border-line" data-testid="shown-secret">{shown.value}</code>
+            <code className="flex-1 min-w-0 truncate text-xs bg-surface px-2 py-1.5 rounded border border-line" data-testid="shown-secret">{shown.value}</code>
             <Button size="sm" onClick={() => copy(shown.value, 'Paste it into the add-on or assistant')}><Copy size={13} aria-hidden />Copy</Button>
             <Button size="sm" variant="ghost" onClick={() => setShown(null)}>Done</Button>
           </div>
@@ -137,21 +137,21 @@ export function AddonsPanel() {
       )}
 
       <section>
-        <p className="text-[12px] uppercase font-bold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
-        <p className="text-[13px] text-ink-muted mt-1">
+        <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
+        <p className="text-sm text-ink-muted mt-1">
           LedgerPOS sends each event to the add-on's address, signed with a secret, and tries again if the add-on is offline. Sales are never held up waiting for it.
         </p>
         <div className="mt-3 space-y-2">
-          {hooks.length === 0 && <p className="text-[13px] text-ink-subtle">No webhooks yet.</p>}
+          {hooks.length === 0 && <p className="text-sm text-ink-subtle">No webhooks yet.</p>}
           {hooks.map((w) => {
             const st = webhookState(w)
             return (
-              <div key={w.id} className="border-2 border-line rounded-input p-2.5">
+              <div key={w.id} className="border border-line rounded-input p-2.5">
                 <div className="flex flex-wrap items-center gap-2 justify-between">
-                  <span className="text-[13px] font-bold text-ink break-all">{w.url}</span>
+                  <span className="text-sm font-semibold text-ink break-all">{w.url}</span>
                   <StatusPill status={st.tone} label={st.label} />
                 </div>
-                <p className="text-[12px] text-ink-muted mt-1">
+                <p className="text-xs text-ink-muted mt-1">
                   {w.events.map((e) => WEBHOOK_EVENTS.find((x) => x.key === e)?.label || e).join(', ')}
                   {w.lastStatus === 'failing' && w.lastError ? `. Last try: ${w.lastError}` : ''}
                 </p>
@@ -171,7 +171,7 @@ export function AddonsPanel() {
           </Field>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {WEBHOOK_EVENTS.map((ev) => (
-              <label key={ev.key} className="flex items-center gap-1.5 text-[13px] cursor-pointer">
+              <label key={ev.key} className="flex items-center gap-1.5 text-sm cursor-pointer">
                 <input type="checkbox" checked={events.includes(ev.key)} onChange={() => flip(ev.key)} />{ev.label}
               </label>
             ))}
@@ -180,19 +180,19 @@ export function AddonsPanel() {
         </div>
       </section>
 
-      <section className="border-t-2 border-line pt-4">
-        <p className="text-[12px] uppercase font-bold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
-        <p className="text-[13px] text-ink-muted mt-1">
+      <section className="border-t border-line pt-4">
+        <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
+        <p className="text-sm text-ink-muted mt-1">
           An assistant that supports MCP can read this shop: items running low, products, sales and totals. It cannot sell, change stock, prices or settings, and each question is in the audit log.
         </p>
-        <p className="text-[13px] mt-2">
-          Address: <code className="text-[12px] bg-surface-muted px-1.5 py-0.5 rounded">{mcpAddress(window.location.origin)}</code>
+        <p className="text-sm mt-2">
+          Address: <code className="text-xs bg-surface-muted px-1.5 py-0.5 rounded">{mcpAddress(window.location.origin)}</code>
         </p>
         <div className="mt-3 space-y-1.5">
-          {tokens.length === 0 && <p className="text-[13px] text-ink-subtle">No assistant tokens yet.</p>}
+          {tokens.length === 0 && <p className="text-sm text-ink-subtle">No assistant tokens yet.</p>}
           {tokens.map((t) => (
-            <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-2 border-line rounded-input px-2.5 py-2">
-              <span className="text-[13px]">
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border border-line rounded-input px-2.5 py-2">
+              <span className="text-sm">
                 <strong className="text-ink">{t.name}</strong>{' '}
                 <span className="text-ink-muted">{t.prefix}…, {t.lastUsedAt ? 'used ' + t.lastUsedAt.slice(0, 10) : 'not used yet'}</span>
               </span>

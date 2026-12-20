@@ -64,15 +64,15 @@ export function PackSizes({ product }: { product: Product }) {
   const base = unitLabel(product.unit)
   return (
     <div className="sm:col-span-2 border-t border-line pt-3 space-y-2">
-      <p className="text-sm font-bold text-ink">Pack sizes</p>
-      <p className="text-[11px] text-ink-subtle">
+      <p className="text-sm font-semibold text-ink">Pack sizes</p>
+      <p className="text-xs text-ink-subtle">
         Sell or buy this product by the crate, carton or bale. Stock is still counted in {base}s, and a pack sale takes
         the right number off the shelf.
       </p>
       {units && units.length > 0 && (
         <ul className="space-y-1">
           {units.map((u) => (
-            <li key={u.id} className="flex items-center justify-between gap-2 text-[13px] border border-line rounded-input px-2 py-1">
+            <li key={u.id} className="flex items-center justify-between gap-2 text-sm border border-line rounded-input px-2 py-1">
               <span className="text-ink">
                 <b>{u.name}</b> = {fmtQty(u.factorMilli)} {base}
                 {u.barcode ? `, barcode ${u.barcode}` : ''}

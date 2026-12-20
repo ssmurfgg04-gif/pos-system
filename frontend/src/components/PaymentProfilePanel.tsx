@@ -164,14 +164,14 @@ export function PaymentProfilePanel() {
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 10)
   return (
     <>
-      <div className="sm:col-span-2 border-2 border-line rounded-input p-3 bg-surface-muted">
+      <div className="sm:col-span-2 border border-line rounded-input p-3 bg-surface-muted">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[12px] uppercase font-bold text-ink-muted inline-flex items-center gap-1.5">
+          <p className="text-sm font-semibold text-ink-muted inline-flex items-center gap-1.5">
             <Smartphone size={14} strokeWidth={2.25} aria-hidden />Where customers pay
           </p>
           <StatusPill status={d.tone} label={d.label} />
         </div>
-        <p className="text-[13px] text-ink-muted mt-1.5" data-testid="payment-detail">{d.detail}</p>
+        <p className="text-sm text-ink-muted mt-1.5" data-testid="payment-detail">{d.detail}</p>
         {!p.linked && (
           <Button size="sm" variant="ghost" className="mt-2" onClick={connect} disabled={busy}>
             <Cloud size={13} strokeWidth={2.5} aria-hidden />Connect this shop to LedgerPOS Cloud
@@ -188,15 +188,15 @@ export function PaymentProfilePanel() {
         <Input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} />
       </Field>
       {p.linked && p.stkMode !== 'shared' && (
-        <div className="sm:col-span-2 border-t-2 border-line pt-3">
-          <p className="text-[12px] uppercase font-bold text-ink-muted mb-2">How customers pay</p>
+        <div className="sm:col-span-2 border-t border-line pt-3">
+          <p className="text-sm font-semibold text-ink-muted mb-2">How customers pay</p>
           <div className="grid gap-2" role="radiogroup" aria-label="How customers pay">
             {([
               ['manual', 'Customers pay my till number', 'The cashier types the M-Pesa code. Always works, even offline.'],
               ['own', 'Send M-Pesa prompts to my own short code', 'The money goes straight to you. LedgerPOS verifies it with a live test before it goes on.'],
               ['tuma', 'Send M-Pesa prompts through my Tuma account', 'For shops already set up with Tuma. Your API key is kept in LedgerPOS Cloud, not on this till.'],
             ] as const).map(([v, title, note]) => (
-              <label key={v} className="flex items-start gap-2 text-[13px] cursor-pointer">
+              <label key={v} className="flex items-start gap-2 text-sm cursor-pointer">
                 <input type="radio" name="stk-route" className="mt-0.5" checked={route === v} onChange={() => setRoute(v)} />
                 <span>
                   <strong className="text-ink">{title}.</strong>{' '}

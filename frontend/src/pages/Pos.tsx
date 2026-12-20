@@ -35,11 +35,13 @@ import { holdLocally, isNetworkError, localHeldSales, pushLocalHeld } from '../o
 import { useNet } from '../offline/heartbeat'
 import { ReceiptModal } from '../components/Receipt'
 import { toast } from '../stores/toasts'
+import { beep } from '../lib/beep'
+import { navigate } from '../lib/router'
 import { onWsEvent, onWsReconnect } from '../ws/client'
 import type { WsEvent } from '../ws/client'
 import { Order } from '../lib/api'
 import {
-  ShoppingCart, Search, ScanBarcode, Plus, Minus, LayoutGrid, List, ArrowUpDown, Scale, Camera,
+  ShoppingCart, Search, Plus, Minus, LayoutGrid, List, ArrowUpDown, Scale, Camera,
 } from 'lucide-react'
 
 type SortKey = 'featured' | 'name' | 'price-asc' | 'price-desc'
@@ -169,7 +171,7 @@ export function Pos() {
             else addToCart(hit.product)
             if (navigator.vibrate) navigator.vibrate(15)
           } else if (!addScaleLabel(code)) {
-            toast.error('Unknown barcode', code)
+            unknownBarcode(code)
           }
           e.preventDefault()
         }
@@ -214,7 +216,6 @@ export function Pos() {
       if (hit.unit) addPack(hit.product, hit.unit)
       else addWithTier(hit.product)
       setSearch('')
-      toast.success(hit.unit ? `${hit.product.name}, ${hit.unit.name}` : hit.product.name, 'Added to cart')
     } else if (addScaleLabel(q)) {
       setSearch('')
     }
@@ -291,8 +292,32 @@ export function Pos() {
       return `Added ${hit.product.name}`
     }
     if (addScaleLabel(code)) return 'Read a scale label'
-    toast.error('Unknown barcode', code)
-    return `Unknown barcode ${code}`
+    unknownBarcode(code)
+    return `Barcode ${code} not found`
+  }
+
+  /** v1.16: an unknown scan used to only filter the grid to nothing. Beep,
+   *  say so, and clear the box for the next scan. */
+  const unknownBarcode = (code: string) => {
+    beep()
+    toast.error('Barcode not found', `${code} isn't on any product. Add it in Inventory, or search by name.`)
+  }
+
+  /** Enter in the search box: an unknown barcode beeps and clears; a
+   *  search with exactly one product adds it. */
+  const onSearchEnter = () => {
+    const q = search.trim()
+    if (!q || !products) return
+    if (findByBarcode(products, units, q) || addScaleLabel(q)) { setSearch(''); return }
+    if (/^\d{6,}$/.test(q)) {
+      unknownBarcode(q)
+      setSearch('')
+      return
+    }
+    if (filtered.length === 1) {
+      addToCart(filtered[0])
+      setSearch('')
+    }
   }
 
   /** Fraction-aware add: the cashier typed "0.5" on a weighed product. */
@@ -410,7 +435,8 @@ export function Pos() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Scan barcode or search products… (F2)"
-              className="h-11 text-[14px] pl-9"
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSearchEnter() } }}
+              className="h-11 text-sm pl-9"
               autoFocus
             />
           </div>
@@ -424,7 +450,7 @@ export function Pos() {
               <ShoppingCart size={17} strokeWidth={2.25} aria-hidden />
               {formatMoneyCompact(totals.total)}
               {cart.lines.length > 0 && (
-                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-[13px] md:text-[11px] font-bold flex items-center justify-center border-2 border-surface tabular">
+                <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-pill bg-danger text-white text-sm font-semibold flex items-center justify-center border border-surface tabular">
                   {fmtQty(totals.count * 1000)}
                 </span>
               )}
@@ -442,9 +468,9 @@ export function Pos() {
 
         {/* Toolbar: count + sort + view toggle */}
         <div className="pb-2.5 flex items-center gap-2 shrink-0">
-          <h1 className="text-[17px] font-bold text-ink">
-            {cat === 'all' ? 'All Products' : categories.find((c) => c.id === cat)?.name || 'Products'}
-            <span className="text-ink-subtle font-semibold"> ({filtered.length})</span>
+          <h1 className="text-base font-semibold text-ink whitespace-nowrap truncate min-w-0">
+            {cat === 'all' ? 'All products' : categories.find((c) => c.id === cat)?.name || 'Products'}
+            <span className="text-ink-subtle font-normal"> ({filtered.length})</span>
           </h1>
           <div className="ml-auto flex items-center gap-2">
             <div className="relative">
@@ -453,12 +479,12 @@ export function Pos() {
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 aria-label="Sort products"
-                className="min-h-11 md:min-h-9 pl-8 pr-7 bg-surface border border-line-strong rounded-input text-[12.5px] font-semibold text-ink appearance-none"
+                className="min-h-11 md:min-h-9 pl-8 pr-7 bg-surface border border-line-strong rounded-input text-sm text-ink appearance-none"
               >
-                <option value="featured">Sort: Featured</option>
-                <option value="name">Name A→Z</option>
-                <option value="price-asc">Price low→high</option>
-                <option value="price-desc">Price high→low</option>
+                <option value="featured">Featured</option>
+                <option value="name">Name, A to Z</option>
+                <option value="price-asc">Price, low to high</option>
+                <option value="price-desc">Price, high to low</option>
               </select>
             </div>
             <div className="flex bg-surface border border-line-strong rounded-input overflow-hidden" role="group" aria-label="View">
@@ -483,13 +509,17 @@ export function Pos() {
         </div>
 
         {/* Products */}
-        <div className="flex-1 min-h-0 overflow-y-auto bg-surface border border-line rounded-card shadow-brutal p-3">
+        <div className="flex-1 min-h-0 overflow-y-auto bg-surface border border-line rounded-card p-2.5">
           {!products ? (
             <div className="py-16 flex justify-center"><Spinner className="w-7 h-7 border-4" /></div>
           ) : filtered.length === 0 ? (
-            <EmptyState icon={<ScanBarcode size={24} strokeWidth={2.25} />} title="No products match" body={search ? `Nothing found for “${search}”.` : 'Add products in Inventory first.'} />
+            <EmptyState
+              title={search ? `Nothing matches “${search}”` : 'No products yet'}
+              body={search ? 'Check the spelling, or scan the barcode again.' : 'Add your first products in Inventory to start selling.'}
+              action={!search ? <Button variant="secondary" onClick={() => navigate('/inventory')}>Go to Inventory</Button> : <Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button>}
+            />
           ) : view === 'grid' ? (
-            <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">
               {filtered.map((p) => (
                 <ProductCard
                   key={p.id}
@@ -526,18 +556,18 @@ export function Pos() {
             <button
               type="button"
               onClick={() => { setPayNonce((n) => n + 1); setSheetOpen(true) }}
-              className="w-full min-h-14 px-4 rounded-input bg-brand text-white font-bold flex items-center gap-3 shadow-brutal-brand active:bg-brand-strong"
+              className="w-full min-h-14 px-4 rounded-input bg-brand text-white font-semibold flex items-center gap-3 shadow-brand active:bg-brand-strong"
             >
               <span className="flex flex-col items-start leading-tight">
-                <span className="text-[13px] font-semibold opacity-90">{tr('cart.items', { n: fmtQty(totals.count * 1000) })}</span>
-                <span className="text-[18px] tabular">{formatMoney(totals.total)}</span>
+                <span className="text-sm font-semibold opacity-90">{tr('cart.items', { n: fmtQty(totals.count * 1000) })}</span>
+                <span className="text-xl tabular">{formatMoney(totals.total)}</span>
               </span>
-              <span className="ml-auto text-[17px] inline-flex items-center gap-1">{tr('cart.charge')} →</span>
+              <span className="ml-auto text-base inline-flex items-center gap-1">{tr('cart.charge')} →</span>
             </button>
             <button
               type="button"
               onClick={() => setSheetOpen(true)}
-              className="w-full min-h-11 text-[14px] font-semibold text-brand underline"
+              className="w-full min-h-11 text-sm font-semibold text-brand underline"
             >
               {tr('cart.title')} ({fmtQty(totals.count * 1000)})
             </button>
@@ -546,7 +576,7 @@ export function Pos() {
       </div>
 
       {/* ── Checkout rail (desktop) ───────────────────────────────────── */}
-      <aside className="hidden lg:flex lg:flex-col w-[430px] shrink-0 ml-4 min-h-0 bg-surface border border-line rounded-card shadow-brutal">
+      <aside className="hidden lg:flex lg:flex-col w-[380px] shrink-0 ml-3 min-h-0 bg-surface border border-line rounded-card">
         {rail}
       </aside>
 
@@ -595,30 +625,12 @@ function CategoryChip({ active, onClick, children }: { active: boolean; onClick:
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`min-h-11 md:min-h-9 px-4 rounded-pill border font-semibold text-[13px] whitespace-nowrap transition-colors ${
+      className={`min-h-11 md:min-h-9 px-4 rounded-pill border font-semibold text-sm whitespace-nowrap transition-colors ${
         active ? 'bg-brand border-brand text-white' : 'bg-surface text-ink-muted border-line hover:text-ink hover:border-line-strong'
       }`}
     >
       {children}
     </button>
-  )
-}
-
-function StockBadge({ p }: { p: Product }) {
-  if (!p.trackStock) return null
-  const out = p.stockQtyMilli <= 0
-  // per-product threshold (lib/stock), in whole units → milli-units
-  const low = !out && p.stockQtyMilli <= lowStockAt(p) * 1000
-  const label = `${fmtQty(p.stockQtyMilli)}${p.unit ? ` ${p.unit}` : ''}`
-  return (
-    <span
-      title={out ? 'Out of stock' : `${label} in stock`}
-      className={`absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-pill text-[12px] md:text-[10px] font-bold tabular ${
-        out ? 'bg-danger-bg text-danger-text' : low ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'
-      }`}
-    >
-      {out ? 'OUT' : low ? `${label} left` : `${label} in stock`}
-    </span>
   )
 }
 
@@ -665,9 +677,9 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } }}
         placeholder="0.5"
         aria-label={`${p.name} quantity in ${unitLabel(p.unit)}`}
-        className="w-14 min-w-0 bg-transparent text-center font-bold text-[13px] tabular text-ink placeholder:text-ink-subtle/50 outline-none"
+        className="w-14 min-w-0 bg-transparent text-center font-semibold text-sm tabular text-ink placeholder:text-ink-subtle/50 outline-none"
       />
-      <span className="text-[12px] md:text-[10px] font-bold uppercase text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
+      <span className="text-sm font-semibold text-ink-subtle shrink-0">{unitLabel(p.unit)}</span>
       {scaleSet && (
         <button
           onClick={weigh}
@@ -699,79 +711,63 @@ function ProductCard({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
   onDec: () => void
   onAddMilli: (milli: number) => void
 }) {
+  // v1.16: tap the tile to add. No "+ Add" button, no SKU line and no
+  // stock badge over the photo, so 12 to 15 products fit at 1366px.
   const out = p.trackStock && p.stockQtyMilli <= 0
+  const low = p.trackStock && !out && p.stockQtyMilli <= lowStockAt(p) * 1000
   const inCart = qty > 0
   const unit = unitLabel(p.unit)
   return (
     <div
-      className={`relative flex flex-col rounded-input border bg-surface overflow-hidden transition-colors ${
-        out ? 'border-line opacity-60' : inCart ? 'border-brand/50' : 'border-line hover:border-line-strong hover:shadow-brutal-sm'
+      className={`relative flex flex-col rounded-input border overflow-hidden transition-colors ${
+        out ? 'border-line bg-surface opacity-60' : inCart ? 'border-brand bg-brand-soft/40' : 'border-line bg-surface hover:border-line-strong'
       }`}
     >
-      <StockBadge p={p} />
       <button
         onClick={onAdd}
         disabled={out}
         aria-label={out ? `${p.name}, out of stock` : `Add ${p.name} to cart`}
-        className="text-left flex flex-col flex-1 min-h-0"
+        className="text-left flex flex-col flex-1 min-h-0 focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-2"
       >
-        <div className="h-24 sm:h-28 w-full bg-surface-muted border-b border-line overflow-hidden shrink-0 p-1">
+        <div className="h-16 w-full bg-surface-muted overflow-hidden shrink-0">
           <ProductPhoto p={p} />
         </div>
-        <div className="flex-1 min-h-0 p-2 pb-1 flex flex-col">
-          <p className="font-semibold text-[13px] leading-snug text-ink line-clamp-2 min-h-[2.1em]">{p.name}</p>
-          <p className="text-[13px] md:text-[11px] text-ink-subtle mt-0.5 truncate">{p.sku || p.categoryName || '\u00a0'}</p>
+        <div className="flex-1 min-h-0 px-2 pt-1.5 pb-2 flex flex-col gap-1">
+          <p className="text-sm leading-snug text-ink line-clamp-2 min-h-[2.5em]" title={p.name}>{p.name}</p>
+          <div className="flex items-baseline justify-between gap-1">
+            <span className={`text-base font-bold tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
+            {out ? (
+              <span className="text-sm text-danger-text whitespace-nowrap">Out of stock</span>
+            ) : low ? (
+              <span className="text-sm text-pending-text tabular whitespace-nowrap">{fmtQty(p.stockQtyMilli)} left</span>
+            ) : null}
+          </div>
         </div>
       </button>
-      {/* Full-width control zone, the + Add button and the − qty + stepper
-          span the whole card, so the stepper can never be squeezed off the
-          card by a long price (the "cards only have a + button" bug). */}
-      <div className="px-2 pb-2 pt-1 space-y-1.5">
-        <div className="flex items-center justify-between gap-1.5">
-          <span className={`font-bold text-[15px] tabular leading-none ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
-          {inCart && <span className="text-[12px] md:text-[10px] font-bold uppercase tracking-wide text-brand shrink-0">in cart</span>}
-        </div>
-        {inCart ? (
-          // Quantity-aware control: once the item is in the sale the card
-          // becomes a stepper (− qty +) so the cashier never has to hunt
-          // through the cart to adjust a count.
-          <div className="flex items-stretch rounded-input border border-brand overflow-hidden h-11 md:h-9 bg-brand-soft" role="group" aria-label={`${p.name} quantity in cart`}>
-            <button
-              onClick={onDec}
-              aria-label={qty === 1000 ? `Remove ${p.name} from cart` : `Decrease ${p.name} quantity`}
-              className="w-11 md:w-10 font-bold text-brand hover:bg-brand/10 flex items-center justify-center"
-            >
-              <Minus size={15} strokeWidth={3} aria-hidden />
-            </button>
-            <span className="flex-1 text-center font-extrabold text-brand text-[14px] tabular flex items-center justify-center" aria-live="polite">{fmtQty(qty)}{isFractionUnit(p.unit) ? ` ${unit}` : ''}</span>
-            <button
-              onClick={onInc}
-              aria-label={`Increase ${p.name} quantity`}
-              disabled={out || (p.trackStock && qty >= p.stockQtyMilli)}
-              className="w-11 md:w-10 font-bold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
-            >
-              <Plus size={15} strokeWidth={3} aria-hidden />
-            </button>
-          </div>
-        ) : (
+      {inCart && (
+        // Once the item is in the sale the tile shows its count (− qty +),
+        // so the cashier never has to hunt through the cart to adjust it.
+        <div className="flex items-stretch border-t border-brand/30 h-11 md:h-9" role="group" aria-label={`${p.name} quantity in cart`}>
           <button
-            onClick={onAdd}
-            disabled={out}
-            aria-label={`Add ${p.name} to cart`}
-            className={`w-full h-11 md:h-9 rounded-input font-bold text-[13px] flex items-center justify-center gap-1 transition-colors ${
-              out
-                ? 'bg-surface-muted text-ink-subtle cursor-not-allowed'
-                : 'bg-brand text-white hover:brightness-110 active:brightness-95'
-            }`}
+            onClick={onDec}
+            aria-label={qty === 1000 ? `Remove ${p.name} from cart` : `Decrease ${p.name} quantity`}
+            className="w-11 md:w-10 text-brand hover:bg-brand/10 flex items-center justify-center"
           >
-            <Plus size={15} strokeWidth={2.75} aria-hidden />
-            {out ? 'Out of stock' : 'Add'}
+            <Minus size={15} strokeWidth={2.5} aria-hidden />
           </button>
-        )}
-        {/* Weighed goods: a decimal qty entry rides under the add/stepper
-            zone — the stepper still handles whole units in ±1 steps. */}
-        {!!p.allowFraction && !out && <FractionQtyInput p={p} onAddMilli={onAddMilli} />}
-      </div>
+          <span className="flex-1 text-center font-semibold text-brand text-sm tabular flex items-center justify-center" aria-live="polite">{fmtQty(qty)}{isFractionUnit(p.unit) ? ` ${unit}` : ''} in cart</span>
+          <button
+            onClick={onInc}
+            aria-label={`Increase ${p.name} quantity`}
+            disabled={out || (p.trackStock && qty >= p.stockQtyMilli)}
+            className="w-11 md:w-10 text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
+          >
+            <Plus size={15} strokeWidth={2.5} aria-hidden />
+          </button>
+        </div>
+      )}
+      {/* Weighed goods: a decimal qty entry under the tile. */}
+      {!!p.allowFraction && !out && <div className="px-2 pb-2"><FractionQtyInput p={p} onAddMilli={onAddMilli} /></div>}
     </div>
   )
 }
@@ -788,35 +784,35 @@ function ProductRow({ p, qty, onAdd, onInc, onDec, onAddMilli }: {
   const out = p.trackStock && p.stockQtyMilli <= 0
   const inCart = qty > 0
   return (
-    <div className={`flex items-center gap-3 p-2 rounded-input border bg-surface ${out ? 'border-line opacity-60' : inCart ? 'border-brand/50' : 'border-line'}`}>
+    <div className={`flex items-center gap-3 p-2 rounded-input border ${out ? 'bg-surface border-line opacity-60' : inCart ? 'bg-brand-soft border-brand/50' : 'bg-surface border-line'}`}>
       <div className="w-11 h-11 rounded-input overflow-hidden bg-surface-muted border border-line shrink-0 p-0.5">
         <ProductPhoto p={p} />
       </div>
       <button onClick={onAdd} disabled={out} className="flex-1 min-w-0 text-left">
-        <p className="font-semibold text-[13px] text-ink leading-snug truncate">{p.name}</p>
-        <p className="text-[13px] md:text-[11px] text-ink-subtle">{p.sku || p.categoryName}</p>
+        <p className="font-semibold text-sm text-ink leading-snug truncate">{p.name}</p>
+        <p className="text-sm text-ink-subtle">{p.sku || p.categoryName}</p>
       </button>
       {p.trackStock && (
-        <span className={`text-[12px] md:text-[10px] font-bold tabular whitespace-nowrap px-1.5 py-0.5 rounded-pill ${out ? 'bg-danger-bg text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'}`}>
+        <span className={`text-sm font-semibold tabular whitespace-nowrap px-1.5 py-0.5 rounded-pill ${out ? 'bg-danger-bg text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'bg-pending-bg text-pending-text' : 'bg-surface-muted text-ink-subtle'}`}>
           {out ? 'OUT' : `${fmtQty(p.stockQtyMilli)}${p.unit ? ` ${p.unit}` : ''} left`}
         </span>
       )}
-      <span className={`font-bold text-[14px] tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
+      <span className={`font-bold text-sm tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>{formatMoneyCompact(p.priceCents)}</span>
       {inCart ? (
         <div className="flex items-center rounded-pill border border-brand overflow-hidden h-11 md:h-8 bg-brand-soft shrink-0" role="group" aria-label={`${p.name} quantity in cart`}>
           <button
             onClick={onDec}
             aria-label={qty === 1000 ? `Remove ${p.name} from cart` : `Decrease ${p.name} quantity`}
-            className="w-11 md:w-7 h-full font-bold text-brand hover:bg-brand/10 flex items-center justify-center"
+            className="w-11 md:w-7 h-full font-semibold text-brand hover:bg-brand/10 flex items-center justify-center"
           >
             <Minus size={13} strokeWidth={3} aria-hidden />
           </button>
-          <span className="w-10 text-center font-extrabold text-brand text-[13px] tabular" aria-live="polite">{fmtQty(qty)}</span>
+          <span className="w-10 text-center font-semibold text-brand text-sm tabular" aria-live="polite">{fmtQty(qty)}</span>
           <button
             onClick={onInc}
             aria-label={`Increase ${p.name} quantity`}
             disabled={out || (p.trackStock && qty >= p.stockQtyMilli)}
-            className="w-11 md:w-7 h-full font-bold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
+            className="w-11 md:w-7 h-full font-semibold text-brand hover:bg-brand/10 disabled:opacity-55 flex items-center justify-center"
           >
             <Plus size={13} strokeWidth={3} aria-hidden />
           </button>

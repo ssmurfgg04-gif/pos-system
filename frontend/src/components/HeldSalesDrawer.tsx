@@ -107,9 +107,9 @@ export function HeldSalesDrawer({
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Parked sales">
       <div className="absolute inset-0 bg-black/60 anim-backdrop" onClick={onClose} aria-hidden />
-      <aside className="absolute right-0 top-0 h-full w-full max-w-md bg-surface border-l-2 border-line-strong shadow-brutal flex flex-col anim-modal">
-        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b-2 border-line">
-          <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+      <aside className="absolute right-0 top-0 h-full w-full max-w-md bg-surface border-l border-line-strong shadow-card flex flex-col anim-modal">
+        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-line">
+          <h2 className="text-xl font-semibold text-ink flex items-center gap-2">
             <Archive size={18} strokeWidth={2.5} aria-hidden />
             Parked sales
           </h2>
@@ -133,17 +133,17 @@ export function HeldSalesDrawer({
             />
           ) : (
             sales.map((s) => (
-              <div key={s.id} className="border-2 border-line-strong rounded-card shadow-brutal-sm p-3 bg-surface">
+              <div key={s.id} className="border border-line-strong rounded-card shadow-card-sm p-3 bg-surface">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-bold text-[13px] text-ink leading-snug truncate">{s.refName}</p>
-                    <p className="text-[11px] text-ink-subtle mt-0.5">
+                    <p className="font-semibold text-sm text-ink leading-snug truncate">{s.refName}</p>
+                    <p className="text-sm text-ink-subtle mt-0.5">
                       {s.customerName ? `${s.customerName} · ` : ''}{s.createdByName || '-'} · {when(s.createdAt)}{isLocalHeld(s.id) ? ' · on this till, not sent yet' : ''}
                     </p>
                   </div>
-                  <span className="font-black text-ink tabular text-[15px] whitespace-nowrap">≈ {formatMoneyCompact(estimate(s))}</span>
+                  <span className="font-bold text-ink tabular text-base whitespace-nowrap">≈ {formatMoneyCompact(estimate(s))}</span>
                 </div>
-                <p className="text-[12px] text-ink-muted mt-1">{fmtQty(itemCount(s) * 1000)} item{itemCount(s) === 1 ? '' : 's'}</p>
+                <p className="text-sm text-ink-muted mt-1">{fmtQty(itemCount(s) * 1000)} item{itemCount(s) === 1 ? '' : 's'}</p>
                 <div className="flex gap-2 mt-2.5">
                   <Button size="sm" variant="primary" className="flex-1" onClick={() => resume(s)} disabled={busyId === s.id}>
                     {busyId === s.id ? <Spinner className="border-t-brand-ink w-4 h-4" /> : <Play size={14} strokeWidth={2.5} aria-hidden />}

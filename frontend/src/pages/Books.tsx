@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { api, downloadFile } from '../lib/api'
-import { Button, Card, EmptyState, Input, Spinner, Table } from '../components/ui'
+import { Button, Card, EmptyState, Input, Spinner, Table, PageHeader } from '../components/ui'
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
@@ -60,16 +60,16 @@ export function Books() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="The books"
-        sub="One balanced entry per day: sales, VAT, payments, returns, cost of goods, expenses and customer accounts."
+      <PageHeader title="The books"
+        subtitle="One balanced entry per day: sales, VAT, payments, returns, cost of goods, expenses and customer accounts."
         actions={
           <div className="flex flex-wrap gap-2 items-center">
             <div className="w-36"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /></div>
             <div className="w-36"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" /></div>
           </div>
         }
-      >
+      />
+      <Card>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => exportAs('quickbooks')}><Download size={15} aria-hidden />QuickBooks CSV</Button>
           <Button variant="primary" onClick={() => exportAs('xero')}><Download size={15} aria-hidden />Xero CSV</Button>
@@ -103,11 +103,11 @@ export function Books() {
                   <Table head={['Account', 'Code', 'Debit', 'Credit', 'Memo']}>
                     {d.lines.map((l, i) => (
                       <tr key={i}>
-                        <td className="px-3 py-2 font-semibold text-[13px]">{l.name}</td>
-                        <td className="px-3 py-2 text-[12px] text-ink-muted">{l.code}</td>
+                        <td className="px-3 py-2 font-semibold text-sm">{l.name}</td>
+                        <td className="px-3 py-2 text-xs text-ink-muted">{l.code}</td>
                         <td className="px-3 py-2 tabular">{l.debitCents ? formatMoney(l.debitCents) : ''}</td>
                         <td className="px-3 py-2 tabular">{l.creditCents ? formatMoney(l.creditCents) : ''}</td>
-                        <td className="px-3 py-2 text-[12px] text-ink-muted">{l.memo}</td>
+                        <td className="px-3 py-2 text-xs text-ink-muted">{l.memo}</td>
                       </tr>
                     ))}
                   </Table>
@@ -128,7 +128,7 @@ export function Books() {
           <Table head={['What', 'QuickBooks account name', 'Xero code']}>
             {accounts.map((a, i) => (
               <tr key={a.key}>
-                <td className="px-3 py-2 text-[13px] font-semibold">{a.label}</td>
+                <td className="px-3 py-2 text-sm font-semibold">{a.label}</td>
                 <td className="px-3 py-2"><Input value={a.name} maxLength={100} onChange={(e) => setAccounts(accounts.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} /></td>
                 <td className="px-3 py-2 w-32"><Input value={a.code} maxLength={10} onChange={(e) => setAccounts(accounts.map((x, j) => j === i ? { ...x, code: e.target.value } : x))} /></td>
               </tr>

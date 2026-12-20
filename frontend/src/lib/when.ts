@@ -31,3 +31,16 @@ export function fmtTime(v: DateIn, fallback = '-'): string {
   if (!d) return fallback
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
+
+/** "29/10/2026" for a picker value ("2026-10-29") or any date. A bare
+ *  YYYY-MM-DD is read as a calendar day, never shifted through UTC. */
+export function fmtDayNum(v: DateIn, fallback = ''): string {
+  if (typeof v === 'string') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim())
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`
+  }
+  const d = toDate(v)
+  if (!d) return fallback
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+}

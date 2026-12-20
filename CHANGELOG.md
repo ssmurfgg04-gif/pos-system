@@ -3,6 +3,44 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.16.0: Cleaner till, fewer surprises at the counter
+
+Every finding from the December UI and end-to-end audit is fixed. The
+update keeps every sale, payment, return and stock count: it was tested by
+upgrading tills made on v1.15.0 and v1.14.1, on Windows and Linux. A
+Playwright suite now drives 17 till flows on every pull request.
+
+- **One M-Pesa prompt per sale.** Checkout sends the prompt and the till
+  waits on it. It used to resend straight away, so the customer got two
+  prompts. Training (mock) M-Pesa sales no longer land flagged "check
+  amount", and review flags show in amber, not green or red.
+- **Change due stays on screen.** The receipt window opens with the change
+  to give, and the screen and paper receipts print cash given and change.
+  Quick-cash buttons offer the next notes above the total.
+- **Sell screen fits a 1024px touch till.** The menu shrinks to icons on
+  Sell and below 1280px, the cart is narrower, and product tiles add with
+  one tap (no "+ Add" button), so 12 to 15 products fit at 1366px.
+- **Scans you can trust.** An unknown barcode beeps, says "Barcode not
+  found" and clears the box. No toast for every item scanned.
+- **Split payments** no longer cut off the amount boxes.
+- **Tabs.** A tab sale shows "On tab" and who owes, not "Pending"; the
+  receipt names the customer. Settling a tab asks cash or M-Pesa, and an
+  M-Pesa payment no longer counts as cash in the drawer.
+- **Lay-by** can add a new customer without leaving the sale.
+- **Plain screens.** Grouped menu (Sell, Stock, Money, People), and the
+  owner can switch off modules the shop doesn't use (Settings, Store,
+  Modules). Row actions sit behind one menu so tables fit. The app's own
+  dialogs replace the 20 browser pop-ups, and Switch shop hides the
+  password as it is typed. Errors read as sentences, not server codes.
+- **Consistent design.** One type scale, 1px lines, bold only for money
+  and titles, one page header, one filter control, sentence-case table
+  heads, the shop logo or the LedgerPOS wordmark instead of a letter
+  tile, and dates as dd/mm/yyyy.
+- **Lighter pages.** The till only asks for product photos that exist.
+
+Upgrade notes: one new till database change (cash given on cash
+payments). No cloud database or edge function changes.
+
 ## v1.15.0 — Ideas from 20 other POS systems
 
 Features picked from a study of 20 point-of-sale systems used in

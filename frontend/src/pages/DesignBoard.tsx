@@ -8,8 +8,9 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, backendMode, DesignFile, DesignJob, WhatsAppContact, token } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
 import { openWhatsAppChat } from '../lib/whatsapp'
-import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { onWsEvent } from '../ws/client'
 import { Palette, Paperclip, UploadCloud, Download, Trash2, MessageCircle, CalendarClock, Link2 } from 'lucide-react'
 import { fmtDate } from '../lib/when'
@@ -103,11 +104,11 @@ export function DesignBoard() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Design & production board"
-        sub={canDelegate ? 'Custom work: artwork, branding runs, custom merch' : 'Your assigned jobs, move them as you progress'}
+      <PageHeader title="Design & production board"
+        subtitle={canDelegate ? 'Custom work: artwork, branding runs, custom merch' : 'Your assigned jobs. Move each one along as you work on it.'}
         actions={canDelegate && <Button variant="primary" size="sm" onClick={() => setCreating(true)}>+ Job</Button>}
-      >
+      />
+      <Card>
         {empty && (
           <div className="mb-3">
             <EmptyState
@@ -122,42 +123,42 @@ export function DesignBoard() {
           {COLUMNS.map((col) => {
             const items = (jobs ?? []).filter((j) => j.status === col.key)
             return (
-              <div key={col.key} className="bg-surface-muted border-2 border-line rounded-input p-2 min-h-40">
-                <p className="text-[12px] font-bold uppercase tracking-wide text-ink-muted px-1.5 py-1 flex items-center justify-between">
+              <div key={col.key} className="bg-surface-muted border border-line rounded-input p-2 min-h-40">
+                <p className="text-sm font-semibold text-ink-muted px-1.5 py-1 flex items-center justify-between">
                   {col.label}
                   <span className="tabular bg-surface border border-line rounded-pill px-2">{items.length}</span>
                 </p>
                 <div className="space-y-2 mt-1">
                   {items.map((j) => (
-                    <article key={j.id} className="bg-surface border-2 border-line-strong rounded-input p-2.5 shadow-brutal-sm">
-                      <p className="font-bold text-[13px] text-ink leading-snug">
+                    <article key={j.id} className="bg-surface border border-line-strong rounded-input p-2.5 shadow-card-sm">
+                      <p className="font-semibold text-sm text-ink leading-snug">
                         {j.priority === 'high' && <span className="text-danger-text mr-1" title="High priority">!</span>}
                         {j.title}
                       </p>
-                      {j.productName && <p className="text-[11px] text-ink-subtle mt-0.5">on {j.productName}</p>}
-                      {j.customerName && <p className="text-[11px] text-ink-muted mt-0.5">for {j.customerName}</p>}
+                      {j.productName && <p className="text-xs text-ink-subtle mt-0.5">on {j.productName}</p>}
+                      {j.customerName && <p className="text-xs text-ink-muted mt-0.5">for {j.customerName}</p>}
                       {j.deadline && (
-                        <p className={`text-[11px] mt-0.5 font-semibold inline-flex items-center gap-1 ${isOverdue(j) ? 'text-danger-text' : 'text-ink-subtle'}`}>
+                        <p className={`text-xs mt-0.5 font-semibold inline-flex items-center gap-1 ${isOverdue(j) ? 'text-danger-text' : 'text-ink-subtle'}`}>
                           <CalendarClock size={11} strokeWidth={2.25} aria-hidden />
                           due {fmtDate(j.deadline)}
                         </p>
                       )}
                       {!!j.orderId && (
-                        <p className="text-[11px] text-ink-subtle mt-0.5 inline-flex items-center gap-1">
+                        <p className="text-xs text-ink-subtle mt-0.5 inline-flex items-center gap-1">
                           <Link2 size={11} strokeWidth={2.25} aria-hidden />
                           from sale #{j.orderId}
                         </p>
                       )}
-                      {j.notes && <p className="text-[12px] text-ink-muted mt-1 line-clamp-2">{j.notes}</p>}
+                      {j.notes && <p className="text-xs text-ink-muted mt-1 line-clamp-2">{j.notes}</p>}
                       <div className="flex items-center justify-between mt-2">
-                        <span className="text-[11px] text-ink-subtle">{j.assigneeName || j.createdBy || '-'}</span>
+                        <span className="text-xs text-ink-subtle">{j.assigneeName || j.createdBy || '-'}</span>
                         <span className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setAttachFor(j)}
                             aria-label={`Attachments, ${j.title}`}
                             title="Attachments"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-muted border-2 border-line-strong rounded-input px-1.5 py-1 bg-surface hover:bg-surface-muted hover:text-ink"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted border border-line-strong rounded-input px-1.5 py-1 bg-surface hover:bg-surface-muted hover:text-ink"
                           >
                             <Paperclip size={12} strokeWidth={2.25} aria-hidden />
                             {filesByJob[j.id]?.length ?? 0}
@@ -168,7 +169,7 @@ export function DesignBoard() {
                               onClick={() => setNotifyFor(j)}
                               title="Contact the customer on WhatsApp, you review the message before sending"
                               aria-label={`Contact customer on WhatsApp, ${j.title}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-paid-text border-2 border-paid-text/40 rounded-input px-1.5 py-1 bg-paid-bg hover:brightness-95"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-paid-text border border-paid-text/40 rounded-input px-1.5 py-1 bg-paid-bg hover:brightness-95"
                             >
                               <MessageCircle size={12} strokeWidth={2.5} aria-hidden />
                               WhatsApp
@@ -179,7 +180,7 @@ export function DesignBoard() {
                               value={j.status}
                               onChange={(e) => move(j, e.target.value as DesignJob['status'])}
                               aria-label={`Move ${j.title}`}
-                              className="text-[12px] font-semibold border-2 border-line-strong rounded-input px-1.5 py-1 bg-surface"
+                              className="text-xs font-semibold border border-line-strong rounded-input px-1.5 py-1 bg-surface"
                             >
                               {COLUMNS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                             </select>
@@ -188,7 +189,7 @@ export function DesignBoard() {
                       </div>
                     </article>
                   ))}
-                  {items.length === 0 && <p className="text-[12px] text-ink-subtle text-center py-6">Empty</p>}
+                  {items.length === 0 && <p className="text-xs text-ink-subtle text-center py-6">Empty</p>}
                 </div>
               </div>
             )
@@ -273,9 +274,9 @@ function JobModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
             placeholder="Type to search existing customers…"
           />
           {custQuery && custOptions.length > 0 && (
-            <div className="border-2 border-line rounded-input overflow-hidden mt-1">
+            <div className="border border-line rounded-input overflow-hidden mt-1">
               {custOptions.map((c) => (
-                <button key={c.id} type="button" onClick={() => { setForm({ ...form, customerName: c.name }); setCustQuery(''); setCustOptions([]) }} className="w-full text-left px-3 py-2 hover:bg-surface-muted text-[13px]">
+                <button key={c.id} type="button" onClick={() => { setForm({ ...form, customerName: c.name }); setCustQuery(''); setCustOptions([]) }} className="w-full text-left px-3 py-2 hover:bg-surface-muted text-sm">
                   {c.name} <span className="text-ink-subtle">{c.phone || ''}</span>
                 </button>
               ))}
@@ -290,7 +291,7 @@ function JobModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
             <select
               value={form.priority}
               onChange={(e) => setForm({ ...form, priority: e.target.value })}
-              className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-[13px]"
+              className="w-full min-h-10 px-3 bg-surface-muted border border-line rounded-input text-ink text-sm"
             >
               <option value="normal">Normal</option>
               <option value="high">High</option>
@@ -371,7 +372,7 @@ function AttachmentsModal({
   }
 
   const remove = async (f: DesignFile) => {
-    if (!confirm(`Delete ${f.filename}? This cannot be undone.`)) return
+    if (!(await askConfirm({ title: `Delete ${f.filename}?`, body: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return
     setBusyId(f.id)
     try {
       await api.del(`/api/v1/design/${job.id}/files/${f.id}`)
@@ -398,7 +399,7 @@ function AttachmentsModal({
             {uploading ? <Spinner className="border-t-brand-ink" /> : <UploadCloud size={15} strokeWidth={2.25} aria-hidden />}
             Attach file
           </Button>
-          <span className="text-[12px] text-ink-subtle">Any file type, up to 5 MB, travels with the job for the whole team.</span>
+          <span className="text-xs text-ink-subtle">Any file type, up to 5 MB, travels with the job for the whole team.</span>
           <input
             ref={fileRef}
             type="file"
@@ -418,13 +419,13 @@ function AttachmentsModal({
           body={canManage ? 'Attach artwork, briefs or reference photos, everyone on the board sees them.' : 'Files attached to this job will appear here.'}
         />
       ) : (
-        <ul className="divide-y divide-line border-2 border-line rounded-input overflow-hidden">
+        <ul className="divide-y divide-line border border-line rounded-input overflow-hidden">
           {files.map((f) => (
             <li key={f.id} className="flex items-center gap-3 px-3 py-2.5 bg-surface">
               <Paperclip size={14} strokeWidth={2.25} className="text-ink-subtle shrink-0" aria-hidden />
               <span className="min-w-0 flex-1">
-                <p className="font-semibold text-ink text-[13px] truncate" title={f.filename}>{f.filename}</p>
-                <p className="text-[11px] text-ink-subtle">
+                <p className="font-semibold text-ink text-sm truncate" title={f.filename}>{f.filename}</p>
+                <p className="text-xs text-ink-subtle">
                   {(f.size / 1024).toFixed(0)} KB · {f.uploadedByName || `user #${f.uploadedBy}`} ·{' '}
                   {fmtDate(f.createdAt)}
                 </p>
@@ -491,20 +492,20 @@ function WhatsAppModal({ job, onClose }: { job: DesignJob; onClose: () => void }
           <p role="alert" className="text-danger-text text-sm font-semibold bg-danger-bg border border-danger-text/30 rounded-input px-3 py-2">
             {error}
           </p>
-          <p className="text-[12px] text-ink-subtle">
+          <p className="text-xs text-ink-subtle">
             Record the customer's phone number on the sale (Orders) or in Customers, then try again.
           </p>
         </div>
       )}
       {contact && (
         <div className="space-y-3">
-          <p className="text-[13px] text-ink-muted">
-            Ready for pickup, message to <span className="font-bold text-ink">{contact.phone}</span>:
+          <p className="text-sm text-ink-muted">
+            Ready for pickup, message to <span className="font-semibold text-ink">{contact.phone}</span>:
           </p>
-          <p className="bg-surface-muted border border-line rounded-input px-3 py-2.5 text-[13px] text-ink select-all">
+          <p className="bg-surface-muted border border-line rounded-input px-3 py-2.5 text-sm text-ink select-all">
             {contact.message}
           </p>
-          <p className="text-[11.5px] text-ink-subtle">
+          <p className="text-xs text-ink-subtle">
             WhatsApp opens with this message prefilled, you review it and press send. The contact is logged on
             the order's timeline; the app never sends automatically or claims delivery.
           </p>

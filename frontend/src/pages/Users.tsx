@@ -9,8 +9,10 @@ import { Fragment, useEffect, useState } from 'react'
 import { api, PermissionDef, Role, TeamMember, User } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
+import { errText } from '../lib/errors'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { Users as UsersIcon, LayoutDashboard, ChevronDown, ChevronUp } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 
@@ -89,30 +91,40 @@ export function Users() {
       setRoles(r)
       setCatalog(p.catalog)
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load() }, [])
 
   const deactivate = async (u: User) => {
-    if (!confirm(`Deactivate ${u.fullName || u.username}? They won't be able to sign in.`)) return
+    if (!(await askConfirm({
+      title: `Deactivate ${u.fullName || u.username}?`,
+      body: "They won't be able to sign in.",
+      confirmLabel: 'Deactivate',
+      danger: true,
+    }))) return
     try {
       await api.del(`/api/v1/users/${u.id}`)
       toast.success('User deactivated', u.username)
       load()
     } catch (e: any) {
-      toast.error('Failed', e?.message)
+      toast.error('Failed', errText(e))
     }
   }
 
   const remove = async (u: User) => {
-    if (!confirm(`Remove ${u.fullName || u.username} from the team? They can't sign in and drop off this list. Their past sales stay on record.`)) return
+    if (!(await askConfirm({
+      title: `Remove ${u.fullName || u.username} from the team?`,
+      body: "They can't sign in and drop off this list. Their past sales stay on record.",
+      confirmLabel: 'Remove',
+      danger: true,
+    }))) return
     try {
       await api.post(`/api/v1/users/${u.id}/remove`, {})
       toast.success('Removed from the team', u.username)
       load()
     } catch (e: any) {
-      toast.error('Failed', e?.message)
+      toast.error('Failed', errText(e))
     }
   }
 
@@ -120,9 +132,7 @@ export function Users() {
 
   return (
     <div className="space-y-4">
-      <Card
-        title="People"
-        sub="The team, what they moved today, and what they're allowed to do"
+      <PageHeader title="People"
         actions={
           tab === 'team' ? (
             <Button variant="primary" size="sm" onClick={() => setEditing('new')}>+ User</Button>
@@ -130,8 +140,8 @@ export function Users() {
             <Button variant="primary" size="sm" onClick={() => setRoleEditor('new')}>+ Role</Button>
           )
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3">
           <Tabs
             tabs={[
@@ -144,8 +154,8 @@ export function Users() {
         </div>
 
         {tab === 'team' && members && members.length > 0 && (
-          <div className="px-4 pb-3 text-[12px] text-ink-muted">
-            <span className="font-bold text-ink">{onlineNow.length} active now</span>
+          <div className="px-4 pb-3 text-xs text-ink-muted">
+            <span className="font-semibold text-ink">{onlineNow.length} active now</span>
             {onlineNow.length > 0 && <>: {onlineNow.map((m) => m.fullName || m.username).join(', ')}</>}
           </div>
         )}
@@ -161,44 +171,44 @@ export function Users() {
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <span
-                        className="w-9 h-9 rounded-input bg-brand border-2 border-brand-strong text-brand-ink font-black text-[12px] flex items-center justify-center shrink-0"
+                        className="w-9 h-9 rounded-input bg-brand border border-brand-strong text-brand-ink font-semibold text-xs flex items-center justify-center shrink-0"
                         aria-hidden
                       >
                         {initials(u.fullName || u.username)}
                       </span>
                       <span className="min-w-0">
-                        <p className="font-bold text-ink text-[13px] leading-tight">{u.fullName || u.username}</p>
-                        <p className="text-[11px] text-ink-subtle">@{u.username}</p>
+                        <p className="font-semibold text-ink text-sm leading-tight">{u.fullName || u.username}</p>
+                        <p className="text-xs text-ink-subtle">@{u.username}</p>
                       </span>
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className="inline-block bg-surface-muted border border-line rounded-pill px-2 py-0.5 text-[11px] font-bold text-ink-muted whitespace-nowrap">
+                    <span className="inline-block bg-surface-muted border border-line rounded-pill px-2 py-0.5 text-xs font-semibold text-ink-muted whitespace-nowrap">
                       {u.roleName}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
                     {u.salesToday > 0 ? (
                       <span>
-                        <span className="font-bold tabular text-ink text-[13px]">{u.salesToday}</span>
-                        <span className="block text-[11px] text-ink-muted tabular">{formatMoney(u.salesTodayCents)}</span>
+                        <span className="font-semibold tabular text-ink text-sm">{u.salesToday}</span>
+                        <span className="block text-xs text-ink-muted tabular">{formatMoney(u.salesTodayCents)}</span>
                       </span>
                     ) : (
-                      <span className="text-[12px] text-ink-subtle">no sales yet</span>
+                      <span className="text-xs text-ink-subtle whitespace-nowrap">None yet</span>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted tabular whitespace-nowrap">
-                    {u.lastOrderAt ? fmtDateTime(u.lastOrderAt) : ', '}
+                  <td className="px-3 py-2.5 text-xs text-ink-muted tabular whitespace-nowrap">
+                    {u.lastOrderAt ? fmtDateTime(u.lastOrderAt) : '-'}
                   </td>
-                  <td className="px-3 py-2.5 text-[12px] whitespace-nowrap">
+                  <td className="px-3 py-2.5 text-xs whitespace-nowrap">
                     {isOnline(u.lastSeenAt) ? (
-                      <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                         <span className="w-2 h-2 rounded-full bg-paid-text" aria-hidden /> Online now
                       </span>
                     ) : (
-                      <span className="text-ink-muted tabular">{u.lastSeenAt ? seenAgo(u.lastSeenAt) : 'never'}</span>
+                      <span className="text-ink-muted tabular">{u.lastSeenAt ? seenAgo(u.lastSeenAt) : 'Never'}</span>
                     )}
-                    {u.clockedIn && <span className="block text-[11px] text-ink-subtle">On the clock</span>}
+                    {u.clockedIn && <span className="block text-xs text-ink-subtle">On the clock</span>}
                   </td>
                   <td className="px-3 py-2.5">
                     <span className="inline-flex flex-wrap items-center gap-1">
@@ -210,14 +220,15 @@ export function Users() {
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
                     <span className="inline-flex items-center gap-1">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>Edit</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setPwFor(u)}>Password</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setPinFor(u)}>PIN</Button>
-                      {u.active && u.id !== me?.id && (
-                        <Button size="sm" variant="ghost" className="text-danger-text ml-2 border-l-2 border-line pl-3" onClick={() => deactivate(u)}>Deactivate</Button>
-                      )}
-                      {u.id !== me?.id && (
-                        <Button size="sm" variant="ghost" className="text-danger-text" onClick={() => remove(u)}>Remove</Button>
-                      )}
+                      <RowMenu
+                        ariaLabel={`More actions for ${u.fullName || u.username}`}
+                        items={[
+                          { label: 'Change password', onSelect: () => setPwFor(u) },
+                          { label: u.pinSet ? 'Change PIN' : 'Set PIN', onSelect: () => setPinFor(u) },
+                          u.active && u.id !== me?.id && { label: 'Deactivate', onSelect: () => deactivate(u), danger: true },
+                          u.id !== me?.id && { label: 'Remove from the team', onSelect: () => remove(u), danger: true },
+                        ]}
+                      />
                     </span>
                   </td>
                 </tr>
@@ -232,13 +243,13 @@ export function Users() {
               <Fragment key={r.id}>
                 <tr>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-[13px]">
-                      {r.name} {r.system && <span className="text-[10px] uppercase text-ink-subtle font-bold">system</span>}
+                    <p className="font-semibold text-ink text-sm">
+                      {r.name} {r.system && <span className="text-xs text-ink-subtle font-semibold">System</span>}
                     </p>
-                    {r.description && <p className="text-[11px] text-ink-subtle">{r.description}</p>}
+                    {r.description && <p className="text-xs text-ink-subtle">{r.description}</p>}
                   </td>
                   <td className="px-3 py-2.5 tabular text-ink-muted">{r.userCount ?? 0}</td>
-                  <td className="px-3 py-2.5 text-[12px] text-ink-muted">
+                  <td className="px-3 py-2.5 text-xs text-ink-muted">
                     {r.permissions.length} permission{r.permissions.length === 1 ? '' : 's'}
                     <span className="block text-ink-subtle truncate max-w-56">{r.permissions.slice(0, 4).join(', ')}{r.permissions.length > 4 ? '…' : ''}</span>
                   </td>
@@ -262,13 +273,13 @@ export function Users() {
                           variant="ghost"
                           className="text-danger-text"
                           onClick={async () => {
-                            if (!confirm(`Delete role ${r.name}?`)) return
+                            if (!(await askConfirm({ title: `Delete the ${r.name} role?`, confirmLabel: 'Delete', danger: true }))) return
                             try {
                               await api.del(`/api/v1/roles/${r.id}`)
                               toast.success('Role deleted')
                               load()
                             } catch (e: any) {
-                              toast.error('Cannot delete', e?.message)
+                              toast.error('Cannot delete', errText(e))
                             }
                           }}
                         >
@@ -338,7 +349,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
         setHidden(new Set(hiddenNav))
       })
       .catch((e: any) => {
-        if (alive) setError(e?.message || 'Could not load role')
+        if (alive) setError(errText(e, 'Could not load the role.'))
       })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
@@ -365,7 +376,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
       await api.put(`/api/v1/roles/${roleId}/dashboard`, { homePage, config })
       toast.success('Dashboard saved', `${roleName}, ${HOME_PAGES.find((h) => h.value === homePage)?.label ?? homePage}`)
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -377,7 +388,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
 
   return (
     <div className="space-y-3" aria-label={`Dashboard for ${roleName}`}>
-      <p className="text-[12px] uppercase font-bold text-ink-muted">Dashboard, what this role lands on</p>
+      <p className="text-sm font-semibold text-ink-muted">Dashboard, what this role lands on</p>
       <Field label="Landing page" hint="Where members of this role land after signing in.">
         <Select value={homePage} onChange={(e) => setHomePage(e.target.value)}>
           {HOME_PAGES.map((h) => (
@@ -386,7 +397,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
         </Select>
       </Field>
       <div>
-        <p className="text-[13px] font-semibold text-ink-muted mb-1">Main navigation</p>
+        <p className="text-sm font-semibold text-ink-muted mb-1">Main navigation</p>
         <p className="text-xs text-ink-subtle mb-1.5">Checked = visible for this role. Permissions still decide the final say.</p>
         <div className="grid sm:grid-cols-2 gap-1.5">
           {NAV_KEYS.map((n) => (
@@ -395,11 +406,11 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
                 type="checkbox"
                 checked={!hidden.has(n.key)}
                 onChange={() => toggle(n.key)}
-                className="w-5 h-5 accent-[#10B981]"
+                className="w-5 h-5 accent-brand"
               />
               <span>
-                <span className="block text-[13px] font-semibold text-ink">{n.label}</span>
-                <span className="block text-[11px] text-ink-subtle font-mono">{n.key}</span>
+                <span className="block text-sm font-semibold text-ink">{n.label}</span>
+                <span className="block text-xs text-ink-subtle font-mono">{n.key}</span>
               </span>
             </label>
           ))}
@@ -446,7 +457,7 @@ function UserModal({ user, roles, onClose, onSaved }: { user: User | null; roles
       }
       onSaved()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -482,11 +493,11 @@ function UserModal({ user, roles, onClose, onSaved }: { user: User | null; roles
             onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
             inputMode="numeric"
             placeholder="1234"
-            className="tabular tracking-widest text-center font-bold"
+            className="tabular tracking-widest text-center font-semibold"
           />
         </Field>
         <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
-          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-[#10B981]" />
+          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-brand" />
           Active (can sign in)
         </label>
         {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}
@@ -512,7 +523,7 @@ function SecretModal({ kind, user, onClose }: { kind: 'password' | 'pin'; user: 
       toast.success(kind === 'password' ? 'Password updated' : 'PIN updated', `for ${user.username}`)
       onClose()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -533,7 +544,7 @@ function SecretModal({ kind, user, onClose }: { kind: 'password' | 'pin'; user: 
           value={value}
           onChange={(e) => setValue(kind === 'pin' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)}
           inputMode={kind === 'pin' ? 'numeric' : undefined}
-          className={kind === 'pin' ? 'tabular tracking-widest text-center font-bold' : ''}
+          className={kind === 'pin' ? 'tabular tracking-widest text-center font-semibold' : ''}
           autoFocus
         />
       </Field>
@@ -582,7 +593,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
       }
       onSaved()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -614,8 +625,8 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
         </div>
         <div className="space-y-3">
           {Object.entries(groups).map(([group, items]) => (
-            <fieldset key={group} className="border-2 border-line rounded-input p-3">
-              <legend className="text-[12px] uppercase font-bold text-ink-muted px-1.5">{group}</legend>
+            <fieldset key={group} className="border border-line rounded-input p-3">
+              <legend className="text-sm font-semibold text-ink-muted px-1.5">{group}</legend>
               <div className="grid sm:grid-cols-2 gap-1.5">
                 {items.map((p) => (
                   <label key={p.key} className="flex items-start gap-2 p-2 rounded-[5px] hover:bg-surface-muted cursor-pointer min-h-11">
@@ -623,11 +634,11 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
                       type="checkbox"
                       checked={perms.has(p.key)}
                       onChange={() => toggle(p.key)}
-                      className="w-5 h-5 mt-0.5 accent-[#10B981]"
+                      className="w-5 h-5 mt-0.5 accent-brand"
                     />
                     <span>
-                      <span className="block text-[13px] font-semibold text-ink">{p.label}</span>
-                      <span className="block text-[11px] text-ink-subtle font-mono">{p.key}</span>
+                      <span className="block text-sm font-semibold text-ink">{p.label}</span>
+                      <span className="block text-xs text-ink-subtle font-mono">{p.key}</span>
                     </span>
                   </label>
                 ))}

@@ -191,7 +191,7 @@ describe('ErrorBoundary', () => {
         <Boom />
       </ErrorBoundary>,
     )
-    expect(container.textContent).toContain('This panel hit a snag')
+    expect(container.textContent).toContain('This part of the screen stopped working')
     expect(container.textContent).toContain('boom')
     expect(container.textContent).toContain('Try again')
     expect(container.children.length).toBeGreaterThan(0)

@@ -42,7 +42,7 @@ import { productPhotoCandidates } from '../src/lib/photos'
 import { CheckoutRail } from '../src/components/CheckoutRail'
 import { useCart, CartLine } from '../src/stores/cart'
 
-const product = (over: Partial<{ id: number; sku: string; name: string; updatedAt: string }> = {}) => ({
+const product = (over: Partial<{ id: number; sku: string; name: string; updatedAt: string; hasImage: boolean }> = {}) => ({
   id: 7,
   sku: 'TS-001',
   name: 'Classic Cotton Tee',
@@ -101,6 +101,12 @@ describe('productPhotoCandidates — the fallback chain', () => {
   test('real mode: no bundled photo for unknown SKUs — chain is just the upload', () => {
     const c = productPhotoCandidates(product({ sku: 'XX-999' }) as never)
     expect(c).toEqual(['/api/v1/products/7/image?v=2026-01-01T00%3A00%3A00Z'])
+  })
+
+  test('real mode: a product the server says has no photo skips the upload request (v1.16)', () => {
+    const c = productPhotoCandidates(product({ hasImage: false }) as never)
+    expect(c).toEqual(['/demo-products/TS-001.jpg'])
+    expect(productPhotoCandidates(product({ sku: 'XX-999', hasImage: false }) as never)).toEqual([])
   })
 
   test('demo mode: demo URL first, bundled deduped behind it', () => {

@@ -10,7 +10,8 @@ import { productPhotoCandidates } from '../lib/photos'
 import { ProductPhoto } from '../components/ProductPhoto'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
-import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Tabs } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
+import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
 import { PackSizes } from '../components/PackSizes'
 import { printBarcodeLabels } from '../lib/labels'
@@ -18,9 +19,10 @@ import { centsToAmount, formatMoney } from '../lib/money'
 import { UNITS, fmtQty, isFractionUnit, parseQtyInput, unitLabel } from '../lib/qty'
 import { normalizeProductImage, PHOTO_ACCEPT } from '../lib/photo'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { unitProfit } from '../lib/profit'
 import { lowStockAt } from '../lib/stock'
-import { Package, Upload, Download, Plus, PackagePlus, Image as ImageIcon, Pencil, Trash2, Printer, History, PackageMinus, Layers, TriangleAlert } from 'lucide-react'
+import { Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 import { ClassPicker, TAX_TYPES } from '../components/EtimsPanel'
 import { useApproval } from '../components/ApprovalPrompt'
@@ -36,7 +38,7 @@ function editorPhotoSrc(p: Product): string {
  *  monogram) — the inventory list shows exactly what the POS shows. */
 function ProductThumb({ p }: { p: Product }) {
   return (
-    <span className="w-10 h-10 shrink-0 rounded-input border-2 border-line bg-surface-muted overflow-hidden flex" aria-hidden>
+    <span className="w-10 h-10 shrink-0 rounded-input border border-line bg-surface-muted overflow-hidden flex" aria-hidden>
       <ProductPhoto p={p} />
     </span>
   )
@@ -57,12 +59,12 @@ function ExpiryCell({ d }: { d: string }) {
   const tone = expiryTone(d)
   return (
     <span
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-pill text-[11px] font-bold tabular whitespace-nowrap ${
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-pill text-xs font-bold tabular whitespace-nowrap ${
         tone === 'danger' ? 'bg-danger-bg text-danger-text' : tone === 'warn' ? 'bg-pending-bg text-pending-text' : 'text-ink-muted'
       }`}
     >
       {tone === 'danger' && <TriangleAlert size={11} strokeWidth={2.5} aria-hidden />}
-      {d || '—'}
+      {d || '-'}
     </span>
   )
 }
@@ -116,7 +118,7 @@ export function Inventory() {
       setProducts(p)
       setCategories(c)
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load() }, [])
@@ -137,14 +139,19 @@ export function Inventory() {
   // history intact; restore brings them back with stock and pricing.
   const removeProduct = async (p: Product) => {
     if (removing) return
-    if (!window.confirm(`Remove “${p.name}” from the POS?\n\nIt disappears from the sell screen right away. Past sales keep their history, and you can restore it anytime with “Show archived”.`)) return
+    if (!(await askConfirm({
+      title: `Remove ${p.name}?`,
+      body: 'It disappears from the sell screen right away. Past sales keep their history. You can restore it anytime with "Show archived".',
+      confirmLabel: 'Remove',
+      danger: true,
+    }))) return
     setRemoving(p.id)
     try {
       await api.del(`/api/v1/products/${p.id}`)
       toast.success('Product removed', `${p.name} is archived, restore it anytime.`)
       load()
     } catch (e: any) {
-      toast.error('Remove failed', e?.message)
+      toast.error('Remove failed', errText(e))
     } finally {
       setRemoving(null)
     }
@@ -177,7 +184,7 @@ export function Inventory() {
       toast.success('Product restored', p.name)
       load()
     } catch (e: any) {
-      toast.error('Restore failed', e?.message)
+      toast.error('Restore failed', errText(e))
     } finally {
       setRemoving(null)
     }
@@ -189,7 +196,7 @@ export function Inventory() {
     try {
       setMovements(await api.get<StockMovement[]>(`/api/v1/products/${p.id}/movements?limit=100`))
     } catch (e: any) {
-      toast.error('History failed', e?.message)
+      toast.error('History failed', errText(e))
     }
   }
 
@@ -201,7 +208,7 @@ export function Inventory() {
       toast.success('Import complete', `${res.created} created, ${res.updated} updated`)
       load()
     } catch (e: any) {
-      toast.error('Import failed', e?.message)
+      toast.error('Import failed', errText(e))
     }
   }
 
@@ -232,7 +239,7 @@ export function Inventory() {
       setNewCat('')
       load()
     } catch (e: any) {
-      toast.error('Could not add category', e?.message)
+      toast.error('Could not add category', errText(e))
     } finally {
       setAddingCat(false)
     }
@@ -247,7 +254,7 @@ export function Inventory() {
       setEditCatId(null)
       load()
     } catch (e: any) {
-      toast.error('Rename failed', e?.message)
+      toast.error('Rename failed', errText(e))
     }
   }
 
@@ -260,16 +267,15 @@ export function Inventory() {
       if (e?.status === 409) {
         toast.error('Category still has products', 'Move or reassign its products first.')
       } else {
-        toast.error('Delete failed', e?.message)
+        toast.error('Delete failed', errText(e))
       }
     }
   }
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Inventory"
-        sub={products ? `${products.filter((p) => p.active).length} active products` : 'Loading…'}
+      <PageHeader title="Inventory"
+        subtitle={products ? `${products.filter((p) => p.active).length} active products` : 'Loading…'}
         actions={
           canManage && (
             <>
@@ -304,7 +310,7 @@ export function Inventory() {
                     await downloadFile('/api/v1/products/export', 'products.csv')
                     toast.success('Export downloaded', 'products.csv')
                   } catch (e: any) {
-                    toast.error('Export failed', e?.message)
+                    toast.error('Export failed', errText(e))
                   }
                 }}
               >
@@ -318,8 +324,8 @@ export function Inventory() {
             </>
           )
         }
-        pad={false}
-      >
+      />
+      <Card pad={false}>
         <div className="px-4 py-3 flex flex-wrap gap-2 items-center">
           <Tabs
             tabs={[
@@ -332,17 +338,22 @@ export function Inventory() {
           />
           {tab === 'products' && (
             <>
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name / SKU / barcode"
-                className="flex-1 min-w-44"
-              />
-              <Select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-44">
-                <option value="all">All categories</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </Select>
-              <label className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-muted cursor-pointer select-none whitespace-nowrap">
+              <div className="flex flex-1 min-w-64 items-center gap-2">
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name, SKU or barcode"
+                  aria-label="Search products"
+                  className="flex-1 min-w-0"
+                />
+                <div className="w-40 shrink-0">
+                  <Select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Category">
+                    <option value="all">All categories</option>
+                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </Select>
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted cursor-pointer select-none whitespace-nowrap">
                 <input
                   type="checkbox"
                   className="w-4 h-4 accent-[#0047AB]"
@@ -354,7 +365,7 @@ export function Inventory() {
             </>
           )}
           {tab === 'stockcount' && (
-            <p className="text-[12px] text-ink-subtle">Count sessions, variance and apply-to-stock, nothing leaves the building uncounted.</p>
+            <p className="text-xs text-ink-subtle">Count sessions, variance and apply-to-stock, nothing leaves the building uncounted.</p>
           )}
         </div>
 
@@ -370,7 +381,7 @@ export function Inventory() {
               key="selall"
               type="checkbox"
               aria-label="Select all products for label printing"
-              className="w-4 h-4 accent-[#10B981]"
+              className="w-4 h-4 accent-brand"
               checked={filtered.length > 0 && filtered.every((p) => labelPicks.includes(p.id))}
               onChange={(e) => setLabelPicks(e.target.checked ? filtered.map((p) => p.id) : [])}
             />] : []), 'Product', 'Category', 'Price', 'Stock', ...(canManage ? [''] : [])]}>
@@ -381,7 +392,7 @@ export function Inventory() {
                       <input
                         type="checkbox"
                         aria-label={`Select ${p.name} for label printing`}
-                        className="w-4 h-4 accent-[#10B981]"
+                        className="w-4 h-4 accent-brand"
                         checked={labelPicks.includes(p.id)}
                         onChange={(e) => togglePick(p.id, e.target.checked)}
                       />
@@ -390,68 +401,33 @@ export function Inventory() {
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <ProductThumb p={p} />
-                      <div className="min-w-0">
-                        <p className="font-bold text-ink text-[13px] leading-tight">{p.name}</p>
-                        <p className="text-[11px] text-ink-subtle">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+                      <div className="min-w-0 max-w-64">
+                        <p className="font-semibold text-ink text-sm leading-tight truncate" title={p.name}>{p.name}</p>
+                        <p className="text-xs text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-ink-muted text-[13px]">{p.categoryName}</td>
+                  <td className="px-3 py-2.5 text-ink-muted text-sm">{p.categoryName}</td>
                   <td className="px-3 py-2.5 font-semibold tabular text-ink">{centsToAmount(p.priceCents)}</td>
                   <td className="px-3 py-2.5">
                     {p.trackStock ? (
                       <span
-                        className={`font-bold tabular text-[13px] ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
+                        className={`font-semibold tabular text-sm ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
                         title={(p.lowStockUnits ?? 0) > 0 ? `Low-stock alert at ${lowStockAt(p)} ${unitLabel(p.unit)} (product setting)` : undefined}
                       >
                         {fmtQty(p.stockQtyMilli)}{p.unit ? ` ${p.unit}` : ''}
                       </span>
                     ) : (
-                      <span className="text-ink-subtle text-[12px]">service</span>
+                      <span className="text-ink-subtle text-xs">service</span>
                     )}
                   </td>
                   {canManage && (
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
-                        {p.active && (
+                        {p.active ? (
                           <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
                             <Pencil size={14} strokeWidth={2.5} aria-hidden />
                             Edit
-                          </Button>
-                        )}
-                        <Button size="sm" variant="ghost" onClick={() => openHistory(p)} title="Stock ledger — sales, adjustments, counts">
-                          <History size={14} strokeWidth={2.5} aria-hidden />
-                          History
-                        </Button>
-                        {p.trackStock && p.active && (
-                          <Button size="sm" variant="ghost" onClick={() => setStockFor(p)} title="Receive / adjust stock">
-                            <PackagePlus size={14} strokeWidth={2.5} aria-hidden />
-                            Stock
-                          </Button>
-                        )}
-                        {p.trackStock && p.active && (
-                          <Button size="sm" variant="ghost" onClick={() => setDisposeFor(p)} title="Record a loss — expired, spoilt, lost or damaged">
-                            <PackageMinus size={14} strokeWidth={2.5} aria-hidden />
-                            Loss
-                          </Button>
-                        )}
-                        {p.trackBatches && p.active && (
-                          <Button size="sm" variant="ghost" onClick={() => setBatchesFor(p)} title="Batches and expiry lots">
-                            <Layers size={14} strokeWidth={2.5} aria-hidden />
-                            Batches
-                          </Button>
-                        )}
-                        {p.active ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-danger-text hover:bg-danger-bg"
-                            onClick={() => removeProduct(p)}
-                            disabled={removing === p.id}
-                            title="Remove from the POS (archived, restorable)"
-                          >
-                            {removing === p.id ? <Spinner className="w-4 h-4 border-t-danger-text" /> : <Trash2 size={14} strokeWidth={2.5} aria-hidden />}
-                            Remove
                           </Button>
                         ) : (
                           <Button
@@ -464,6 +440,16 @@ export function Inventory() {
                             Restore
                           </Button>
                         )}
+                        <RowMenu
+                          ariaLabel={`More actions for ${p.name}`}
+                          items={[
+                            { label: 'Stock history', onSelect: () => openHistory(p) },
+                            p.trackStock && p.active && { label: 'Receive or adjust stock', onSelect: () => setStockFor(p) },
+                            p.trackStock && p.active && { label: 'Record a loss', onSelect: () => setDisposeFor(p), hint: 'Expired, spoilt, lost or damaged stock' },
+                            p.trackBatches && p.active && { label: 'Batches and expiry', onSelect: () => setBatchesFor(p) },
+                            p.active && { label: 'Remove from the till', onSelect: () => removeProduct(p), danger: true, disabled: removing === p.id, hint: 'Archived, you can restore it later' },
+                          ]}
+                        />
                       </span>
                     </td>
                   )}
@@ -474,7 +460,7 @@ export function Inventory() {
         ) : (
           <>
             {canManage && (
-              <div className="px-4 py-3 border-b-2 border-line flex flex-wrap gap-2">
+              <div className="px-4 py-3 border-b border-line flex flex-wrap gap-2">
                 <Input
                   value={newCat}
                   onChange={(e) => setNewCat(e.target.value)}
@@ -491,7 +477,7 @@ export function Inventory() {
             <Table head={['Category', 'Slug', 'Products', ...(canManage ? [''] : [])]}>
               {categories.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-3 py-2.5 font-bold text-ink text-[13px]">
+                  <td className="px-3 py-2.5 font-semibold text-ink text-sm">
                     {editCatId === c.id ? (
                       <span className="flex items-center gap-1.5">
                         <Input
@@ -510,7 +496,7 @@ export function Inventory() {
                       </span>
                     ) : c.name}
                   </td>
-                  <td className="px-3 py-2.5 text-ink-muted text-[13px] font-mono">{c.slug}</td>
+                  <td className="px-3 py-2.5 text-ink-muted text-sm font-mono">{c.slug}</td>
                   <td className="px-3 py-2.5 tabular text-ink">{c.productCount ?? 0}</td>
                   {canManage && (
                     <td className="px-3 py-2.5 text-right whitespace-nowrap">
@@ -559,19 +545,19 @@ export function Inventory() {
                 const meta = MOVEMENT_META[m.kind] ?? { label: m.kind, cls: 'bg-void-bg text-void-text' }
                 return (
                   <tr key={m.id}>
-                    <td className="px-3 py-2 text-[12px] text-ink-subtle whitespace-nowrap">{fmtDateTime(m.createdAt)}</td>
+                    <td className="px-3 py-2 text-xs text-ink-subtle whitespace-nowrap">{fmtDateTime(m.createdAt)}</td>
                     <td className="px-3 py-2">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-[11px] font-bold whitespace-nowrap ${meta.cls}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-semibold whitespace-nowrap ${meta.cls}`}>
                         {meta.label}
                       </span>
                     </td>
-                    <td className={`px-3 py-2 text-[12px] font-bold tabular ${m.deltaMilli > 0 ? 'text-paid-text' : m.deltaMilli < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
+                    <td className={`px-3 py-2 text-xs font-semibold tabular ${m.deltaMilli > 0 ? 'text-paid-text' : m.deltaMilli < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
                       {m.deltaMilli > 0 ? `+${fmtQty(m.deltaMilli)}` : fmtQty(m.deltaMilli)}
                     </td>
-                    <td className="px-3 py-2 text-[12px] font-bold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-36 truncate">{m.reference || '—'}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted max-w-48 truncate">{m.note || '—'}</td>
-                    <td className="px-3 py-2 text-[12px] text-ink-muted whitespace-nowrap">{m.username}</td>
+                    <td className="px-3 py-2 text-xs font-semibold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
+                    <td className="px-3 py-2 text-xs text-ink-muted max-w-36 truncate">{m.reference || '-'}</td>
+                    <td className="px-3 py-2 text-xs text-ink-muted max-w-48 truncate">{m.note || '-'}</td>
+                    <td className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap">{m.username}</td>
                   </tr>
                 )
               })}
@@ -621,7 +607,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
       onSaved()
       onClose()
     } catch (e: any) {
-      setError(e?.message || 'Adjust failed')
+      setError(errText(e, 'Adjust failed.'))
     } finally {
       setBusy(false)
     }
@@ -649,7 +635,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
             onChange={(e) => setDelta(e.target.value.replace(/[^\d.-]/g, ''))}
             inputMode="decimal"
             placeholder="e.g. 20"
-            className="tabular text-lg font-bold"
+            className="tabular text-xl font-bold"
             autoFocus
           />
         </Field>
@@ -660,7 +646,7 @@ function StockModal({ product, onClose, onSaved }: { product: Product; onClose: 
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {valid && (
-          <p className="text-[13px] text-ink-muted">
+          <p className="text-sm text-ink-muted">
             New stock level: <strong className={`tabular ${deltaMilli! > 0 ? 'text-paid-text' : 'text-danger-text'}`}>{fmtQty(newStockMilli)}{product.unit ? ` ${product.unit}` : ''}</strong>
           </p>
         )}
@@ -774,7 +760,7 @@ function ProductModal({
           toast.success('Photo uploaded', form.name)
         } catch (e: any) {
           // The product itself is saved — surface the photo failure softly.
-          toast.error('Photo upload failed', e?.message)
+          toast.error('Photo upload failed', errText(e))
         }
       }
       onSaved()
@@ -827,7 +813,7 @@ function ProductModal({
       toast.success('Photo updated', product.name)
       onSaved()
     } catch (e: any) {
-      toast.error('Photo upload failed', e?.message)
+      toast.error('Photo upload failed', errText(e))
     } finally {
       setPhotoBusy(false)
     }
@@ -846,7 +832,7 @@ function ProductModal({
       toast.success('Photo removed', product.name)
       onSaved()
     } catch (e: any) {
-      toast.error('Could not remove photo', e?.message)
+      toast.error('Could not remove photo', errText(e))
     } finally {
       setPhotoBusy(false)
     }
@@ -868,7 +854,7 @@ function ProductModal({
             hint="PNG, JPEG, WebP or GIF. Large photos are compressed automatically. Shows on the till and inventory."
           >
             <div className="flex gap-3 items-start">
-              <div className="w-28 h-28 shrink-0 rounded-input border-2 border-line-strong bg-surface-muted flex items-center justify-center overflow-hidden" aria-hidden>
+              <div className="w-28 h-28 shrink-0 rounded-input border border-line-strong bg-surface-muted flex items-center justify-center overflow-hidden" aria-hidden>
                 {previewSrc && hasPhoto !== false ? (
                   <img
                     src={previewSrc}
@@ -932,10 +918,10 @@ function ProductModal({
                         setPendingPhoto(await normalizeProductImage(f))
                       }}
                     />
-                    {pendingPhoto && <span className="text-[12px] text-ink-muted truncate max-w-44">{pendingPhoto.name}</span>}
+                    {pendingPhoto && <span className="text-xs text-ink-muted truncate max-w-44">{pendingPhoto.name}</span>}
                   </div>
                 )}
-                <p className="text-[11px] text-ink-subtle">
+                <p className="text-xs text-ink-subtle">
                   {product ? 'Photos are public (like the brand logo) and served cache-busted.' : 'The photo uploads right after the product is created.'}
                 </p>
               </div>
@@ -998,7 +984,7 @@ function ProductModal({
             checked={form.trackStock}
             disabled={form.isGiftCard}
             onChange={(e) => setForm({ ...form, trackStock: e.target.checked })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Track stock
         </label>
@@ -1015,7 +1001,7 @@ function ProductModal({
             type="checkbox"
             checked={form.allowFraction}
             onChange={(e) => setForm({ ...form, allowFraction: e.target.checked })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Allow fractional quantities
         </label>
@@ -1024,7 +1010,7 @@ function ProductModal({
             type="checkbox"
             checked={form.trackBatches}
             onChange={(e) => setForm({ ...form, trackBatches: e.target.checked })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Track batches / expiry
         </label>
@@ -1033,22 +1019,22 @@ function ProductModal({
             type="checkbox"
             checked={form.isGiftCard}
             onChange={(e) => setForm({ ...form, isGiftCard: e.target.checked, ...(e.target.checked ? { trackStock: false } : {}) })}
-            className="w-5 h-5 accent-[#10B981]"
+            className="w-5 h-5 accent-brand"
           />
           Gift card
         </label>
         <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
-          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-[#10B981]" />
+          <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-brand" />
           Active (sellable)
         </label>
         {form.isGiftCard && (
-          <p className="sm:col-span-2 text-[11px] text-ink-subtle -mt-2">
+          <p className="sm:col-span-2 text-xs text-ink-subtle -mt-2">
             Sells value, mints a redeemable code, never tracks stock. One code per unit is issued when the sale is paid;
             codes are redeemed into a customer's store credit from their profile.
           </p>
         )}
         {form.trackBatches && (
-          <p className="sm:col-span-2 text-[11px] text-ink-subtle -mt-2">
+          <p className="sm:col-span-2 text-xs text-ink-subtle -mt-2">
             Every receipt becomes a dated lot: goods-in captures batch number + expiry, sales consume the
             earliest-expiring lot first, and the Reports page lists anything expired or expiring soon.
           </p>
@@ -1126,7 +1112,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
       onSaved()
       onClose()
     } catch (e: any) {
-      setError(e?.message || 'Disposal failed')
+      setError(errText(e, 'Disposal failed.'))
     } finally {
       setBusy(false)
     }
@@ -1158,7 +1144,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
               <option value={0}>{batches === null ? 'Loading lots…' : 'No specific lot'}</option>
               {(batches ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
-                  {`${b.batchNo || '(no batch)'} · exp ${b.expiryDate || '—'} · ${fmtQty(b.qtyRemainingMilli)} left`}
+                  {`${b.batchNo || '(no batch)'} · exp ${b.expiryDate || '-'} · ${fmtQty(b.qtyRemainingMilli)} left`}
                 </option>
               ))}
             </Select>
@@ -1172,7 +1158,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
         <Field label="Note (optional)" hint="e.g. fridge died overnight, torn packaging, suspected theft.">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        {error && <p className="text-[12px] font-bold text-danger-text">{error}</p>}
+        {error && <p className="text-xs font-semibold text-danger-text">{error}</p>}
       </div>
     </Modal>
   )
@@ -1202,7 +1188,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
       const list = await api.get<ProductBatch[]>(`/api/v1/products/${product.id}/batches`)
       setBatches(Array.isArray(list) ? list : [])
     } catch (e: any) {
-      toast.error('Could not load batches', e?.message)
+      toast.error('Could not load batches', errText(e))
       setBatches([])
     }
   }
@@ -1235,7 +1221,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
       await load()
       onChanged()
     } catch (e: any) {
-      setError(e?.message || 'Could not record the batch')
+      setError(errText(e, 'Could not record the batch.'))
     } finally {
       setBusy(false)
     }
@@ -1257,7 +1243,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
       await load()
       onChanged()
     } catch (e: any) {
-      setError(e?.message || 'Recall failed')
+      setError(errText(e, 'Recall failed.'))
     } finally {
       setBusy(false)
     }
@@ -1266,7 +1252,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
   return (
     <Modal open onClose={onClose} title={`Batches, ${product.name}`} size="lg">
       <div className="space-y-3">
-        <p className="text-[13px] text-ink-muted">
+        <p className="text-sm text-ink-muted">
           Lots sell earliest-expiry-first (FEFO). Current stock:{' '}
           <strong className="text-ink tabular">{fmtQty(product.stockQtyMilli)}{product.unit ? ` ${product.unit}` : ''}</strong>
         </p>
@@ -1280,13 +1266,13 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
             {batches.map((b) => (
               <tr key={b.id} className={b.status === 'RECALLED' ? 'opacity-60' : ''}>
                 <td className="px-3 py-2">
-                  <p className="font-semibold text-ink text-[13px]">{b.batchNo || '(no batch)'}</p>
-                  {b.reference && <p className="text-[11px] text-ink-subtle max-w-40 truncate">{b.reference}</p>}
+                  <p className="font-semibold text-ink text-sm">{b.batchNo || '(no batch)'}</p>
+                  {b.reference && <p className="text-xs text-ink-subtle max-w-40 truncate">{b.reference}</p>}
                 </td>
                 <td className="px-3 py-2"><ExpiryCell d={b.expiryDate} /></td>
-                <td className="px-3 py-2 tabular text-[13px] text-ink-muted">{fmtQty(b.qtyReceivedMilli)}</td>
-                <td className="px-3 py-2 tabular text-[13px] font-bold text-ink">{fmtQty(b.qtyRemainingMilli)}{product.unit ? ` ${product.unit}` : ''}</td>
-                <td className="px-3 py-2 tabular text-[13px] text-ink-muted">{formatMoney(b.costCents)}</td>
+                <td className="px-3 py-2 tabular text-sm text-ink-muted">{fmtQty(b.qtyReceivedMilli)}</td>
+                <td className="px-3 py-2 tabular text-sm font-semibold text-ink">{fmtQty(b.qtyRemainingMilli)}{product.unit ? ` ${product.unit}` : ''}</td>
+                <td className="px-3 py-2 tabular text-sm text-ink-muted">{formatMoney(b.costCents)}</td>
                 <td className="px-3 py-2">
                   <StatusPill
                     status={b.status === 'ACTIVE' ? 'paid' : b.status === 'RECALLED' ? 'danger' : 'void'}
@@ -1300,7 +1286,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
                       variant="ghost"
                       className="text-danger-text hover:bg-danger-bg"
                       onClick={() => { setRecallFor(b); setRecallReason('') }}
-                      title="Pull this lot off the shelf — remaining stock is written off"
+                      title="Pull this lot off the shelf. Remaining stock is written off."
                     >
                       Recall
                     </Button>
@@ -1312,8 +1298,8 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
         )}
 
         {recallFor && (
-          <div className="border-2 border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
-            <p className="text-[13px] font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'} — {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
+          <div className="border border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
+            <p className="text-sm font-semibold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <Input
@@ -1337,8 +1323,8 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
             Add batch
           </Button>
         ) : (
-          <div className="border-2 border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
-            <p className="text-[13px] font-bold text-ink">Goods-in — new lot</p>
+          <div className="border border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
+            <p className="text-sm font-semibold text-ink">Goods-in, new lot</p>
             <div className="grid sm:grid-cols-2 gap-2.5">
               <Field label="Batch number (optional)">
                 <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="e.g. LOT-2409B" />
@@ -1362,7 +1348,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
           </div>
         )}
 
-        {error && <p role="alert" className="text-[12px] font-bold text-danger-text">{error}</p>}
+        {error && <p role="alert" className="text-xs font-semibold text-danger-text">{error}</p>}
       </div>
     </Modal>
   )
@@ -1371,11 +1357,11 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
 // v1.10 — live "you make KES X on each" under the buying price.
 function UnitProfitHint({ priceCents, costCents }: { priceCents: number; costCents: number }) {
   const b = useBranding((st) => st.branding)
-  if (!costCents) return <p className="mt-1 text-[12px] text-pending-text">No buying price: sales of this item will show as unknown profit.</p>
+  if (!costCents) return <p className="mt-1 text-xs text-pending-text">No buying price: sales of this item will show as unknown profit.</p>
   const u = unitProfit(priceCents, costCents, Number(b.tax_percent) || 0, !!b.tax_included)
   if (!u) return null
   return (
-    <p className={`mt-1 text-[12px] font-semibold ${u.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
+    <p className={`mt-1 text-xs font-semibold ${u.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
       {u.profitCents >= 0 ? 'You make ' : 'You LOSE '}{formatMoney(Math.abs(u.profitCents))} on each ({u.marginPct.toFixed(1)}%){Number(b.tax_percent) > 0 && b.tax_included ? ', after VAT' : ''}
     </p>
   )
@@ -1388,7 +1374,7 @@ function EtimsProductFields({ taxType, clsCd, onChange }: {
   const [picking, setPicking] = useState(false)
   return (
     <div className="sm:col-span-2 rounded-input border border-line p-3 space-y-2">
-      <p className="text-[13px] font-bold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
+      <p className="text-sm font-semibold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="Tax type">
           <Select value={taxType} onChange={(e) => onChange({ etimsTaxType: e.target.value })}>
@@ -1397,9 +1383,9 @@ function EtimsProductFields({ taxType, clsCd, onChange }: {
           </Select>
         </Field>
         <div>
-          <span className="block text-[13px] font-semibold text-ink-muted mb-1">Item class</span>
+          <span className="block text-sm font-semibold text-ink-muted mb-1">Item class</span>
           <div className="flex items-center gap-2 min-h-11">
-            <span className="font-mono text-[13px]">{clsCd || 'Shop default'}</span>
+            <span className="font-mono text-sm">{clsCd || 'Shop default'}</span>
             <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)}>{picking ? 'Close' : 'Change'}</Button>
             {clsCd && <Button size="sm" variant="ghost" onClick={() => onChange({ etimsClsCd: '' })}>Use default</Button>}
           </div>

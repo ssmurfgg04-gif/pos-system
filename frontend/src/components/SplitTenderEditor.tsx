@@ -71,12 +71,14 @@ export function SplitTenderEditor({
       {legs.map((leg, i) => {
         const blocked = !optionsFor(i).includes(leg.method)
         return (
-          <div key={i} className="border-2 border-line rounded-input p-2.5 bg-surface space-y-2">
-            <div className="flex gap-2 items-center">
+          <div key={i} className="border border-line rounded-input p-2.5 bg-surface space-y-2 min-w-0">
+            {/* v1.16: a grid with shrinkable columns; the amount box used to be
+                cut off at the cart's right edge. */}
+            <div className={`grid gap-2 items-center ${legs.length > 1 ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]' : 'grid-cols-2'}`}>
               <Select
                 value={leg.method}
                 onChange={(e) => update(i, { method: e.target.value as SplitLeg['method'] })}
-                className="w-40 shrink-0"
+                className="w-full min-w-0"
                 aria-label={`Payment method ${i + 1}`}
               >
                 {blocked && <option value={leg.method}>{METHOD_LABEL[leg.method]}</option>}
@@ -88,7 +90,7 @@ export function SplitTenderEditor({
                 value={leg.amountCents}
                 onCents={(c) => update(i, { amountCents: c })}
                 placeholder="0.00"
-                className="flex-1 font-bold"
+                className="w-full min-w-0 font-semibold"
                 aria-label={`Amount for ${METHOD_LABEL[leg.method]} ${i + 1}`}
               />
               {legs.length > 1 && (
@@ -96,7 +98,7 @@ export function SplitTenderEditor({
                   type="button"
                   onClick={() => remove(i)}
                   aria-label={`Remove ${METHOD_LABEL[leg.method]} payment`}
-                  className="w-11 h-11 shrink-0 flex items-center justify-center border-2 border-line rounded-input text-ink-muted hover:text-danger-text hover:border-danger-text/40 active:translate-y-[1px]"
+                  className="w-11 h-11 shrink-0 flex items-center justify-center border border-line rounded-input text-ink-muted hover:text-danger-text hover:border-danger-text/40 active:translate-y-[1px]"
                 >
                   <X size={16} strokeWidth={2.5} aria-hidden />
                 </button>
@@ -112,12 +114,12 @@ export function SplitTenderEditor({
               />
             )}
             {leg.method === 'mpesa' && leg.phone && !normalizePhoneKe(leg.phone) && (
-              <p className="text-[13px] md:text-[11px] text-danger-text font-semibold">Not a valid Safaricom number yet.</p>
+              <p className="text-sm text-danger-text font-semibold">Not a valid Safaricom number yet.</p>
             )}
             {leg.method === 'credit' && !creditReady && (
-              <p className="text-[13px] md:text-[11px] text-danger-text font-semibold flex items-center gap-1">
+              <p className="text-sm text-danger-text font-semibold flex items-center gap-1">
                 <AlertTriangle size={12} strokeWidth={2.5} aria-hidden />
-                Pick the customer below, store credit pays from their wallet.
+                Pick the customer below. Store credit pays from their balance.
               </p>
             )}
           </div>
@@ -127,7 +129,7 @@ export function SplitTenderEditor({
       <button
         type="button"
         onClick={addLeg}
-        className="min-h-11 px-3 text-[13px] font-bold bg-surface-muted border-2 border-line rounded-input hover:border-line-strong active:translate-y-[1px] inline-flex items-center gap-1.5 text-ink"
+        className="min-h-11 px-3 text-sm font-semibold bg-surface-muted border border-line rounded-input hover:border-line-strong active:translate-y-[1px] inline-flex items-center gap-1.5 text-ink"
       >
         <Plus size={14} strokeWidth={2.75} aria-hidden />
         Add payment
@@ -135,7 +137,7 @@ export function SplitTenderEditor({
 
       <div
         role="status"
-        className={`rounded-input border-2 p-3 flex justify-between items-baseline ${
+        className={`rounded-input border p-3 flex justify-between items-baseline ${
           remainingState === 'over'
             ? 'bg-danger-bg border-danger-text/30 text-danger-text'
             : remainingState === 'under'
@@ -143,16 +145,16 @@ export function SplitTenderEditor({
               : 'bg-paid-bg border-paid-text/30 text-paid-text'
         }`}
       >
-        <span className="font-bold text-sm">
+        <span className="font-semibold text-sm">
           {remainingState === 'over' ? 'Split is over the total' : remainingState === 'under' ? 'Still to allocate' : 'Split covers the total'}
         </span>
-        <span className="font-black text-2xl tabular">
+        <span className="font-bold text-2xl tabular">
           {remainingState === 'exact' ? formatMoney(totalCents) : formatMoney(Math.abs(remaining))}
         </span>
       </div>
 
-      <p className="text-[13px] md:text-[11px] text-ink-subtle">
-        Cash and store credit settle now. One M-Pesa payment can stay pending, a second one is not allowed.
+      <p className="text-sm text-ink-subtle">
+        Cash and store credit settle now. Only one M-Pesa payment can wait for the customer.
       </p>
     </div>
   )

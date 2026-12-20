@@ -33,6 +33,7 @@ import { Promotions } from './pages/Promotions'
 import { Users } from './pages/Users'
 import { Settings } from './pages/Settings'
 import { Help } from './pages/Help'
+import { deniedMessage } from './lib/permissions'
 
 export function App() {
   const [path] = useRoute()
@@ -157,15 +158,12 @@ function GatedApp({ path, user }: { path: string; user: User }) {
 
 function NoPerm({ perm }: { perm: string }) {
   return (
-    <div className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-8 text-center">
-      <div className="w-14 h-14 mx-auto rounded-card border-2 border-line-strong bg-surface-muted flex items-center justify-center text-ink-muted mb-3" aria-hidden>
+    <div className="bg-surface border border-line rounded-card p-8 text-center">
+      <div className="w-14 h-14 mx-auto rounded-card border border-line bg-surface-muted flex items-center justify-center text-ink-muted mb-3" aria-hidden>
         <Lock size={26} strokeWidth={2.25} />
       </div>
-      <h2 className="font-bold text-ink">Not available for your role</h2>
-      <p className="text-sm text-ink-muted mt-1">
-        This screen requires the <code className="bg-surface-muted px-1.5 py-0.5 rounded text-xs">{perm}</code> permission.
-        Ask an administrator to grant it via People &amp; Roles.
-      </p>
+      <h2 className="text-xl font-semibold text-ink">Not available for your role</h2>
+      <p className="text-sm text-ink-muted mt-1 max-w-md mx-auto">{deniedMessage(perm)}</p>
     </div>
   )
 }
@@ -180,8 +178,8 @@ function Redirect({ to }: { to: string }) {
 
 function NotFound() {
   return (
-    <div className="bg-surface border-2 border-line-strong rounded-card shadow-brutal p-8 text-center">
-      <h2 className="font-bold text-ink">Page not found</h2>
+    <div className="bg-surface border border-line rounded-card p-8 text-center">
+      <h2 className="text-xl font-semibold text-ink">Page not found</h2>
     </div>
   )
 }

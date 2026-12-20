@@ -6,8 +6,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { api, Product } from '../lib/api'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Textarea, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { ArrowRightLeft, PackageCheck, Plus, Send, Trash2, Undo2, WifiOff } from 'lucide-react'
 import { Transfer, TransferList, qty } from '../lib/v112'
 
@@ -41,7 +42,13 @@ export function Transfers() {
   useEffect(() => { load() }, [])
 
   const cancel = async (t: Transfer) => {
-    if (!window.confirm(`Cancel the transfer to ${t.toName || t.toTeam}? The goods go back on this shop's shelf.`)) return
+    if (!(await askConfirm({
+      title: `Cancel the transfer to ${t.toName || t.toTeam}?`,
+      body: "The goods go back on this shop's shelf.",
+      confirmLabel: 'Cancel transfer',
+      cancelLabel: 'Keep it',
+      danger: true,
+    }))) return
     try {
       await api.post('/api/v1/transfers/cancel', { clientRef: t.clientRef, toTeam: t.toTeam })
       toast.success('Cancelled', 'The stock is back on the shelf.')
@@ -55,6 +62,10 @@ export function Transfers() {
 
   return (
     <div className="space-y-4">
+      <PageHeader title="Stock transfers"
+        subtitle="Move stock between the shops of your business."
+        actions={<Button variant="primary" disabled={!data || !data.myTeam || (data.shops.length === 0 && data.online)} onClick={() => setSending(true)}><Send size={15} aria-hidden />Send stock</Button>}
+      />
       {data && !data.online && (
         <div className="flex items-start gap-2 bg-pending-bg text-pending-text rounded-input px-3 py-2.5 text-sm font-semibold">
           <WifiOff size={16} className="mt-0.5 shrink-0" aria-hidden />
@@ -76,12 +87,7 @@ export function Transfers() {
           </div>
         </Card>
       )}
-      <Card
-        title="Stock transfers"
-        sub="Move stock between the shops of your business."
-        actions={<Button variant="primary" disabled={!data || !data.myTeam || (data.shops.length === 0 && data.online)} onClick={() => setSending(true)}><Send size={15} aria-hidden />Send stock</Button>}
-        pad={false}
-      >
+      <Card title="History" pad={false}>
         {!data ? <div className="py-10 flex justify-center"><Spinner /></div> : data.transfers.length === 0 ? (
           <EmptyState
             icon={<ArrowRightLeft size={24} />}
@@ -94,14 +100,14 @@ export function Transfers() {
           <Table head={['', 'Shop', 'Items', 'Status', 'When', '']}>
             {data.transfers.map((t) => (
               <tr key={t.clientRef + t.direction}>
-                <td className="px-3 py-2.5 text-[12px] font-bold text-ink-muted uppercase">{t.direction === 'out' ? 'Out' : 'In'}</td>
+                <td className="px-3 py-2.5 text-xs font-semibold text-ink-muted">{t.direction === 'out' ? 'Out' : 'In'}</td>
                 <td className="px-3 py-2.5 font-semibold">{t.direction === 'out' ? `To ${t.toName || t.toTeam}` : `From ${t.fromName || t.fromTeam}`}</td>
-                <td className="px-3 py-2.5 text-[13px] text-ink-muted max-w-80">
+                <td className="px-3 py-2.5 text-sm text-ink-muted max-w-80">
                   {t.lines.slice(0, 3).map((l) => `${qty(l.qtyMilli)} × ${l.name}`).join(', ')}{t.lines.length > 3 ? ` +${t.lines.length - 3} more` : ''}
-                  {t.lastError && <span className="block text-danger-text text-[12px]">{t.lastError}</span>}
+                  {t.lastError && <span className="block text-danger-text text-xs">{t.lastError}</span>}
                 </td>
                 <td className="px-3 py-2.5">{statusPill(t)}</td>
-                <td className="px-3 py-2.5 text-[12px] text-ink-subtle">{when(t.receivedAt || t.sentAt)}</td>
+                <td className="px-3 py-2.5 text-xs text-ink-subtle">{when(t.receivedAt || t.sentAt)}</td>
                 <td className="px-3 py-2.5">
                   {t.direction === 'out' && (t.status === 'sent' || t.status === 'queued') && data.online && (
                     <Button size="sm" variant="ghost" onClick={() => cancel(t)}><Undo2 size={14} aria-hidden />Cancel</Button>
