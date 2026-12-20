@@ -381,7 +381,7 @@ function settingFooter(b: Branding): string {
 function paymentLabel(p: { method: string; status: string }): string {
   switch (p.method) {
     case 'cash': return 'Paid (cash)'
-    case 'account': return 'Tab'
+    case 'account': return 'Pay later'
     case 'credit': return 'Store credit'
     case 'layby': return 'Paid (lay-by)'
     case 'paystack': return p.status === 'COMPLETED' ? 'Paid (card/mobile)' : 'Card/mobile'
