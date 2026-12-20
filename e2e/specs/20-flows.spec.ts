@@ -322,13 +322,19 @@ test.describe('till flows (admin)', () => {
     await step(page, 'settle', 'customer page shows balance and takes cash', async () => {
       await page.goto('/customers'); await page.waitForLoadState('networkidle')
       await shot(page, 'flow-customers-list')
-      await page.getByText('Wanjiku Kamau').first().click()
-      await page.waitForTimeout(800)
+      const row = page.getByRole('row', { name: /Wanjiku Kamau/ }).first()
       await shot(page, 'flow-customer-detail')
-      const pay = page.getByRole('button', { name: /settle|take payment|record payment|pay/i }).first()
-      await pay.click()
+      // One primary action per row: "Take payment" when they owe.
+      await row.getByRole('button', { name: 'Take payment' }).click()
       await page.waitForTimeout(600)
       await shot(page, 'flow-customer-settle')
+      const d = page.getByRole('dialog')
+      await d.getByRole('tab', { name: /Cash/ }).click()
+      await d.getByRole('button', { name: 'Full amount' }).click()
+      await shot(page, 'flow-customer-settle-filled')
+      await d.getByRole('button', { name: 'Record cash payment' }).click()
+      await page.waitForTimeout(1000)
+      await shot(page, 'flow-customer-settle-after')
     })
     w.flush()
   })
@@ -361,8 +367,25 @@ test.describe('till flows (admin)', () => {
     dump('returns', await api(tok, 'GET', '/api/v1/returns'))
     await step(page, 'void', 'void the latest unrelated order', async () => {
       await page.goto('/orders'); await page.waitForLoadState('networkidle')
-      await page.getByRole('button', { name: 'View' }).first().click()
-      await page.waitForTimeout(500)
+      // A sale with a return can't be voided: its Void button is off. Open
+      // orders from the top until one can be voided.
+      const views = page.getByRole('button', { name: 'View' })
+      const n = Math.min(await views.count(), 8)
+      let found = false
+      for (let i = 0; i < n && !found; i++) {
+        await views.nth(i).click()
+        await page.waitForLoadState('networkidle').catch(() => undefined)
+        await page.waitForTimeout(400)
+        const v = page.getByRole('button', { name: 'Void order' })
+        if (await v.isVisible().catch(() => false) && await v.isEnabled().catch(() => false)) {
+          found = true
+        } else {
+          if (i === 0) await shot(page, 'flow-order-detail-void-off')
+          await page.keyboard.press('Escape')
+          await page.waitForTimeout(300)
+        }
+      }
+      if (!found) { finding('rough', 'void', 'no voidable order among the newest 8'); return }
       await shot(page, 'flow-order-detail')
       await page.getByRole('button', { name: 'Void order' }).click()
       await page.waitForTimeout(400)
