@@ -539,13 +539,6 @@ export function EmptyState({ title, body, action }: { icon?: React.ReactNode; ti
     </div>
   )
 }
-      </div>
-      <h3 className="font-semibold text-ink">{title}</h3>
-      {body && <p className="text-sm text-ink-muted mt-1 max-w-sm">{body}</p>}
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  )
-}
 
 export function Spinner({ className = '' }: { className?: string }) {
   return (
