@@ -2585,39 +2585,43 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS tendered_cents BIGINT NOT NULL DEF
 		// v1.17: a print job says what it does: print the receipt (1 for
 		// every older job) and/or open the cash drawer (one connection to
 		// the printer for both, so a cash sale pops the drawer).
-		// v1.17 also: a job can be a refund slip or a lay-by payment slip
-		// (kind + ref_id), which may belong to no sale, so order_id may be
-		// empty. SQLite can't drop NOT NULL in place: the table is rebuilt
-		// (nothing points at print_jobs) keeping every job and its id.
+		// v1.17 also: refund slips and lay-by payment slips queue in their
+		// own table (a lay-by payment belongs to no sale, and print_jobs
+		// needs one). Additions only: nothing existing is changed.
 		Version: 53,
 		SQLite: `
-CREATE TABLE print_jobs_v53 (
+ALTER TABLE print_jobs ADD COLUMN receipt INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE print_jobs ADD COLUMN kick INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS print_slips (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        ref_id INTEGER NOT NULL DEFAULT 0,
+        order_id INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'queued',
         target TEXT NOT NULL DEFAULT '',
         attempts INTEGER NOT NULL DEFAULT 0,
         last_error TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        printed_at TEXT NOT NULL DEFAULT '',
-        receipt INTEGER NOT NULL DEFAULT 1,
-        kick INTEGER NOT NULL DEFAULT 0,
-        kind TEXT NOT NULL DEFAULT 'sale',
-        ref_id INTEGER NOT NULL DEFAULT 0
+        printed_at TEXT NOT NULL DEFAULT ''
 );
-INSERT INTO print_jobs_v53 (id, order_id, status, target, attempts, last_error, created_at, printed_at)
-        SELECT id, order_id, status, target, attempts, last_error, created_at, printed_at FROM print_jobs;
-DROP TABLE print_jobs;
-ALTER TABLE print_jobs_v53 RENAME TO print_jobs;
-CREATE INDEX IF NOT EXISTS idx_print_status ON print_jobs(status);
-CREATE INDEX IF NOT EXISTS idx_print_jobs_order ON print_jobs(order_id);
+CREATE INDEX IF NOT EXISTS idx_print_slips_status ON print_slips(status);
 `,
 		Pg: `
 ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS receipt INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS kick INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'sale';
-ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS ref_id BIGINT NOT NULL DEFAULT 0;
-ALTER TABLE print_jobs ALTER COLUMN order_id DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS print_slips (
+        id SERIAL PRIMARY KEY,
+        kind VARCHAR(16) NOT NULL,
+        ref_id BIGINT NOT NULL DEFAULT 0,
+        order_id BIGINT NOT NULL DEFAULT 0,
+        status VARCHAR(16) NOT NULL DEFAULT 'queued',
+        target TEXT NOT NULL DEFAULT '',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        printed_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_print_slips_status ON print_slips(status);
 `,
 	},
 }

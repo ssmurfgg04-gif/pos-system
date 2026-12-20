@@ -139,7 +139,10 @@ func (w *Worker) targetStore() *settings.Store {
 
 // Recover resets jobs interrupted by a crash (status=printing at boot).
 func (w *Worker) Recover() error {
-	_, err := w.db.Exec(`UPDATE print_jobs SET status = 'queued' WHERE status = 'printing'`)
+	if _, err := w.db.Exec(`UPDATE print_jobs SET status = 'queued' WHERE status = 'printing'`); err != nil {
+		return err
+	}
+	_, err := w.db.Exec(`UPDATE print_slips SET status = 'queued' WHERE status = 'printing'`)
 	return err
 }
 
@@ -185,7 +188,7 @@ func (w *Worker) Reprint(orderID int64) (int64, error) {
 var ErrNoPrinter = errors.New("no receipt printer is set up on this till")
 
 func (w *Worker) insertJob(orderID int64, target Target, receipt, kick bool) (int64, error) {
-	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick, kind, ref_id) VALUES (?, ?, ?, ?, 'sale', 0)`),
+	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick) VALUES (?, ?, ?, ?)`),
 		orderID, string(target), boolInt(receipt), boolInt(kick))
 	if err != nil {
 		return 0, err
@@ -214,12 +217,8 @@ func (w *Worker) QueueSlip(kind string, refID, orderID int64) (int64, error) {
 	if !target.Valid() {
 		return 0, errors.New(PlainError(fmt.Errorf("invalid printer target %q", target)))
 	}
-	var oid any
-	if orderID > 0 {
-		oid = orderID
-	}
-	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick, kind, ref_id) VALUES (?, ?, 1, 0, ?, ?)`),
-		oid, string(target), kind, refID)
+	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_slips (kind, ref_id, order_id, target, created_at) VALUES (?, ?, ?, ?, ?)`),
+		kind, refID, orderID, string(target), time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		return 0, err
 	}
@@ -285,7 +284,8 @@ func (w *Worker) tick(ctx context.Context) {
 	// used to grab that lock every 2s for nothing.
 	var probe int
 	if err := w.db.QueryRow(w.db.Rebind(`SELECT 1 FROM print_jobs WHERE status = 'queued' LIMIT 1`)).Scan(&probe); err != nil {
-		return // no queued job (or probe failed — next tick retries)
+		w.tickSlips(ctx) // receipts first; then refund and lay-by slips
+		return           // no queued job (or probe failed — next tick retries)
 	}
 	tx, err := w.db.Begin()
 	if err != nil {
@@ -326,14 +326,7 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 	if job.kick {
 		raw = append(raw, drawerBytes()...)
 	}
-	if job.kind != KindSale {
-		slip, err := w.slipBytes(job.kind, job.refID)
-		if err != nil {
-			w.fail(job, order, err)
-			return
-		}
-		raw = append(raw, slip...)
-	} else if job.receipt {
+	if job.receipt {
 		receipt, err := w.receiptBytes(ctx, order)
 		if err != nil {
 			w.fail(job, order, err)
@@ -342,11 +335,11 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 		raw = append(raw, receipt...)
 	}
 	target := Target(job.target)
-	err := w.send(target, raw, job.receipt || job.kind != KindSale)
+	err := w.send(target, raw, job.receipt)
 	if err != nil && w.refind(ctx, target, err) {
 		target = w.Target()
 		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET target = ? WHERE id = ?`), string(target), jobID)
-		err = w.send(target, raw, job.receipt || job.kind != KindSale)
+		err = w.send(target, raw, job.receipt)
 	}
 	if err == nil {
 		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = 'printed', printed_at = ?, last_error = '' WHERE id = ?`),
@@ -374,12 +367,7 @@ func (w *Worker) fail(job jobRow, order *models.Order, err error) {
 		if order != nil {
 			ev.OrderID, ev.OrderNumber = order.ID, order.Number
 		}
-		switch {
-		case job.kind == KindReturn:
-			ev.Message = "The refund slip didn't print. " + plain
-		case job.kind == KindLayby:
-			ev.Message = "The lay-by payment slip didn't print. " + plain
-		case !job.receipt:
+		if !job.receipt {
 			ev.Message = "The cash drawer didn't open. " + plain
 		}
 		w.OnEvent(ev)
@@ -576,36 +564,19 @@ type jobRow struct {
 	attempts int
 	receipt  bool
 	kick     bool
-	kind     string
-	refID    int64
 }
 
 func (w *Worker) loadJob(jobID int64) (jobRow, *models.Order, bool) {
 	var j jobRow
-	var orderID sql.NullInt64
+	var orderID int64
 	var receipt, kick int
-	err := w.db.QueryRow(w.db.Rebind(`SELECT id, COALESCE(target,''), attempts, order_id, COALESCE(receipt,1), COALESCE(kick,0),
-		COALESCE(kind,'sale'), COALESCE(ref_id,0) FROM print_jobs WHERE id = ?`), jobID).
-		Scan(&j.id, &j.target, &j.attempts, &orderID, &receipt, &kick, &j.kind, &j.refID)
+	err := w.db.QueryRow(w.db.Rebind(`SELECT id, COALESCE(target,''), attempts, order_id, COALESCE(receipt,1), COALESCE(kick,0) FROM print_jobs WHERE id = ?`), jobID).
+		Scan(&j.id, &j.target, &j.attempts, &orderID, &receipt, &kick)
 	if err != nil {
 		return j, nil, false
 	}
 	j.receipt, j.kick = receipt != 0, kick != 0
-	if j.kind == "" {
-		j.kind = KindSale
-	}
-	if j.kind != KindSale {
-		// A slip: the sale (if any) is only for the "didn't print" message.
-		var o *models.Order
-		if orderID.Valid && orderID.Int64 > 0 {
-			o, _ = w.order(orderID.Int64)
-		}
-		return j, o, true
-	}
-	if !orderID.Valid {
-		return j, nil, false
-	}
-	order, err := w.order(orderID.Int64)
+	order, err := w.order(orderID)
 	if err != nil {
 		return j, nil, false
 	}
@@ -745,7 +716,7 @@ func (w *Worker) Summary() Status {
 	t := w.Target()
 	st := Status{Target: string(t), Name: t.Describe(), Ready: t.Enabled() && t.Valid()}
 	st.Borrowed = t.Enabled() && !Target(w.settings.Get("printer_target")).Enabled()
-	_ = w.db.QueryRow(`SELECT COUNT(*) FROM print_jobs WHERE status IN ('queued','printing')`).Scan(&st.Waiting)
+	_ = w.db.QueryRow(`SELECT (SELECT COUNT(*) FROM print_jobs WHERE status IN ('queued','printing')) + (SELECT COUNT(*) FROM print_slips WHERE status IN ('queued','printing'))`).Scan(&st.Waiting)
 	if jobs := w.ListJobs(1); len(jobs) == 1 {
 		j := jobs[0]
 		st.LastStatus, st.LastError, st.LastOrderNo = j.Status, j.LastError, j.OrderNumber
@@ -760,7 +731,7 @@ func (w *Worker) Summary() Status {
 // ListJobs returns recent print jobs (admin diagnostics).
 func (w *Worker) ListJobs(limit int) []models.PrintJob {
 	rows, err := w.db.Query(w.db.Rebind(`
-                SELECT p.id, COALESCE(p.order_id,0), COALESCE(o.number,''), p.status, COALESCE(p.target,''), p.attempts,
+                SELECT p.id, p.order_id, COALESCE(o.number,''), p.status, COALESCE(p.target,''), p.attempts,
                         COALESCE(p.last_error,''), p.created_at, COALESCE(p.printed_at,'')
                 FROM print_jobs p LEFT JOIN orders o ON o.id = p.order_id
                 ORDER BY p.id DESC LIMIT ?`), limit)
@@ -809,12 +780,85 @@ func (w *Worker) paidJustNow(o *models.Order) bool {
 // RenderJob renders a queued job's paper bytes without sending them
 // (tests, and checking what a receipt will look like).
 func (w *Worker) RenderJob(ctx context.Context, jobID int64) ([]byte, error) {
-	job, order, ok := w.loadJob(jobID)
+	_, order, ok := w.loadJob(jobID)
 	if !ok {
 		return nil, errors.New("print job not found")
 	}
-	if job.kind != KindSale {
-		return w.slipBytes(job.kind, job.refID)
-	}
 	return w.receiptBytes(ctx, order)
+}
+
+// RenderSlipJob renders a queued slip's paper bytes without sending them.
+func (w *Worker) RenderSlipJob(id int64) ([]byte, error) {
+	var kind string
+	var refID int64
+	if err := w.db.QueryRow(w.db.Rebind(`SELECT kind, ref_id FROM print_slips WHERE id = ?`), id).Scan(&kind, &refID); err != nil {
+		return nil, errors.New("slip not found")
+	}
+	return w.slipBytes(kind, refID)
+}
+
+// tickSlips prints the oldest queued refund or lay-by slip (v1.17): the
+// same claim, retries and "didn't print" bar as receipts.
+func (w *Worker) tickSlips(ctx context.Context) {
+	var probe int
+	if err := w.db.QueryRow(`SELECT 1 FROM print_slips WHERE status = 'queued' LIMIT 1`).Scan(&probe); err != nil {
+		return
+	}
+	tx, err := w.db.Begin()
+	if err != nil {
+		return
+	}
+	res, err := tx.Exec(`UPDATE print_slips SET status = 'printing'
+                WHERE id = (SELECT id FROM print_slips WHERE status = 'queued' ORDER BY id LIMIT 1) AND status = 'queued'`)
+	if err != nil {
+		tx.Rollback()
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		tx.Rollback()
+		return
+	}
+	var id, refID, orderID int64
+	var kind, target string
+	var attempts int
+	if err := tx.QueryRow(`SELECT id, kind, ref_id, order_id, target, attempts FROM print_slips WHERE status = 'printing' ORDER BY id LIMIT 1`).
+		Scan(&id, &kind, &refID, &orderID, &target, &attempts); err != nil {
+		tx.Rollback()
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	raw, err := w.slipBytes(kind, refID)
+	t := Target(target)
+	if err == nil {
+		err = w.send(t, raw, true)
+		if err != nil && w.refind(ctx, t, err) {
+			t = w.Target()
+			w.db.Exec(w.db.Rebind(`UPDATE print_slips SET target = ? WHERE id = ?`), string(t), id)
+			err = w.send(t, raw, true)
+		}
+	}
+	if err == nil {
+		w.db.Exec(w.db.Rebind(`UPDATE print_slips SET status = 'printed', printed_at = ?, last_error = '' WHERE id = ?`),
+			time.Now().UTC().Format(time.RFC3339), id)
+		return
+	}
+	attempts++
+	status := models.PrintQueued
+	var hands *HandsOff
+	if attempts >= 5 || errors.As(err, &hands) {
+		status = models.PrintFailed
+	}
+	plain := PlainError(err)
+	w.db.Exec(w.db.Rebind(`UPDATE print_slips SET status = ?, attempts = ?, last_error = ? WHERE id = ?`),
+		status, attempts, truncateErr(plain), id)
+	log.Printf("[printer] slip %d attempt %d failed: %v", id, attempts, err)
+	if status == models.PrintFailed && w.OnEvent != nil {
+		what := "The refund slip didn't print. "
+		if kind == KindLayby {
+			what = "The lay-by payment slip didn't print. "
+		}
+		w.OnEvent(Event{Kind: "failed", OrderID: orderID, Message: what + plain})
+	}
 }

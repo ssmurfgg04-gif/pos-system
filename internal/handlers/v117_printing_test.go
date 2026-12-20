@@ -164,10 +164,10 @@ func TestV117ReturnAndPayLaterPrint(t *testing.T) {
 	svc := v.(*services.Service)
 	var jobID int64
 	var kind string
-	if err := svc.DB().QueryRow(`SELECT id, kind FROM print_jobs ORDER BY id DESC LIMIT 1`).Scan(&jobID, &kind); err != nil || kind != "return" {
+	if err := svc.DB().QueryRow(`SELECT id, kind FROM print_slips ORDER BY id DESC LIMIT 1`).Scan(&jobID, &kind); err != nil || kind != "return" {
 		t.Fatalf("no refund slip job: kind=%q err=%v", kind, err)
 	}
-	raw, err := svc.Printer().RenderJob(context.Background(), jobID)
+	raw, err := svc.Printer().RenderSlipJob(jobID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,9 +9,8 @@ import (
 	"posapp/internal/models"
 )
 
-// Slip kinds a print job can carry besides a sale's receipt (v1.17).
+// Slip kinds in the print_slips queue (v1.17).
 const (
-	KindSale   = "sale"   // the sale's receipt (order_id)
 	KindReturn = "return" // refund slip / KRA credit note (ref_id = returns.id)
 	KindLayby  = "layby"  // lay-by deposit or instalment (ref_id = layby_payments.id)
 )

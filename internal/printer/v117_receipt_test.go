@@ -2,6 +2,7 @@ package printer
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"strings"
 	"testing"
@@ -124,4 +125,41 @@ func mustRender(t *testing.T, d ReceiptData, cols int) []byte {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+// Slips print from their own queue after receipts, and a printer with no
+// paper stops the slip and tells the cashier which slip it was.
+func TestV117SlipQueuePrintsAndReportsFailure(t *testing.T) {
+	db, st, _ := testShop(t)
+	fp := newFakePrinter(t)
+	st.Set("printer_target", fp.target())
+	w := NewWorker(db, st)
+	w.LoadSlip = func(kind string, refID int64) (*Slip, error) {
+		return &Slip{Title: "LAY-BY PAYMENT", Number: "LBY-7", TotalLabel: "PAID NOW", TotalCents: 50000,
+			After: []SlipRow{{"Balance left:", "KES 1,500.00"}}}, nil
+	}
+	var events []Event
+	w.OnEvent = func(e Event) { events = append(events, e) }
+	if _, err := w.EnqueueSlip(KindLayby, 3, 0); err != nil {
+		t.Fatal(err)
+	}
+	w.tick(context.Background())
+	got := string(fp.received())
+	if !strings.Contains(got, "LAY-BY PAYMENT") || !strings.Contains(got, "Balance left:") {
+		t.Fatalf("slip not printed: %q", got)
+	}
+	var status string
+	db.QueryRow(`SELECT status FROM print_slips ORDER BY id DESC LIMIT 1`).Scan(&status)
+	if status != "printed" {
+		t.Fatalf("slip status %q", status)
+	}
+	fp.paperOut = true
+	if _, err := w.QueueSlip(KindReturn, 9, 0); err != nil {
+		t.Fatal(err)
+	}
+	w.tick(context.Background())
+	db.QueryRow(`SELECT status FROM print_slips ORDER BY id DESC LIMIT 1`).Scan(&status)
+	if status != "failed" || len(events) != 1 || !strings.HasPrefix(events[0].Message, "The refund slip didn't print.") {
+		t.Fatalf("status %q events %+v", status, events)
+	}
 }

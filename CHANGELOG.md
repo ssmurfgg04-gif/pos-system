@@ -96,9 +96,9 @@ Receipts, settings and VAT (the full diagnosis of v1.16.1):
   more of the Sell and pay screens are in Kiswahili; the top bar shows a
   wide logo properly; the print window prints one receipt-length page.
 
-Database: one new step (v53) rebuilds the print queue with what each job
-prints (receipt, drawer, refund or lay-by slip). Older receipts in the
-queue keep printing as before.
+Database: one new step (v53) adds two columns to the print queue (receipt,
+drawer) and a new queue for refund and lay-by slips. Nothing is removed or
+rewritten; older receipts in the queue keep printing as before.
 
 ## v1.16.1 - Plain words, and sending the M-Pesa request again
 
