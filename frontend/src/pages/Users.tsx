@@ -9,7 +9,8 @@ import { Fragment, useEffect, useState } from 'react'
 import { api, PermissionDef, Role, TeamMember, User } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
-import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
+import { errText } from '../lib/errors'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { Users as UsersIcon, LayoutDashboard, ChevronDown, ChevronUp } from 'lucide-react'
@@ -90,7 +91,7 @@ export function Users() {
       setRoles(r)
       setCatalog(p.catalog)
     } catch (e: any) {
-      toast.error('Load failed', e?.message)
+      toast.error('Load failed', errText(e))
     }
   }
   useEffect(() => { load() }, [])
@@ -107,7 +108,7 @@ export function Users() {
       toast.success('User deactivated', u.username)
       load()
     } catch (e: any) {
-      toast.error('Failed', e?.message)
+      toast.error('Failed', errText(e))
     }
   }
 
@@ -123,7 +124,7 @@ export function Users() {
       toast.success('Removed from the team', u.username)
       load()
     } catch (e: any) {
-      toast.error('Failed', e?.message)
+      toast.error('Failed', errText(e))
     }
   }
 
@@ -195,11 +196,11 @@ export function Users() {
                         <span className="block text-[11px] text-ink-muted tabular">{formatMoney(u.salesTodayCents)}</span>
                       </span>
                     ) : (
-                      <span className="text-[12px] text-ink-subtle">no sales yet</span>
+                      <span className="text-[12px] text-ink-subtle whitespace-nowrap">None yet</span>
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-[12px] text-ink-muted tabular whitespace-nowrap">
-                    {u.lastOrderAt ? fmtDateTime(u.lastOrderAt) : ', '}
+                    {u.lastOrderAt ? fmtDateTime(u.lastOrderAt) : '-'}
                   </td>
                   <td className="px-3 py-2.5 text-[12px] whitespace-nowrap">
                     {isOnline(u.lastSeenAt) ? (
@@ -207,7 +208,7 @@ export function Users() {
                         <span className="w-2 h-2 rounded-full bg-paid-text" aria-hidden /> Online now
                       </span>
                     ) : (
-                      <span className="text-ink-muted tabular">{u.lastSeenAt ? seenAgo(u.lastSeenAt) : 'never'}</span>
+                      <span className="text-ink-muted tabular">{u.lastSeenAt ? seenAgo(u.lastSeenAt) : 'Never'}</span>
                     )}
                     {u.clockedIn && <span className="block text-[11px] text-ink-subtle">On the clock</span>}
                   </td>
@@ -221,14 +222,15 @@ export function Users() {
                   <td className="px-3 py-2.5 text-right whitespace-nowrap">
                     <span className="inline-flex items-center gap-1">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>Edit</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setPwFor(u)}>Password</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setPinFor(u)}>PIN</Button>
-                      {u.active && u.id !== me?.id && (
-                        <Button size="sm" variant="ghost" className="text-danger-text ml-2 border-l-2 border-line pl-3" onClick={() => deactivate(u)}>Deactivate</Button>
-                      )}
-                      {u.id !== me?.id && (
-                        <Button size="sm" variant="ghost" className="text-danger-text" onClick={() => remove(u)}>Remove</Button>
-                      )}
+                      <RowMenu
+                        ariaLabel={`More actions for ${u.fullName || u.username}`}
+                        items={[
+                          { label: 'Change password', onSelect: () => setPwFor(u) },
+                          { label: u.pinSet ? 'Change PIN' : 'Set PIN', onSelect: () => setPinFor(u) },
+                          u.active && u.id !== me?.id && { label: 'Deactivate', onSelect: () => deactivate(u), danger: true },
+                          u.id !== me?.id && { label: 'Remove from the team', onSelect: () => remove(u), danger: true },
+                        ]}
+                      />
                     </span>
                   </td>
                 </tr>
@@ -279,7 +281,7 @@ export function Users() {
                               toast.success('Role deleted')
                               load()
                             } catch (e: any) {
-                              toast.error('Cannot delete', e?.message)
+                              toast.error('Cannot delete', errText(e))
                             }
                           }}
                         >
@@ -349,7 +351,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
         setHidden(new Set(hiddenNav))
       })
       .catch((e: any) => {
-        if (alive) setError(e?.message || 'Could not load role')
+        if (alive) setError(errText(e, 'Could not load the role.'))
       })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
@@ -376,7 +378,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
       await api.put(`/api/v1/roles/${roleId}/dashboard`, { homePage, config })
       toast.success('Dashboard saved', `${roleName}, ${HOME_PAGES.find((h) => h.value === homePage)?.label ?? homePage}`)
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -457,7 +459,7 @@ function UserModal({ user, roles, onClose, onSaved }: { user: User | null; roles
       }
       onSaved()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -523,7 +525,7 @@ function SecretModal({ kind, user, onClose }: { kind: 'password' | 'pin'; user: 
       toast.success(kind === 'password' ? 'Password updated' : 'PIN updated', `for ${user.username}`)
       onClose()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
@@ -593,7 +595,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
       }
       onSaved()
     } catch (e: any) {
-      setError(e?.message)
+      setError(errText(e))
     } finally {
       setBusy(false)
     }
