@@ -29,7 +29,7 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
   const row = (label: string, cents: number, sign: '−' | '' = '−', hint?: string) => (
     <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
       <span className="text-ink-muted">
-        {sign && <span className="inline-block w-3 font-bold">{sign}</span>}
+        {sign && <span className="inline-block w-3 font-semibold">{sign}</span>}
         {label}
         {hint && <span className="text-ink-subtle text-xs"> · {hint}</span>}
       </span>
@@ -40,7 +40,7 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
     <section className="mt-4 rounded-card border border-line bg-surface p-4" aria-label="Profit">
       <div className="flex items-center gap-2 mb-2">
         <TrendingUp size={16} strokeWidth={2.5} className="text-paid-text" aria-hidden />
-        <h3 className="font-bold text-ink">Profit {period === 'day' ? 'today' : 'this month'}</h3>
+        <h3 className="font-semibold text-ink">Profit {period === 'day' ? 'today' : 'this month'}</h3>
         <span className="ml-auto text-xs text-ink-subtle">paid sales only</span>
       </div>
       <div className="divide-y divide-line">
@@ -52,8 +52,8 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
           {(f.giftCardSalesCents ?? 0) > 0 && row('Gift cards sold', f.giftCardSalesCents ?? 0, '−', 'income when spent')}
         </div>
         <div className="flex items-baseline justify-between gap-3 py-2">
-          <span className="font-bold text-ink">Profit on goods</span>
-          <span className={`tabular font-black text-xl ${f.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
+          <span className="font-semibold text-ink">Profit on goods</span>
+          <span className={`tabular font-bold text-xl ${f.profitCents >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>
             {formatMoney(f.profitCents)} <span className="text-xs font-bold text-ink-muted">({margin.toFixed(1)}%)</span>
           </span>
         </div>
@@ -62,8 +62,8 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
           {(f.disposalValueCents ?? 0) > 0 && row(`Stock written off (${f.disposalCount ?? 0})`, f.disposalValueCents ?? 0)}
         </div>
         <div className="flex items-baseline justify-between gap-3 pt-2">
-          <span className="font-bold text-ink">What you keep</span>
-          <span className={`tabular font-black text-xl ${net >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>{formatMoney(net)}</span>
+          <span className="font-semibold text-ink">What you keep</span>
+          <span className={`tabular font-bold text-xl ${net >= 0 ? 'text-paid-text' : 'text-danger-text'}`}>{formatMoney(net)}</span>
         </div>
       </div>
       {(f.uncostedLines ?? 0) > 0 && (
@@ -72,7 +72,7 @@ export function ProfitPanel({ f, period }: { f: ProfitFigures; period: 'day' | '
           <p>
             <b>{f.uncostedLines} sold item{f.uncostedLines === 1 ? ' has' : 's have'} no buying price</b>, so{' '}
             {formatMoney(f.uncostedSalesCents ?? 0)} of sales is counted with no cost and profit looks bigger than it is.{' '}
-            <button type="button" onClick={() => navigate('/inventory')} className="font-bold underline">Add buying prices in Inventory</button>.
+            <button type="button" onClick={() => navigate('/inventory')} className="font-semibold underline">Add buying prices in Inventory</button>.
           </p>
         </div>
       )}

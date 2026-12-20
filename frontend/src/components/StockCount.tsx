@@ -59,7 +59,7 @@ export function StockCountPanel({ onChanged }: { onChanged?: () => void }) {
               return (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-sm tabular">{c.number}</p>
+                    <p className="font-semibold text-ink text-sm tabular">{c.number}</p>
                     {c.note && <p className="text-xs text-ink-subtle max-w-44 truncate" title={c.note}>{c.note}</p>}
                   </td>
                   <td className="px-3 py-2.5">
@@ -277,7 +277,7 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
 
         {/* Progress: counted / total */}
         <div>
-          <div className="flex justify-between text-xs font-bold text-ink-muted mb-1">
+          <div className="flex justify-between text-xs font-semibold text-ink-muted mb-1">
             <span>{count.linesCounted} of {count.linesTotal} lines counted</span>
             <span className="tabular">{pct}%</span>
           </div>
@@ -288,7 +288,7 @@ function CountDetail({ id, onClose, onChanged }: { id: number; onClose: () => vo
 
         {!open && count.status === 'DONE' && (
           <div className={`rounded-input border p-3 ${shrink ? 'bg-danger-bg border-danger-text/30' : surplus ? 'bg-paid-bg border-paid-text/30' : 'bg-surface-muted border-line'}`}>
-            <p className="text-sm font-bold text-ink">Variance summary</p>
+            <p className="text-sm font-semibold text-ink">Variance summary</p>
             <p className={`text-sm font-bold tabular mt-0.5 ${shrink ? 'text-danger-text' : surplus ? 'text-paid-text' : 'text-ink-muted'}`}>
               {count.varianceUnits > 0 ? '+' : ''}{fmtQty(count.varianceUnits)} units · {count.varianceValueCents > 0 ? '+' : ''}{formatMoney(count.varianceValueCents)} at cost
             </p>

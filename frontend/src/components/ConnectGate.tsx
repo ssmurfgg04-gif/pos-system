@@ -82,7 +82,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
             <Store size={20} strokeWidth={2.25} />
           </span>
           <div>
-            <h1 className="font-black text-ink text-xl leading-tight">Connect to your till</h1>
+            <h1 className="font-bold text-ink text-xl leading-tight">Connect to your till</h1>
             <p className="text-xs text-ink-muted">One-time setup — the address is remembered on this device.</p>
           </div>
         </div>
@@ -95,7 +95,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
         )}
 
         <label className="block space-y-1">
-          <span className="text-xs uppercase font-bold text-ink-muted">Till server address</span>
+          <span className="text-xs uppercase font-semibold text-ink-muted">Till server address</span>
           <input
             value={url}
             onChange={(e) => { setUrl(e.target.value); setState('idle') }}
@@ -116,7 +116,7 @@ export function ConnectScreen({ onConnected }: { onConnected: () => void }) {
           type="button"
           onClick={connect}
           disabled={state === 'checking' || !url.trim()}
-          className="w-full min-h-12 rounded-input bg-brand text-brand-ink font-black inline-flex items-center justify-center gap-2 disabled:opacity-50"
+          className="w-full min-h-12 rounded-input bg-brand text-brand-ink font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
         >
           <Wifi size={16} strokeWidth={2.5} aria-hidden />
           {state === 'checking' ? 'Checking…' : 'Connect'}

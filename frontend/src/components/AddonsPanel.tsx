@@ -126,7 +126,7 @@ export function AddonsPanel() {
     <div className="space-y-5">
       {shown && (
         <div className="border border-brand rounded-input p-3 bg-surface-muted" role="alert">
-          <p className="text-sm font-bold text-ink">{shown.title}</p>
+          <p className="text-sm font-semibold text-ink">{shown.title}</p>
           <p className="text-xs text-ink-muted mt-0.5">Copy it now. LedgerPOS shows it only this once.</p>
           <div className="flex gap-2 mt-2 items-center">
             <code className="flex-1 min-w-0 truncate text-xs bg-surface px-2 py-1.5 rounded border border-line" data-testid="shown-secret">{shown.value}</code>
@@ -137,7 +137,7 @@ export function AddonsPanel() {
       )}
 
       <section>
-        <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
+        <p className="text-xs uppercase font-semibold text-ink-muted inline-flex items-center gap-1.5"><Plug size={14} aria-hidden />Webhooks for add-ons</p>
         <p className="text-sm text-ink-muted mt-1">
           LedgerPOS sends each event to the add-on's address, signed with a secret, and tries again if the add-on is offline. Sales are never held up waiting for it.
         </p>
@@ -148,7 +148,7 @@ export function AddonsPanel() {
             return (
               <div key={w.id} className="border border-line rounded-input p-2.5">
                 <div className="flex flex-wrap items-center gap-2 justify-between">
-                  <span className="text-sm font-bold text-ink break-all">{w.url}</span>
+                  <span className="text-sm font-semibold text-ink break-all">{w.url}</span>
                   <StatusPill status={st.tone} label={st.label} />
                 </div>
                 <p className="text-xs text-ink-muted mt-1">
@@ -181,7 +181,7 @@ export function AddonsPanel() {
       </section>
 
       <section className="border-t border-line pt-4">
-        <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
+        <p className="text-xs uppercase font-semibold text-ink-muted inline-flex items-center gap-1.5"><Bot size={14} aria-hidden />AI assistant access</p>
         <p className="text-sm text-ink-muted mt-1">
           An assistant that supports MCP can read this shop: items running low, products, sales and totals. It cannot sell, change stock, prices or settings, and each question is in the audit log.
         </p>

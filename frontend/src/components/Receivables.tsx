@@ -30,7 +30,7 @@ export function DebtAgeingCard({ onStatement }: { onStatement: (customerId: numb
       <Table head={['Customer', 'Owes', '0-30', '31-60', '61-90', '90+', 'Oldest', '']}>
         {rep.customers.slice(0, 25).map((c) => (
           <tr key={c.customerId}>
-            <td className="px-3 py-2 text-sm font-bold text-ink">{c.name}<p className="text-xs text-ink-subtle font-normal">{c.phone}</p></td>
+            <td className="px-3 py-2 text-sm font-semibold text-ink">{c.name}<p className="text-xs text-ink-subtle font-normal">{c.phone}</p></td>
             <td className="px-3 py-2 text-sm font-bold text-danger-text">{formatMoney(c.balanceCents)}</td>
             <td className="px-3 py-2 text-xs text-ink-muted">{c.buckets.current ? formatMoney(c.buckets.current) : '-'}</td>
             <td className="px-3 py-2 text-xs text-ink-muted">{c.buckets.d31to60 ? formatMoney(c.buckets.d31to60) : '-'}</td>

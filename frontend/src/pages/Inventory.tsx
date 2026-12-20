@@ -403,7 +403,7 @@ export function Inventory() {
                     <div className="flex items-center gap-2.5">
                       <ProductThumb p={p} />
                       <div className="min-w-0 max-w-64">
-                        <p className="font-bold text-ink text-sm leading-tight truncate" title={p.name}>{p.name}</p>
+                        <p className="font-semibold text-ink text-sm leading-tight truncate" title={p.name}>{p.name}</p>
                         <p className="text-xs text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
                       </div>
                     </div>
@@ -413,7 +413,7 @@ export function Inventory() {
                   <td className="px-3 py-2.5">
                     {p.trackStock ? (
                       <span
-                        className={`font-bold tabular text-sm ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
+                        className={`font-semibold tabular text-sm ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
                         title={(p.lowStockUnits ?? 0) > 0 ? `Low-stock alert at ${lowStockAt(p)} ${unitLabel(p.unit)} (product setting)` : undefined}
                       >
                         {fmtQty(p.stockQtyMilli)}{p.unit ? ` ${p.unit}` : ''}
@@ -478,7 +478,7 @@ export function Inventory() {
             <Table head={['Category', 'Slug', 'Products', ...(canManage ? [''] : [])]}>
               {categories.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-3 py-2.5 font-bold text-ink text-sm">
+                  <td className="px-3 py-2.5 font-semibold text-ink text-sm">
                     {editCatId === c.id ? (
                       <span className="flex items-center gap-1.5">
                         <Input
@@ -548,14 +548,14 @@ export function Inventory() {
                   <tr key={m.id}>
                     <td className="px-3 py-2 text-xs text-ink-subtle whitespace-nowrap">{fmtDateTime(m.createdAt)}</td>
                     <td className="px-3 py-2">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-bold whitespace-nowrap ${meta.cls}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-semibold whitespace-nowrap ${meta.cls}`}>
                         {meta.label}
                       </span>
                     </td>
-                    <td className={`px-3 py-2 text-xs font-bold tabular ${m.deltaMilli > 0 ? 'text-paid-text' : m.deltaMilli < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
+                    <td className={`px-3 py-2 text-xs font-semibold tabular ${m.deltaMilli > 0 ? 'text-paid-text' : m.deltaMilli < 0 ? 'text-danger-text' : 'text-ink-muted'}`}>
                       {m.deltaMilli > 0 ? `+${fmtQty(m.deltaMilli)}` : fmtQty(m.deltaMilli)}
                     </td>
-                    <td className="px-3 py-2 text-xs font-bold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
+                    <td className="px-3 py-2 text-xs font-semibold tabular text-ink">{fmtQty(m.balanceAfterMilli)}</td>
                     <td className="px-3 py-2 text-xs text-ink-muted max-w-36 truncate">{m.reference || '-'}</td>
                     <td className="px-3 py-2 text-xs text-ink-muted max-w-48 truncate">{m.note || '-'}</td>
                     <td className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap">{m.username}</td>
@@ -1159,7 +1159,7 @@ function DisposeModal({ product, onClose, onSaved }: { product: Product; onClose
         <Field label="Note (optional)" hint="e.g. fridge died overnight, torn packaging, suspected theft.">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        {error && <p className="text-xs font-bold text-danger-text">{error}</p>}
+        {error && <p className="text-xs font-semibold text-danger-text">{error}</p>}
       </div>
     </Modal>
   )
@@ -1272,7 +1272,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
                 </td>
                 <td className="px-3 py-2"><ExpiryCell d={b.expiryDate} /></td>
                 <td className="px-3 py-2 tabular text-sm text-ink-muted">{fmtQty(b.qtyReceivedMilli)}</td>
-                <td className="px-3 py-2 tabular text-sm font-bold text-ink">{fmtQty(b.qtyRemainingMilli)}{product.unit ? ` ${product.unit}` : ''}</td>
+                <td className="px-3 py-2 tabular text-sm font-semibold text-ink">{fmtQty(b.qtyRemainingMilli)}{product.unit ? ` ${product.unit}` : ''}</td>
                 <td className="px-3 py-2 tabular text-sm text-ink-muted">{formatMoney(b.costCents)}</td>
                 <td className="px-3 py-2">
                   <StatusPill
@@ -1300,7 +1300,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
 
         {recallFor && (
           <div className="border border-danger-text/40 bg-danger-bg rounded-input p-3 space-y-2">
-            <p className="text-sm font-bold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
+            <p className="text-sm font-semibold text-danger-text">Recall lot {recallFor.batchNo || '(no batch)'}: {fmtQty(recallFor.qtyRemainingMilli)} {unitLabel(product.unit)} will be written off</p>
             <div className="flex gap-2 items-end">
               <div className="flex-1">
                 <Input
@@ -1325,7 +1325,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
           </Button>
         ) : (
           <div className="border border-line rounded-input p-3 space-y-2.5 bg-surface-muted">
-            <p className="text-sm font-bold text-ink">Goods-in, new lot</p>
+            <p className="text-sm font-semibold text-ink">Goods-in, new lot</p>
             <div className="grid sm:grid-cols-2 gap-2.5">
               <Field label="Batch number (optional)">
                 <Input value={batchNo} onChange={(e) => setBatchNo(e.target.value)} placeholder="e.g. LOT-2409B" />
@@ -1349,7 +1349,7 @@ function BatchesModal({ product, onClose, onChanged }: { product: Product; onClo
           </div>
         )}
 
-        {error && <p role="alert" className="text-xs font-bold text-danger-text">{error}</p>}
+        {error && <p role="alert" className="text-xs font-semibold text-danger-text">{error}</p>}
       </div>
     </Modal>
   )
@@ -1375,7 +1375,7 @@ function EtimsProductFields({ taxType, clsCd, onChange }: {
   const [picking, setPicking] = useState(false)
   return (
     <div className="sm:col-span-2 rounded-input border border-line p-3 space-y-2">
-      <p className="text-sm font-bold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
+      <p className="text-sm font-semibold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="Tax type">
           <Select value={taxType} onChange={(e) => onChange({ etimsTaxType: e.target.value })}>

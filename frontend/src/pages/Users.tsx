@@ -157,7 +157,7 @@ export function Users() {
 
         {tab === 'team' && members && members.length > 0 && (
           <div className="px-4 pb-3 text-xs text-ink-muted">
-            <span className="font-bold text-ink">{onlineNow.length} active now</span>
+            <span className="font-semibold text-ink">{onlineNow.length} active now</span>
             {onlineNow.length > 0 && <>: {onlineNow.map((m) => m.fullName || m.username).join(', ')}</>}
           </div>
         )}
@@ -173,26 +173,26 @@ export function Users() {
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <span
-                        className="w-9 h-9 rounded-input bg-brand border border-brand-strong text-brand-ink font-black text-xs flex items-center justify-center shrink-0"
+                        className="w-9 h-9 rounded-input bg-brand border border-brand-strong text-brand-ink font-semibold text-xs flex items-center justify-center shrink-0"
                         aria-hidden
                       >
                         {initials(u.fullName || u.username)}
                       </span>
                       <span className="min-w-0">
-                        <p className="font-bold text-ink text-sm leading-tight">{u.fullName || u.username}</p>
+                        <p className="font-semibold text-ink text-sm leading-tight">{u.fullName || u.username}</p>
                         <p className="text-xs text-ink-subtle">@{u.username}</p>
                       </span>
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className="inline-block bg-surface-muted border border-line rounded-pill px-2 py-0.5 text-xs font-bold text-ink-muted whitespace-nowrap">
+                    <span className="inline-block bg-surface-muted border border-line rounded-pill px-2 py-0.5 text-xs font-semibold text-ink-muted whitespace-nowrap">
                       {u.roleName}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
                     {u.salesToday > 0 ? (
                       <span>
-                        <span className="font-bold tabular text-ink text-sm">{u.salesToday}</span>
+                        <span className="font-semibold tabular text-ink text-sm">{u.salesToday}</span>
                         <span className="block text-xs text-ink-muted tabular">{formatMoney(u.salesTodayCents)}</span>
                       </span>
                     ) : (
@@ -204,7 +204,7 @@ export function Users() {
                   </td>
                   <td className="px-3 py-2.5 text-xs whitespace-nowrap">
                     {isOnline(u.lastSeenAt) ? (
-                      <span className="inline-flex items-center gap-1.5 font-bold text-ink">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                         <span className="w-2 h-2 rounded-full bg-paid-text" aria-hidden /> Online now
                       </span>
                     ) : (
@@ -245,8 +245,8 @@ export function Users() {
               <Fragment key={r.id}>
                 <tr>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-sm">
-                      {r.name} {r.system && <span className="text-xs uppercase text-ink-subtle font-bold">system</span>}
+                    <p className="font-semibold text-ink text-sm">
+                      {r.name} {r.system && <span className="text-xs uppercase text-ink-subtle font-semibold">system</span>}
                     </p>
                     {r.description && <p className="text-xs text-ink-subtle">{r.description}</p>}
                   </td>
@@ -390,7 +390,7 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
 
   return (
     <div className="space-y-3" aria-label={`Dashboard for ${roleName}`}>
-      <p className="text-xs uppercase font-bold text-ink-muted">Dashboard, what this role lands on</p>
+      <p className="text-xs uppercase font-semibold text-ink-muted">Dashboard, what this role lands on</p>
       <Field label="Landing page" hint="Where members of this role land after signing in.">
         <Select value={homePage} onChange={(e) => setHomePage(e.target.value)}>
           {HOME_PAGES.map((h) => (
@@ -495,7 +495,7 @@ function UserModal({ user, roles, onClose, onSaved }: { user: User | null; roles
             onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })}
             inputMode="numeric"
             placeholder="1234"
-            className="tabular tracking-widest text-center font-bold"
+            className="tabular tracking-widest text-center font-semibold"
           />
         </Field>
         <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
@@ -546,7 +546,7 @@ function SecretModal({ kind, user, onClose }: { kind: 'password' | 'pin'; user: 
           value={value}
           onChange={(e) => setValue(kind === 'pin' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)}
           inputMode={kind === 'pin' ? 'numeric' : undefined}
-          className={kind === 'pin' ? 'tabular tracking-widest text-center font-bold' : ''}
+          className={kind === 'pin' ? 'tabular tracking-widest text-center font-semibold' : ''}
           autoFocus
         />
       </Field>
@@ -628,7 +628,7 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
         <div className="space-y-3">
           {Object.entries(groups).map(([group, items]) => (
             <fieldset key={group} className="border border-line rounded-input p-3">
-              <legend className="text-xs uppercase font-bold text-ink-muted px-1.5">{group}</legend>
+              <legend className="text-xs uppercase font-semibold text-ink-muted px-1.5">{group}</legend>
               <div className="grid sm:grid-cols-2 gap-1.5">
                 {items.map((p) => (
                   <label key={p.key} className="flex items-start gap-2 p-2 rounded-[5px] hover:bg-surface-muted cursor-pointer min-h-11">

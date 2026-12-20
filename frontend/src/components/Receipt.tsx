@@ -229,7 +229,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       )}
       <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
-          <p className="font-bold text-base uppercase tracking-wide">{store}</p>
+          <p className="font-semibold text-base uppercase tracking-wide">{store}</p>
           {(branding.store_address || branding.store_phone) && (
             <p className="text-xs text-ink-muted">
               {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
@@ -244,10 +244,10 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
               LedgerPOS does not transmit yet. Saying "TAX INVOICE" here
               would mislead the buyer's accountant. */}
           {order.etims?.status === 'signed' ? (
-            <p className="font-bold text-xs tracking-widest uppercase mt-1">Tax invoice</p>
+            <p className="font-semibold text-xs tracking-widest uppercase mt-1">Tax invoice</p>
           ) : order.buyerPin && (
             <>
-              <p className="font-bold text-xs tracking-widest uppercase mt-1">Invoice</p>
+              <p className="font-semibold text-xs tracking-widest uppercase mt-1">Invoice</p>
               <p className="text-xs text-ink-muted">Not an eTIMS tax invoice</p>
             </>
           )}
@@ -348,7 +348,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           ))}
           {order.customerName && <Row label="Customer" value={order.customerName} />}
           <Row label="Served by" value={order.cashierName} />
-          {order.status === 'VOIDED' && <p className="text-center font-bold mt-1">** VOIDED **</p>}
+          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** VOIDED **</p>}
         </div>
 
         {order.etims && (

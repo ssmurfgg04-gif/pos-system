@@ -146,7 +146,7 @@ export function Login() {
                       key={s.id}
                       type="button"
                       onClick={() => setShopPick({ ...shopPick, id: s.id })}
-                      className={`w-full text-left px-3 py-2.5 rounded-input border text-sm font-bold transition-colors ${shopPick.id === s.id ? 'border-brand bg-brand/10 text-ink' : 'border-line bg-surface text-ink-muted hover:border-line-strong'}`}
+                      className={`w-full text-left px-3 py-2.5 rounded-input border text-sm font-semibold transition-colors ${shopPick.id === s.id ? 'border-brand bg-brand/10 text-ink' : 'border-line bg-surface text-ink-muted hover:border-line-strong'}`}
                     >
                       {s.name || s.id}
                     </button>
@@ -232,7 +232,7 @@ export function Login() {
 
         {demo && mode === 'login' && (
           <div className="mt-4 bg-surface border border-line rounded-card p-4">
-            <p className="text-xs uppercase font-bold text-ink-muted mb-2.5">
+            <p className="text-xs uppercase font-semibold text-ink-muted mb-2.5">
               Demo mode, try a role
             </p>
             <div className="space-y-2">
@@ -250,7 +250,7 @@ export function Login() {
                       <Icon size={17} strokeWidth={2.25} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold text-ink">
+                      <span className="block text-sm font-semibold text-ink">
                         {a.label} <span className="font-mono font-normal text-ink-subtle text-xs">{a.username} / {a.password}</span>
                       </span>
                       <span className="block text-xs text-ink-muted truncate">{a.hint}</span>
@@ -277,7 +277,7 @@ function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => v
   return (
     <div className="bg-surface border border-line rounded-card p-5 space-y-3">
       <div className="text-center">
-        <h2 className="text-ink font-bold">Welcome</h2>
+        <h2 className="text-ink font-semibold">Welcome</h2>
         <p className="text-xs text-ink-muted mt-0.5">
           Sign in to your business, start a new one, or join your team.
         </p>
@@ -348,7 +348,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
           <LogIn size={17} strokeWidth={2.25} />
         </span>
         <div>
-          <h2 className="text-ink font-bold leading-tight">Sign in to your business</h2>
+          <h2 className="text-ink font-semibold leading-tight">Sign in to your business</h2>
           <p className="text-xs text-ink-subtle">Your shop syncs down from the cloud, no setup, nothing to create.</p>
         </div>
       </div>
@@ -436,14 +436,14 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
           <span className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white shrink-0" aria-hidden>
             <KeyRound size={17} strokeWidth={2.25} />
           </span>
-          <h2 className="text-ink font-bold">Owner account created</h2>
+          <h2 className="text-ink font-semibold">Owner account created</h2>
         </div>
         <p className="text-sm text-ink-muted">
-          This is your <span className="font-bold text-ink">recovery code</span>, the only way back in if
+          This is your <span className="font-semibold text-ink">recovery code</span>, the only way back in if
           the password is ever forgotten. Write it down and store it away from this machine.
-          It is shown <span className="font-bold text-ink">only once</span>.
+          It is shown <span className="font-semibold text-ink">only once</span>.
         </p>
-        <p className="text-center text-2xl font-mono font-bold tracking-widest text-ink bg-surface-muted border border-line rounded-input py-3 select-all">
+        <p className="text-center text-2xl font-mono font-semibold tracking-widest text-ink bg-surface-muted border border-line rounded-input py-3 select-all">
           {recoveryCode}
         </p>
         <Button
@@ -469,7 +469,7 @@ function SetupOwner({ onDone, onCancel }: { onDone: () => void; onCancel?: () =>
           <ShieldCheck size={17} strokeWidth={2.25} />
         </span>
         <div>
-          <h2 className="text-ink font-bold leading-tight">Set up your store's owner</h2>
+          <h2 className="text-ink font-semibold leading-tight">Set up your store's owner</h2>
           <p className="text-xs text-ink-subtle">This machine has no accounts yet, create the first one.</p>
         </div>
       </div>
@@ -550,7 +550,7 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
           <LifeBuoy size={17} strokeWidth={2.25} />
         </span>
         <div>
-          <h2 className="text-ink font-bold leading-tight">Reset your password</h2>
+          <h2 className="text-ink font-semibold leading-tight">Reset your password</h2>
           <p className="text-xs text-ink-subtle">Use the recovery code you saved at setup.</p>
         </div>
       </div>
@@ -586,9 +586,9 @@ function ForgotPassword({ onBack, onDone }: { onBack: () => void; onDone: () => 
       </button>
       <p className="text-xs text-ink-subtle">
         No recovery code? You are not stuck: the owner can reset your PIN from
-        another till (you tap <span className="font-bold text-ink">Forgot PIN?</span> on
+        another till (you tap <span className="font-semibold text-ink">Forgot PIN?</span> on
         the PIN pad), or whoever set the store up can run{' '}
-        <span className="font-mono font-bold text-ink">ledgerpos reset-owner --username you</span>{' '}
+        <span className="font-mono font-semibold text-ink">ledgerpos reset-owner --username you</span>{' '}
         on the till machine to mint a fresh code.
       </p>
     </form>

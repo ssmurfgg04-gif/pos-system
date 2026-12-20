@@ -217,7 +217,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
       {updateNote && (
         <button
           onClick={() => navigate('/settings')}
-          className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-sm font-bold text-pending-text text-center hover:underline"
+          className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-sm font-semibold text-pending-text text-center hover:underline"
         >
           Update {updateNote.latest} is ready, install it in Settings → System
         </button>
@@ -307,7 +307,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
           </span>
           {demo && (
             <span
-              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-8 px-2.5 rounded-pill bg-info-bg text-info-text border border-info-text/40 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
               title="Demo sandbox, a deliberately reduced playground (data lives in your browser only, 3 sample roles). The real app enforces the full role model."
             >
               <FlaskConical size={12} aria-hidden />
@@ -322,7 +322,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
                   ? `${net.pending} offline sale(s) queued, ${net.failed} hit errors and will keep retrying. Click to sync now.`
                   : 'Sync queued offline sales'
               }
-              className={`min-h-9 px-2.5 rounded-input text-xs font-bold border inline-flex items-center gap-1.5 ${
+              className={`min-h-9 px-2.5 rounded-input text-xs font-semibold border inline-flex items-center gap-1.5 ${
                 net.failed > 0
                   ? 'bg-danger-bg text-danger-text border-danger-text/40'
                   : 'bg-pending-bg text-pending-text border-pending-text/40'
@@ -334,7 +334,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             </button>
           )}
           <div className="hidden md:flex flex-col items-end leading-tight mr-1">
-            <span className="text-ink text-sm font-bold">{user?.fullName || user?.username}</span>
+            <span className="text-ink text-sm font-semibold">{user?.fullName || user?.username}</span>
             <span className="text-ink-subtle text-sm">{user?.roleName}</span>
           </div>
           {/* Phones: who is signed in, as a first name (or initials when long). */}
@@ -494,7 +494,7 @@ export function AppShell({ current, children }: { current: string; children: Rea
             <div className="w-12 h-12 mx-auto rounded-input bg-surface-muted border border-line flex items-center justify-center mb-3 text-ink-subtle">
               <PowerOff size={22} aria-hidden />
             </div>
-            <h2 className="text-ink font-bold text-xl">
+            <h2 className="text-ink font-semibold text-xl">
               {branding.app_name || 'The app'} has stopped
             </h2>
             <p className="text-ink-muted text-sm mt-1.5">

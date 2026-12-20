@@ -51,7 +51,7 @@ export function Signup() {
           className="bg-surface border border-line-strong rounded-card p-5 space-y-4"
         >
           <div>
-            <h1 className="font-black text-xl text-ink">Open a new shop</h1>
+            <h1 className="font-bold text-xl text-ink">Open a new shop</h1>
             <p className="text-sm text-ink-muted mt-0.5">Your own database, your own login, nobody sees anyone else's shop.</p>
           </div>
           <Field label="Username">

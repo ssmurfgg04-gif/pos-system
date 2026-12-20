@@ -27,7 +27,7 @@ export function OfflineBar() {
         type="button"
         onClick={() => setOpen(true)}
         role="status"
-        className={`w-full min-h-11 px-3 sm:px-4 py-2 text-sm font-bold flex items-center gap-2 border-b text-left ${
+        className={`w-full min-h-11 px-3 sm:px-4 py-2 text-sm font-semibold flex items-center gap-2 border-b text-left ${
           attention > 0 && online
             ? 'bg-danger-bg text-danger-text border-danger-text/30'
             : 'bg-pending-bg text-pending-text border-pending-text/30'

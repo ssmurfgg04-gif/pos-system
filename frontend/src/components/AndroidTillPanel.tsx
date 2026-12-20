@@ -16,11 +16,11 @@ export function AndroidTillPanel() {
   if (!isAndroidApp() || !st) return null
   const standalone = st.mode === 'standalone'
   const row = 'flex items-center justify-between gap-3 py-2 border-b border-line text-sm'
-  const b = 'px-3 min-h-10 rounded-input border border-line-strong font-bold text-xs'
+  const b = 'px-3 min-h-10 rounded-input border border-line-strong font-semibold text-xs'
 
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-1">
-      <h3 className="font-black text-ink pt-2">This phone</h3>
+      <h3 className="font-semibold text-ink pt-2">This phone</h3>
       <div className={row}>
         <span>{standalone ? 'This phone is the till' : 'Connected to a till on the WiFi'}</span>
         <button className={b} type="button" onClick={async () => {
@@ -61,7 +61,7 @@ export function AndroidTillPanel() {
             <button className={b} type="button" onClick={() => LedgerTill.requestIgnoreBatteryOptimizations()}>Fix</button>
           </div>
           <details className="py-2 text-xs text-ink-muted">
-            <summary className="cursor-pointer font-bold text-ink">Till keeps closing? Steps for {st.manufacturer}</summary>
+            <summary className="cursor-pointer font-semibold text-ink">Till keeps closing? Steps for {st.manufacturer}</summary>
             <ol className="list-decimal pl-5 space-y-1 pt-1">{oemBatteryTips(st.manufacturer).map((t) => <li key={t}>{t}</li>)}</ol>
             <button className="underline pt-1" type="button" onClick={() => LedgerTill.openAppSettings()}>Open app settings</button>
           </details>

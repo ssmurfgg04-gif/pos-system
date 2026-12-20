@@ -77,7 +77,7 @@ function SupplierList({ manage }: { manage: boolean }) {
           {suppliers.map((s) => (
             <tr key={s.id} className={s.active ? '' : 'opacity-50'}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-sm">{s.name}</p>
+                <p className="font-semibold text-ink text-sm">{s.name}</p>
                 <p className="text-xs text-ink-subtle">{s.address || 'no address'}</p>
               </td>
               <td className="px-3 py-2.5 text-sm text-ink-muted">{s.phone || s.email || '-'}</td>
@@ -191,7 +191,7 @@ function POList({ manage }: { manage: boolean }) {
           {orders.map((o) => (
             <tr key={o.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-sm tabular">{o.number}</p>
+                <p className="font-semibold text-ink text-sm tabular">{o.number}</p>
                 <p className="text-xs text-ink-subtle">{o.supplierName} · {fmtDate(o.createdAt)}</p>
               </td>
               <td className="px-3 py-2.5">
@@ -496,7 +496,7 @@ function TakeList({ manage }: { manage: boolean }) {
           {takes.map((t) => (
             <tr key={t.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-sm tabular">{t.number}</p>
+                <p className="font-semibold text-ink text-sm tabular">{t.number}</p>
                 <p className="text-xs text-ink-subtle">{fmtDate(t.createdAt)}</p>
               </td>
               <td className="px-3 py-2.5">
@@ -533,7 +533,7 @@ function TakeList({ manage }: { manage: boolean }) {
                       <span className="tabular">{fmtQty(i.countedQtyMilli)}</span>
                     )}
                   </td>
-                  <td className={`px-3 py-2 tabular font-bold ${varianceMilli === 0 ? 'text-ink-muted' : varianceMilli > 0 ? 'text-paid-text' : 'text-danger-text'}`}>
+                  <td className={`px-3 py-2 tabular font-semibold ${varianceMilli === 0 ? 'text-ink-muted' : varianceMilli > 0 ? 'text-paid-text' : 'text-danger-text'}`}>
                     {varianceMilli === 0 ? '-' : varianceMilli > 0 ? `+${fmtQty(varianceMilli)}` : fmtQty(varianceMilli)}
                   </td>
                 </tr>

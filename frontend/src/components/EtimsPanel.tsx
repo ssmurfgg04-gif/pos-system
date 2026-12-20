@@ -60,7 +60,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
           <ReceiptText size={18} strokeWidth={2.25} />
         </span>
         <div>
-          <h3 className="font-bold text-ink">KRA eTIMS</h3>
+          <h3 className="font-semibold text-ink">KRA eTIMS</h3>
           <p className="text-sm text-ink-muted">
             Every paid sale is sent to KRA in the background and its receipt becomes a <b>TAX INVOICE</b> with the
             control-unit number, signature and QR code. Returns are sent as credit notes. Checkout never waits on KRA:
@@ -123,7 +123,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
           <section className="rounded-card border border-paid-text/30 bg-paid-bg p-4 space-y-1 text-sm">
             <div className="flex items-center gap-2">
               <StatusPill status="paid" label={d?.env === 'production' ? 'Connected · Live' : 'Connected · Test'} />
-              <span className="font-bold text-ink">{d?.tradeName || d?.tin}</span>
+              <span className="font-semibold text-ink">{d?.tradeName || d?.tin}</span>
             </div>
             <p className="text-ink">
               This till reports its sales to KRA as <b>branch {d?.bhfId}{d?.branchName ? ` (${d.branchName})` : ''}</b>, like every till in this team.
@@ -139,7 +139,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
           <Defaults st={st!} onSaved={setSt} />
 
           <section className="rounded-card border border-line p-4 space-y-2">
-            <h4 className="font-bold text-ink">Send queue</h4>
+            <h4 className="font-semibold text-ink">Send queue</h4>
             <div className="grid grid-cols-3 gap-3 text-center">
               <Count label="Signed by KRA" n={st!.signed} tone="text-paid-text" />
               <Count label="Waiting" n={st!.pending} tone="text-pending-text" />
@@ -177,7 +177,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
 function Count({ label, n, tone }: { label: string; n: number; tone: string }) {
   return (
     <div className="rounded-input border border-line bg-surface-muted p-2">
-      <p className={`text-xl font-black tabular ${tone}`}>{n}</p>
+      <p className={`text-xl font-bold tabular ${tone}`}>{n}</p>
       <p className="text-xs font-semibold text-ink-muted">{label}</p>
     </div>
   )
@@ -200,7 +200,7 @@ function Defaults({ st, onSaved }: { st: EtimsStatus; onSaved: (s: EtimsStatus) 
   }
   return (
     <section className="rounded-card border border-line p-4 space-y-3">
-      <h4 className="font-bold text-ink">Defaults for your products</h4>
+      <h4 className="font-semibold text-ink">Defaults for your products</h4>
       <p className="text-xs text-ink-muted">Each product can override these in Inventory. KRA needs both before it accepts an item.</p>
       <Field label="Tax type">
         <Select value={tax} disabled={busy} onChange={(e) => { setTax(e.target.value); void save({ defaultTax: e.target.value }) }}>
@@ -249,7 +249,7 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
           {list.map((c) => (
             <li key={c.code}>
               <button type="button" onClick={() => { onPick(c); setList(null) }} className="w-full text-left p-2 hover:bg-surface-muted text-xs">
-                <span className="font-mono font-bold">{c.code}</span> · {c.name}
+                <span className="font-mono font-semibold">{c.code}</span> · {c.name}
               </button>
             </li>
           ))}

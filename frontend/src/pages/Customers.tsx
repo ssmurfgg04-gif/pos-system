@@ -109,10 +109,10 @@ export function Customers() {
             {customers.map((c) => (
               <tr key={c.id} className={c.active ? '' : 'opacity-50'}>
                 <td className="px-3 py-2.5">
-                  <p className="font-bold text-ink text-sm">
+                  <p className="font-semibold text-ink text-sm">
                     {c.name}
                     {c.priceTier === 'wholesale' && (
-                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-pill bg-pending-bg text-pending-text text-xs font-bold align-middle">
+                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-pill bg-pending-bg text-pending-text text-xs font-semibold align-middle">
                         WHOLESALE
                       </span>
                     )}
@@ -178,7 +178,7 @@ export function Customers() {
           <Table head={['Order', 'Status', 'When', 'Total']}>
             {history.map((o) => (
               <tr key={o.id}>
-                <td className="px-3 py-2 font-bold text-ink text-sm tabular">{o.number}</td>
+                <td className="px-3 py-2 font-semibold text-ink text-sm tabular">{o.number}</td>
                 <td className="px-3 py-2">
                   <StatusPill status={o.status === 'PAID' ? 'paid' : o.status === 'PENDING' ? 'pending' : 'void'} label={o.status} />
                 </td>
@@ -206,18 +206,18 @@ export function Customers() {
                   <td className="px-3 py-2 text-xs text-ink-subtle">{fmtDateTime(e.createdAt)}</td>
                   <td className="px-3 py-2">
                     {kind.cls ? (
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-bold ${kind.cls}`}>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-pill text-xs font-semibold ${kind.cls}`}>
                         {kind.label}
                       </span>
                     ) : (
-                      <span className="text-xs font-bold text-ink">{kind.label}</span>
+                      <span className="text-xs font-semibold text-ink">{kind.label}</span>
                     )}
                     {e.reversalOf ? <span className="ml-1 text-xs text-ink-subtle">reversal</span> : null}
                   </td>
-                  <td className={`px-3 py-2 text-xs font-bold ${isCredit ? kind.cls : e.amountCents > 0 ? 'text-danger-text' : 'text-paid-text'}`}>
+                  <td className={`px-3 py-2 text-xs font-semibold ${isCredit ? kind.cls : e.amountCents > 0 ? 'text-danger-text' : 'text-paid-text'}`}>
                     {e.amountCents > 0 ? '+' : ''}{formatMoney(e.amountCents)}
                   </td>
-                  <td className="px-3 py-2 text-xs font-bold text-ink-muted">
+                  <td className="px-3 py-2 text-xs font-semibold text-ink-muted">
                     {e.balanceAfter !== undefined ? formatMoney(e.balanceAfter) : '-'}
                   </td>
                   <td className="px-3 py-2 text-xs text-ink-muted max-w-48 truncate">{e.note}</td>
@@ -579,7 +579,7 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder="GC-XXXX-XXXX"
-          className="font-mono uppercase tracking-wider font-bold"
+          className="font-mono uppercase tracking-wider font-semibold"
           autoFocus
           onKeyDown={(e) => e.key === 'Enter' && redeem()}
         />
@@ -601,10 +601,10 @@ function GiftCardRedeemForm({ initial, onDone }: { initial: CustomerRow; onDone:
               className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-surface-muted active:bg-surface-muted"
             >
               <span>
-                <span className="block text-sm font-bold text-ink">{c.name}</span>
+                <span className="block text-sm font-semibold text-ink">{c.name}</span>
                 <span className="block text-xs text-ink-subtle">{c.phone || 'no phone'}</span>
               </span>
-              <span className="text-xs font-bold text-ink-muted">
+              <span className="text-xs font-semibold text-ink-muted">
                 {c.storeCreditCents !== undefined ? `${formatMoney(c.storeCreditCents)} credit` : ''}
               </span>
             </button>

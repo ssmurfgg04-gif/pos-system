@@ -101,7 +101,7 @@ export function Transfers() {
           <Table head={['', 'Shop', 'Items', 'Status', 'When', '']}>
             {data.transfers.map((t) => (
               <tr key={t.clientRef + t.direction}>
-                <td className="px-3 py-2.5 text-xs font-bold text-ink-muted uppercase">{t.direction === 'out' ? 'Out' : 'In'}</td>
+                <td className="px-3 py-2.5 text-xs font-semibold text-ink-muted uppercase">{t.direction === 'out' ? 'Out' : 'In'}</td>
                 <td className="px-3 py-2.5 font-semibold">{t.direction === 'out' ? `To ${t.toName || t.toTeam}` : `From ${t.fromName || t.fromTeam}`}</td>
                 <td className="px-3 py-2.5 text-sm text-ink-muted max-w-80">
                   {t.lines.slice(0, 3).map((l) => `${qty(l.qtyMilli)} × ${l.name}`).join(', ')}{t.lines.length > 3 ? ` +${t.lines.length - 3} more` : ''}

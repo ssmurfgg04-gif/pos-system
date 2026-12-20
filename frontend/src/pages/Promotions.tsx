@@ -66,7 +66,7 @@ export function Promotions() {
             {list.map((c) => (
               <tr key={c.id} className="cursor-pointer hover:bg-surface-muted" onClick={() => setDetail(c.id)}>
                 <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-xs text-danger-text">{c.lastError}</span>}</td>
-                <td className="px-3 py-2.5 uppercase text-xs font-bold text-ink-muted">{c.channel}</td>
+                <td className="px-3 py-2.5 uppercase text-xs font-semibold text-ink-muted">{c.channel}</td>
                 <td className="px-3 py-2.5">{pill(c)}</td>
                 <td className="px-3 py-2.5 tabular">{c.sent}/{c.total}</td>
                 <td className="px-3 py-2.5 tabular">{c.failed || '-'}</td>
@@ -141,7 +141,7 @@ function CreateModal({ onClose, onDone }: { onClose: () => void; onDone: (id: nu
         </details>
         {aud && (
           <div className="bg-surface-muted rounded-input px-3 py-2.5 text-sm">
-            <p className="font-bold text-ink">{aud.count} customer(s) will get it{channel === 'sms' ? ` · ${aud.segments} SMS each (${aud.count * aud.segments} SMS in total)` : ''}</p>
+            <p className="font-semibold text-ink">{aud.count} customer(s) will get it{channel === 'sms' ? ` · ${aud.segments} SMS each (${aud.count * aud.segments} SMS in total)` : ''}</p>
             {aud.noConsent > 0 && <p className="text-ink-muted">{aud.noConsent} matching customer(s) have not agreed to offers and are left out.</p>}
             {aud.badPhone > 0 && <p className="text-ink-muted">{aud.badPhone} have no valid Kenyan mobile number.</p>}
             <p className="text-xs text-ink-subtle mt-2">Preview:</p>
@@ -214,7 +214,7 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
               <tr key={r.phone}>
                 <td className="px-3 py-2 text-sm">{r.name}</td>
                 <td className="px-3 py-2 text-sm tabular">{r.phone}</td>
-                <td className="px-3 py-2 text-xs font-bold uppercase text-ink-muted">{r.status}</td>
+                <td className="px-3 py-2 text-xs font-semibold uppercase text-ink-muted">{r.status}</td>
                 <td className="px-3 py-2 text-xs text-danger-text">{r.error}</td>
               </tr>
             ))}

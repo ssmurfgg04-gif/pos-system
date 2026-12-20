@@ -38,7 +38,7 @@ export function EtimsReceiptBlock({ stamp }: { stamp: EtimsStamp }) {
   )
   return (
     <div className="text-xs leading-snug" aria-label="KRA eTIMS details">
-      <p className="text-center font-bold tracking-wide">SCU INFORMATION</p>
+      <p className="text-center font-semibold tracking-wide">SCU INFORMATION</p>
       {row('Date', fmtSdcDate(stamp.sdcDateTime))}
       {row('SCU ID', stamp.sdcId)}
       {row('CU invoice no.', `${stamp.sdcId}/${stamp.curRcptNo}`)}

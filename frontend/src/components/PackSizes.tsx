@@ -64,7 +64,7 @@ export function PackSizes({ product }: { product: Product }) {
   const base = unitLabel(product.unit)
   return (
     <div className="sm:col-span-2 border-t border-line pt-3 space-y-2">
-      <p className="text-sm font-bold text-ink">Pack sizes</p>
+      <p className="text-sm font-semibold text-ink">Pack sizes</p>
       <p className="text-xs text-ink-subtle">
         Sell or buy this product by the crate, carton or bale. Stock is still counted in {base}s, and a pack sale takes
         the right number off the shelf.

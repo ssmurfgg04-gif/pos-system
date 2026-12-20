@@ -88,7 +88,7 @@ export function Expenses() {
           <Table head={['Number', 'Date', 'Type', 'Amount', 'Method', 'Reference', 'Note', 'By', 'Created']}>
             {rows.map((e) => (
               <tr key={e.id}>
-                <td className="px-3 py-2.5 font-bold text-ink text-sm tabular">{e.number}</td>
+                <td className="px-3 py-2.5 font-semibold text-ink text-sm tabular">{e.number}</td>
                 <td className="px-3 py-2.5 text-sm text-ink-muted tabular">{e.spentOn}</td>
                 <td className="px-3 py-2.5 font-semibold text-ink text-sm">{e.typeName}</td>
                 <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(e.amountCents)}</td>

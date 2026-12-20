@@ -136,12 +136,12 @@ function Daily() {
               omit them, so every row renders only when present. */}
           {(data.netSalesCents !== undefined || data.returnsCents !== undefined || data.expensesCents !== undefined) && (
             <div className="mt-4">
-              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Money out / money back</p>
+              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Money out / money back</p>
               <div className="border border-line rounded-input overflow-hidden text-sm">
                 {data.netSalesCents !== undefined && (
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
                     <span className="text-ink-muted flex-1">Net sales (takings − refunds)</span>
-                    <span className="font-black tabular text-ink">{formatMoney(netSalesOf(data))}</span>
+                    <span className="font-bold tabular text-ink">{formatMoney(netSalesOf(data))}</span>
                   </div>
                 )}
                 {data.returnsCents !== undefined && (
@@ -185,15 +185,15 @@ function Daily() {
 
           {data.consolidated && data.shops && data.shops.length > 0 && (
             <div className="mt-4">
-              <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">By shop</p>
+              <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">By shop</p>
               <div className="border border-line rounded-input overflow-hidden">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-surface-muted text-left">
-                      <th className="px-3 py-2 font-bold text-ink-muted">Shop</th>
-                      <th className="px-3 py-2 font-bold text-ink-muted text-right">Sales</th>
-                      <th className="px-3 py-2 font-bold text-ink-muted text-right">Paid</th>
-                      <th className="px-3 py-2 font-bold text-ink-muted text-right">Voids</th>
+                      <th className="px-3 py-2 font-semibold text-ink-muted">Shop</th>
+                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Sales</th>
+                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Paid</th>
+                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Voids</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -225,7 +225,7 @@ function Daily() {
             const total = legs.reduce((a, l) => a + l.cents, 0)
             return (
               <div className="mt-4">
-                <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Payment split</p>
+                <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Payment split</p>
                 {total === 0 ? (
                   <p className="text-sm text-ink-muted bg-surface-muted border border-line rounded-input px-3 py-2">
                     No completed payments yet today, the split appears with the first paid order.
@@ -256,7 +256,7 @@ function Daily() {
 
           {/* 7-day bar chart (pure CSS) */}
           <div className="mt-5">
-            <p className="text-xs uppercase font-bold text-ink-muted mb-2">Last 7 days</p>
+            <p className="text-xs uppercase font-semibold text-ink-muted mb-2">Last 7 days</p>
             {/* Each column: amount (always shown — tills are touchscreens, no
                 hover), a FIXED-height track the bar grows inside, then the
                 date. Sizing the bar against the whole column (labels
@@ -278,7 +278,7 @@ function Daily() {
                         title={`${s.date}: ${centsToAmount(s.salesCents)} (${s.orders} orders)`}
                       />
                     </div>
-                    <span className={`text-xs tabular ${isSel ? 'font-bold text-ink' : 'text-ink-subtle'}`}>{shortDay(s.date)}</span>
+                    <span className={`text-xs tabular ${isSel ? 'font-semibold text-ink' : 'text-ink-subtle'}`}>{shortDay(s.date)}</span>
                   </div>
                 )
               })}
@@ -288,7 +288,7 @@ function Daily() {
           {/* Per-staff sales (P5): who sold what today. */}
           {!!data.perStaff && data.perStaff.length > 0 && (
             <div className="mt-5">
-              <p className="text-xs uppercase font-bold text-ink-muted mb-2">Per staff</p>
+              <p className="text-xs uppercase font-semibold text-ink-muted mb-2">Per staff</p>
               <div className="border border-line rounded-input overflow-hidden">
                 {data.perStaff.map((st, i) => (
                   <div key={st.userId} className={`flex items-center gap-3 px-3 py-2 text-sm ${i % 2 ? 'bg-surface-muted' : 'bg-surface'}`}>
@@ -305,11 +305,11 @@ function Daily() {
               it just never reached the screen. Owners reorder from this. */}
           {!!data.topProducts && data.topProducts.length > 0 && (
             <div className="mt-5">
-              <p className="text-xs uppercase font-bold text-ink-muted mb-2">Top products today</p>
+              <p className="text-xs uppercase font-semibold text-ink-muted mb-2">Top products today</p>
               <div className="border border-line rounded-input overflow-hidden">
                 {data.topProducts.map((tp, i) => (
                   <div key={`${tp.productId}-${i}`} className={`flex items-center gap-3 px-3 py-2 text-sm ${i % 2 ? 'bg-surface-muted' : 'bg-surface'}`}>
-                    <span className="w-5 text-ink-subtle tabular font-bold">{i + 1}</span>
+                    <span className="w-5 text-ink-subtle tabular font-semibold">{i + 1}</span>
                     <span className="font-semibold text-ink flex-1 truncate">{tp.name}</span>
                     <span className="text-ink-muted tabular">{fmtQty(tp.qtyMilli)} sold</span>
                     {tp.profitCents !== undefined && (
@@ -327,7 +327,7 @@ function Daily() {
           {/* Sales by originating till (v19 device attribution). */}
           {!!data.byTill && data.byTill.length > 0 && (
             <div className="mt-5">
-              <p className="text-xs uppercase font-bold text-ink-muted mb-2">By till</p>
+              <p className="text-xs uppercase font-semibold text-ink-muted mb-2">By till</p>
               <div className="border border-line rounded-input overflow-hidden">
                 {data.byTill.map((t, i) => (
                   <div key={t.deviceId || 'legacy'} className={`flex items-center gap-3 px-3 py-2 text-sm ${i % 2 ? 'bg-surface-muted' : 'bg-surface'}`}>
@@ -342,7 +342,7 @@ function Daily() {
 
           {!!data.newCustomers && data.newCustomers > 0 && (
             <p className="mt-3 text-xs text-ink-muted">
-              <span className="font-bold text-ink">{data.newCustomers}</span> new customer{data.newCustomers === 1 ? '' : 's'} captured today.
+              <span className="font-semibold text-ink">{data.newCustomers}</span> new customer{data.newCustomers === 1 ? '' : 's'} captured today.
             </p>
           )}
         </>
@@ -413,7 +413,7 @@ function ExpirySection() {
         <div className="space-y-4">
           <ExpiryTable title={`Expired (${expired.length})`} rows={expired} emptyNote="No expired lots." />
           <ExpiryTable title={`Expiring soon, within ${days} days (${soon.length})`} rows={soon} emptyNote="Nothing expiring in the window." />
-          <p className="text-sm font-bold text-ink">
+          <p className="text-sm font-semibold text-ink">
             Total value at risk:{' '}
             <span className="tabular text-danger-text">{formatMoney(data.valueCents)}</span>
             {' '}at cost across {expired.length + soon.length} lot{(expired.length + soon.length) === 1 ? '' : 's'}.
@@ -427,7 +427,7 @@ function ExpirySection() {
 function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBatchRow[]; emptyNote: string }) {
   return (
     <div>
-      <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">{title}</p>
+      <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">{title}</p>
       {rows.length === 0 ? (
         <p className="text-sm text-ink-muted bg-surface-muted border border-line rounded-input px-3 py-2">{emptyNote}</p>
       ) : (
@@ -435,11 +435,11 @@ function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBa
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-surface-muted text-left">
-                <th className="px-3 py-2 font-bold text-ink-muted">Product</th>
-                <th className="px-3 py-2 font-bold text-ink-muted">Batch</th>
-                <th className="px-3 py-2 font-bold text-ink-muted">Expiry</th>
-                <th className="px-3 py-2 font-bold text-ink-muted text-right">Remaining</th>
-                <th className="px-3 py-2 font-bold text-ink-muted text-right">Value</th>
+                <th className="px-3 py-2 font-semibold text-ink-muted">Product</th>
+                <th className="px-3 py-2 font-semibold text-ink-muted">Batch</th>
+                <th className="px-3 py-2 font-semibold text-ink-muted">Expiry</th>
+                <th className="px-3 py-2 font-semibold text-ink-muted text-right">Remaining</th>
+                <th className="px-3 py-2 font-semibold text-ink-muted text-right">Value</th>
               </tr>
             </thead>
             <tbody>
@@ -461,7 +461,7 @@ function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBa
                         {r.expiryDate || '-'}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-right tabular font-bold text-ink">{fmtQty(r.qtyRemainingMilli)}</td>
+                    <td className="px-3 py-2 text-right tabular font-semibold text-ink">{fmtQty(r.qtyRemainingMilli)}</td>
                     <td className="px-3 py-2 text-right tabular text-ink">{centsToAmount(r.valueCents)}</td>
                   </tr>
                 )
@@ -557,7 +557,7 @@ function Monthly() {
 
           {/* Per-day bars for the month */}
           <div className="mt-5">
-            <p className="text-xs uppercase font-bold text-ink-muted mb-2">Daily sales, {month}</p>
+            <p className="text-xs uppercase font-semibold text-ink-muted mb-2">Daily sales, {month}</p>
             <div className="flex items-end gap-[3px] h-24 border-b border-line pb-px" role="img" aria-label={`Sales per day during ${month}`}>
               {mseries.map((s) => (
                 <div
@@ -619,8 +619,8 @@ function Stat({ label, value, big, warn, highlight }: { label: string; value: st
       : highlight ? 'bg-paid-bg border-paid-text/40'
       : 'bg-surface-muted border-line'
     }`}>
-      <p className="text-xs uppercase font-bold text-ink-muted">{label}</p>
-      <p className={`font-black tabular mt-0.5 ${highlight ? 'text-paid-text' : 'text-ink'} ${big ? 'text-xl' : 'text-xl'}`}>{value}</p>
+      <p className="text-xs uppercase font-semibold text-ink-muted">{label}</p>
+      <p className={`font-bold tabular mt-0.5 ${highlight ? 'text-paid-text' : 'text-ink'} ${big ? 'text-xl' : 'text-xl'}`}>{value}</p>
     </div>
   )
 }

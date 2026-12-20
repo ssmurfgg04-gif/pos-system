@@ -81,7 +81,7 @@ export function SupplierInvoicesTab({ manage }: { manage: boolean }) {
           {list.map((v) => (
             <tr key={v.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-sm">{v.supplierName || v.supplierTin}</p>
+                <p className="font-semibold text-ink text-sm">{v.supplierName || v.supplierTin}</p>
                 <p className="text-xs text-ink-subtle tabular">{v.supplierTin} · invoice {v.supplierInvoiceNo}</p>
               </td>
               <td className="px-3 py-2.5 text-ink-muted">{kraDate(v.salesDate)}</td>
@@ -211,7 +211,7 @@ export function ImportsTab({ manage }: { manage: boolean }) {
           {list.map((it) => (
             <tr key={it.id}>
               <td className="px-3 py-2.5">
-                <p className="font-bold text-ink text-sm">{it.name}</p>
+                <p className="font-semibold text-ink text-sm">{it.name}</p>
                 <p className="text-xs text-ink-subtle tabular">
                   {it.declarationNo || it.taskCode} · {kraDate(it.declarationDate)} · HS {it.hsCode}{it.origin ? ` · from ${it.origin}` : ''}
                 </p>
@@ -262,7 +262,7 @@ export function EtimsNotices() {
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="font-bold text-ink text-sm inline-flex items-center gap-1.5">
+        <h4 className="font-semibold text-ink text-sm inline-flex items-center gap-1.5">
           <Bell size={15} strokeWidth={2.25} aria-hidden /> Notices from KRA{unread > 0 ? ` (${unread} new)` : ''}
         </h4>
         <RefreshButton path="/api/v1/etims/notices/refresh" what="notices" onDone={load} />
@@ -274,7 +274,7 @@ export function EtimsNotices() {
           {list.slice(0, 20).map((n) => (
             <li key={n.id}>
               <button type="button" onClick={() => read(n)} className="w-full text-left p-2.5 hover:bg-surface-muted">
-                <p className={`text-sm ${n.readAt ? 'text-ink-muted' : 'font-bold text-ink'}`}>{n.title || `Notice ${n.noticeNo}`}</p>
+                <p className={`text-sm ${n.readAt ? 'text-ink-muted' : 'font-semibold text-ink'}`}>{n.title || `Notice ${n.noticeNo}`}</p>
                 <p className="text-xs text-ink-subtle">{kraDate(n.date)}</p>
               </button>
             </li>

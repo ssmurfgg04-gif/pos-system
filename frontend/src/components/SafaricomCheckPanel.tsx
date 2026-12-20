@@ -93,7 +93,7 @@ export function SafaricomCheckPanel() {
   return (
     <div className="sm:col-span-2 border border-line rounded-input p-3" data-testid="safaricom-check">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs uppercase font-bold text-ink-muted inline-flex items-center gap-1.5">
+        <p className="text-xs uppercase font-semibold text-ink-muted inline-flex items-center gap-1.5">
           <ShieldCheck size={14} strokeWidth={2.25} aria-hidden />Check typed M-Pesa codes with Safaricom
         </p>
         <StatusPill status={d.tone} label={d.label} />

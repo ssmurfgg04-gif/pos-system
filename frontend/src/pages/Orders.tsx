@@ -221,7 +221,7 @@ export function Orders() {
             <Table head={['Number', 'Created', 'Order', 'Total', 'Method', 'By', 'Reason']}>
               {returns.map((r) => (
                 <tr key={r.id}>
-                  <td className="px-3 py-2.5 font-bold text-ink text-sm tabular">{r.number}</td>
+                  <td className="px-3 py-2.5 font-semibold text-ink text-sm tabular">{r.number}</td>
                   <td className="px-3 py-2.5 text-xs text-ink-subtle">{fmtDateTime(r.createdAt)}</td>
                   <td className="px-3 py-2.5 tabular text-sm text-ink">{r.orderNumber}</td>
                   <td className="px-3 py-2.5 font-bold tabular text-ink">{centsToAmount(r.totalCents)}</td>
@@ -247,14 +247,14 @@ export function Orders() {
               return (
                 <tr key={o.id} className={o.discrepancy ? 'bg-pending-bg/50' : ''}>
                   <td className="px-3 py-2.5">
-                    <p className="font-bold text-ink text-sm tabular">{o.number}</p>
+                    <p className="font-semibold text-ink text-sm tabular">{o.number}</p>
                     <p className="text-xs text-ink-subtle">{fmtDateTime(o.createdAt)}</p>
                   </td>
                   <td className="px-3 py-2.5">
                     <StatusPill status={pill.status} label={pill.label} />
                     {owes && <p className="mt-1 text-xs text-ink-muted max-w-44 truncate" title={owes}>{owes}</p>}
                     {o.status === 'VOIDED' && o.voidReason && (
-                      <p className="mt-1 text-xs font-bold text-void-text max-w-44 truncate" title={o.voidReason}>
+                      <p className="mt-1 text-xs font-semibold text-void-text max-w-44 truncate" title={o.voidReason}>
                         Void reason: {o.voidReason}
                       </p>
                     )}
@@ -511,8 +511,8 @@ function OrderDrawer({
         )}
         <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="tabular font-semibold">{centsToAmount(live.taxCents)}</span></div>
         <div className="flex justify-between border-t border-line pt-1">
-          <span className="font-bold">Total</span>
-          <span className="font-black tabular text-xl">{formatMoney(live.totalCents)}</span>
+          <span className="font-semibold">Total</span>
+          <span className="font-bold tabular text-xl">{formatMoney(live.totalCents)}</span>
         </div>
         {canSeeProfit && live.status === 'PAID' && (() => {
           const p = saleProfit(live.totalCents, live.taxCents, live.items)
@@ -536,7 +536,7 @@ function OrderDrawer({
         return (
           <div key={p.id} className="mt-3 border border-line rounded-input p-3 text-sm">
             <div className="flex justify-between">
-              <span className="font-bold"><PaymentLabel method={p.method} /> <span className="text-ink-subtle font-normal">({p.mode || '-'})</span></span>
+              <span className="font-semibold"><PaymentLabel method={p.method} /> <span className="text-ink-subtle font-normal">({p.mode || '-'})</span></span>
               <StatusPill status={p.status === 'COMPLETED' ? 'paid' : p.status === 'PENDING' ? 'pending' : p.status === 'VOIDED' ? 'void' : 'danger'} label={p.status} />
             </div>
             <div className="mt-1 grid grid-cols-2 gap-x-3 text-ink-muted">
@@ -546,12 +546,12 @@ function OrderDrawer({
               {p.mpesaReceipt && (
                 <span>
                   {p.method === 'paystack' ? 'Ref: ' : 'Receipt: '}
-                  <span className="tabular text-ink font-bold">{p.mpesaReceipt}</span>
+                  <span className="tabular text-ink font-semibold">{p.mpesaReceipt}</span>
                 </span>
               )}
               {p.discrepancy && <span className="text-pending-text font-semibold col-span-2 inline-flex items-center gap-1.5"><AlertTriangle size={13} strokeWidth={2.5} aria-hidden />Paid amount mismatch</span>}
               {p.resultDesc && (
-                <span className={`col-span-2 truncate ${failed ? 'text-danger-text font-bold' : 'text-ink-subtle'}`}>
+                <span className={`col-span-2 truncate ${failed ? 'text-danger-text font-semibold' : 'text-ink-subtle'}`}>
                   {failed ? `Result: ${p.resultDesc}` : p.resultDesc}
                 </span>
               )}
@@ -562,12 +562,12 @@ function OrderDrawer({
 
       {giftCards && giftCards.length > 0 && (
         <div className="mt-3">
-          <p className="text-xs uppercase font-bold text-ink-muted mb-1.5">Gift cards minted</p>
+          <p className="text-xs uppercase font-semibold text-ink-muted mb-1.5">Gift cards minted</p>
           <div className="flex flex-wrap gap-2">
             {giftCards.map((g) => (
               <span
                 key={g.id}
-                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-pill border border-line-strong bg-surface text-xs font-bold"
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-pill border border-line-strong bg-surface text-xs font-semibold"
                 title={g.status === 'ACTIVE' ? 'Redeemable, credit the code to a customer from their profile' : 'Already redeemed to store credit'}
               >
                 <span className="font-mono tracking-wider text-ink">{g.code}</span>
@@ -580,7 +580,7 @@ function OrderDrawer({
       )}
 
       {live.voidReason && (
-        <div className="mt-3 flex items-start gap-2 text-sm font-bold text-void-text bg-void-bg border border-void-text/30 rounded-input p-3">
+        <div className="mt-3 flex items-start gap-2 text-sm font-semibold text-void-text bg-void-bg border border-void-text/30 rounded-input p-3">
           <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
           <span>
             Voided{live.voidedAt ? ` ${fmtDateTime(live.voidedAt)}` : ''}, reason: {live.voidReason}
@@ -608,7 +608,7 @@ function OrderDrawer({
 
       <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-xs uppercase font-bold text-ink-muted flex items-center gap-1.5">
+          <p className="text-xs uppercase font-semibold text-ink-muted flex items-center gap-1.5">
             <Briefcase size={13} strokeWidth={2.5} aria-hidden />
             Fulfilment jobs
           </p>
@@ -637,7 +637,7 @@ function OrderDrawer({
       </div>
 
       <div className="mt-4 border-t border-line pt-3">
-        <p className="text-xs uppercase font-bold text-ink-muted mb-2 flex items-center gap-1.5">
+        <p className="text-xs uppercase font-semibold text-ink-muted mb-2 flex items-center gap-1.5">
           <History size={13} strokeWidth={2.5} aria-hidden />
           Activity
         </p>
@@ -664,7 +664,7 @@ function OrderDrawer({
           footer={<Button variant="primary" onClick={() => setContact(null)}>Close</Button>}>
           <div className="space-y-3">
             <p className="text-sm text-ink-muted">
-              Ready for pickup, message to <span className="font-bold text-ink">{contact.phone}</span>:
+              Ready for pickup, message to <span className="font-semibold text-ink">{contact.phone}</span>:
             </p>
             <p className="bg-surface-muted border border-line rounded-input px-3 py-2.5 text-sm text-ink select-all">
               {contact.message}
@@ -911,7 +911,7 @@ function ManualModal({ order, onClose, onDone }: { order: Order; onClose: () => 
         value={code}
         onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
         placeholder="NLJ7RT61SV"
-        className="tabular tracking-widest font-bold text-center text-xl"
+        className="tabular tracking-widest font-semibold text-center text-xl"
         autoFocus
       />
       {error && <p role="alert" className="text-danger-text text-sm font-semibold mt-2">{error}</p>}
@@ -1109,8 +1109,8 @@ function ReturnModal({ order, onClose, onDone }: { order: Order; onClose: () => 
           </Field>
 
           <div className="flex justify-between border-t border-line pt-2 text-sm">
-            <span className="font-bold">Total refund</span>
-            <span className="font-black tabular text-xl">{formatMoney(refundCents)}</span>
+            <span className="font-semibold">Total refund</span>
+            <span className="font-bold tabular text-xl">{formatMoney(refundCents)}</span>
           </div>
 
           {error && <p role="alert" className="text-danger-text text-sm font-semibold">{error}</p>}

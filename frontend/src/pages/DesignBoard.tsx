@@ -124,14 +124,14 @@ export function DesignBoard() {
             const items = (jobs ?? []).filter((j) => j.status === col.key)
             return (
               <div key={col.key} className="bg-surface-muted border border-line rounded-input p-2 min-h-40">
-                <p className="text-xs font-bold uppercase tracking-wide text-ink-muted px-1.5 py-1 flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted px-1.5 py-1 flex items-center justify-between">
                   {col.label}
                   <span className="tabular bg-surface border border-line rounded-pill px-2">{items.length}</span>
                 </p>
                 <div className="space-y-2 mt-1">
                   {items.map((j) => (
                     <article key={j.id} className="bg-surface border border-line-strong rounded-input p-2.5 shadow-card-sm">
-                      <p className="font-bold text-sm text-ink leading-snug">
+                      <p className="font-semibold text-sm text-ink leading-snug">
                         {j.priority === 'high' && <span className="text-danger-text mr-1" title="High priority">!</span>}
                         {j.title}
                       </p>
@@ -169,7 +169,7 @@ export function DesignBoard() {
                               onClick={() => setNotifyFor(j)}
                               title="Contact the customer on WhatsApp, you review the message before sending"
                               aria-label={`Contact customer on WhatsApp, ${j.title}`}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-paid-text border border-paid-text/40 rounded-input px-1.5 py-1 bg-paid-bg hover:brightness-95"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-paid-text border border-paid-text/40 rounded-input px-1.5 py-1 bg-paid-bg hover:brightness-95"
                             >
                               <MessageCircle size={12} strokeWidth={2.5} aria-hidden />
                               WhatsApp
@@ -500,7 +500,7 @@ function WhatsAppModal({ job, onClose }: { job: DesignJob; onClose: () => void }
       {contact && (
         <div className="space-y-3">
           <p className="text-sm text-ink-muted">
-            Ready for pickup, message to <span className="font-bold text-ink">{contact.phone}</span>:
+            Ready for pickup, message to <span className="font-semibold text-ink">{contact.phone}</span>:
           </p>
           <p className="bg-surface-muted border border-line rounded-input px-3 py-2.5 text-sm text-ink select-all">
             {contact.message}

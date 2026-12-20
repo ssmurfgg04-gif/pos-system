@@ -14,7 +14,7 @@ const BATTERY_ASKED = 'ledgerpos_battery_asked'
 
 const shell = 'min-h-screen bg-shell flex items-center justify-center p-6'
 const card = 'w-full max-w-md space-y-4 bg-surface border border-line rounded-card p-6'
-const btn = 'w-full min-h-12 rounded-input font-black inline-flex items-center justify-center gap-2'
+const btn = 'w-full min-h-12 rounded-input font-semibold inline-flex items-center justify-center gap-2'
 
 export function useAndroidGate(): ReactElement | null {
   const [st, setSt] = useState<TillState | null>(null)
@@ -76,7 +76,7 @@ function Starting({ text, sub }: { text: string; sub?: string }) {
     <div className={shell} role="status" aria-live="polite">
       <div className="text-center space-y-3">
         <div className="mx-auto w-10 h-10 border-4 border-line border-t-brand rounded-full animate-spin" aria-hidden />
-        <p className="font-black text-ink">{text}</p>
+        <p className="font-semibold text-ink">{text}</p>
         {sub && <p className="text-xs text-ink-muted max-w-xs">{sub}</p>}
       </div>
     </div>
@@ -87,7 +87,7 @@ function ModeChooser({ onPick }: { onPick: (m: 'standalone' | 'terminal') => voi
   return (
     <div className={shell}>
       <div className={card}>
-        <h1 className="font-black text-ink text-xl">How will you use this phone?</h1>
+        <h1 className="font-bold text-ink text-xl">How will you use this phone?</h1>
         <button type="button" onClick={() => onPick('standalone')} className={`${btn} bg-brand text-brand-ink flex-col py-3`}>
           <span className="inline-flex items-center gap-2"><Smartphone size={18} aria-hidden /> This phone is the till</span>
           <span className="text-xs font-semibold opacity-90">Sell, keep stock and work offline right here. Syncs with your other tills.</span>
@@ -129,7 +129,7 @@ export function BatteryHelp({ manufacturer, onDone }: { manufacturer: string; on
       <div className={card}>
         <div className="flex items-center gap-2">
           <BatteryWarning size={20} className="text-brand" aria-hidden />
-          <h1 className="font-black text-ink text-xl">Keep the till running</h1>
+          <h1 className="font-bold text-ink text-xl">Keep the till running</h1>
         </div>
         <p className="text-sm text-ink">
           Android may close LedgerPOS to save battery. Then sales stop syncing and the till takes time to reopen. Allow it to run in the background:

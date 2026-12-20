@@ -164,8 +164,8 @@ export function Shifts() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-surface-muted border border-line rounded-input p-3 text-center">
-      <p className="text-xs uppercase font-bold text-ink-muted">{label}</p>
-      <p className="font-black text-ink tabular text-xl mt-0.5">{value}</p>
+      <p className="text-xs uppercase font-semibold text-ink-muted">{label}</p>
+      <p className="font-bold text-ink tabular text-xl mt-0.5">{value}</p>
     </div>
   )
 }

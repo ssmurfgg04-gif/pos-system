@@ -145,7 +145,7 @@ export function Quotes() {
           <button
             key={f.key}
             onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border text-xs font-bold transition-colors ${
+            className={`min-h-9 px-3 rounded-input border text-xs font-semibold transition-colors ${
               status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
             }`}
           >
@@ -190,7 +190,7 @@ export function Quotes() {
               const pill = quotePill(qy.status)
               return (
                 <tr key={qy.id} className="cursor-pointer hover:bg-surface-muted" onClick={() => setDetail(qy)}>
-                  <td className="px-3 py-2 font-mono text-xs font-bold text-ink">{qy.quoteNo}</td>
+                  <td className="px-3 py-2 font-mono text-xs font-semibold text-ink">{qy.quoteNo}</td>
                   <td className="px-3 py-2 text-sm text-ink">
                     {qy.customerName}
                     {qy.customerPhone && <span className="block text-xs text-ink-muted">{qy.customerPhone}</span>}
@@ -200,7 +200,7 @@ export function Quotes() {
                   <td className="px-3 py-2 text-xs text-ink-muted tabular">
                     {qy.validUntil || '-'}
                     {qy.validUntil && new Date(qy.validUntil + 'T23:59:59') < new Date() && qy.status !== 'converted' && (
-                      <span className="block text-xs font-bold text-pending-text">expired</span>
+                      <span className="block text-xs font-semibold text-pending-text">expired</span>
                     )}
                   </td>
                   <td className="px-3 py-2"><StatusPill status={pill.status} label={pill.label} /></td>
@@ -423,7 +423,7 @@ function QuoteEditor({
         </Field>
 
         <div>
-          <p className="text-xs font-bold text-ink-muted uppercase tracking-wide mb-1.5">Line items</p>
+          <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-1.5">Line items</p>
           <div className="flex gap-2 mb-2">
             <Input
               value={prodQ}
@@ -553,12 +553,12 @@ function QuoteDetail({
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <p className="text-xs font-bold text-ink-muted uppercase">Customer</p>
+            <p className="text-xs font-semibold text-ink-muted uppercase">Customer</p>
             <p className="font-semibold text-ink">{quote.customerName}</p>
             {quote.customerPhone && <p className="text-ink-muted">{quote.customerPhone}</p>}
           </div>
           <div>
-            <p className="text-xs font-bold text-ink-muted uppercase">Created</p>
+            <p className="text-xs font-semibold text-ink-muted uppercase">Created</p>
             <p className="text-ink">{fmtDateTime(quote.createdAt)}</p>
             <p className="text-xs text-ink-muted">by {quote.createdByName}</p>
           </div>
@@ -589,7 +589,7 @@ function QuoteDetail({
         {(quote.notes || quote.validUntil) && (
           <div className="text-sm space-y-1">
             {quote.validUntil && (
-              <p className="text-ink-muted">Valid until <span className="font-bold text-ink">{quote.validUntil}</span></p>
+              <p className="text-ink-muted">Valid until <span className="font-semibold text-ink">{quote.validUntil}</span></p>
             )}
             {quote.notes && <p className="text-ink-muted whitespace-pre-wrap">{quote.notes}</p>}
           </div>
@@ -680,17 +680,17 @@ function QuotePrint({ quote, onClose }: { quote: Quote; onClose: () => void }) {
             {branding.brand_logo_url ? (
               <img src={branding.brand_logo_url} alt="" className="w-12 h-12 object-contain" />
             ) : (
-              <div className="w-12 h-12 rounded bg-black text-white flex items-center justify-center font-black text-xl">
+              <div className="w-12 h-12 rounded bg-black text-white flex items-center justify-center font-bold text-xl">
                 {(branding.store_name || 'Q').slice(0, 1).toUpperCase()}
               </div>
             )}
             <div>
-              <p className="font-black text-base leading-tight">{branding.store_name || branding.app_name}</p>
+              <p className="font-bold text-base leading-tight">{branding.store_name || branding.app_name}</p>
               {kraPin && <p className="text-xs text-black/70">KRA PIN: {kraPin}</p>}
             </div>
           </div>
           <div className="text-right">
-            <p className="font-black text-xl tracking-tight">QUOTATION</p>
+            <p className="font-bold text-xl tracking-tight">QUOTATION</p>
             <p className="font-mono text-xs">{quote.quoteNo}</p>
             <p className="text-xs text-black/70">{fmtDate(quote.createdAt)}</p>
           </div>
@@ -729,7 +729,7 @@ function QuotePrint({ quote, onClose }: { quote: Quote; onClose: () => void }) {
                 <span className="tabular">−{cur}{money(quote.discountCents)}</span>
               </p>
             )}
-            <p className="flex justify-between font-black text-sm border-t border-black/20 pt-1">
+            <p className="flex justify-between font-bold text-sm border-t border-black/20 pt-1">
               <span>Total</span><span className="tabular">{cur}{money(quote.totalCents)}</span>
             </p>
           </div>

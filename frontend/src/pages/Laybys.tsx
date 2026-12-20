@@ -72,7 +72,7 @@ export function Laybys() {
           <button
             key={f.label}
             onClick={() => setStatus(f.key)}
-            className={`min-h-9 px-3 rounded-input border text-xs font-bold transition-colors ${
+            className={`min-h-9 px-3 rounded-input border text-xs font-semibold transition-colors ${
               status === f.key ? 'bg-brand border-brand-strong text-brand-ink' : 'bg-surface border-line text-ink-muted hover:text-ink hover:border-line-strong'
             }`}
           >
@@ -179,7 +179,7 @@ function LaybyDetail({
           <div><div className="text-xs text-ink-muted">Owed</div><div className="font-bold tabular">{formatMoney(l.balanceCents)}</div></div>
         </div>
         <div>
-          <h3 className="text-sm font-bold text-ink mb-1">Items set aside</h3>
+          <h3 className="text-sm font-semibold text-ink mb-1">Items set aside</h3>
           {l.items.map((it) => (
             <div key={it.id} className="flex justify-between text-sm">
               <span>{fmtQty(it.qtyMilli)} × {it.name}</span>
@@ -188,7 +188,7 @@ function LaybyDetail({
           ))}
         </div>
         <div>
-          <h3 className="text-sm font-bold text-ink mb-1">Payments</h3>
+          <h3 className="text-sm font-semibold text-ink mb-1">Payments</h3>
           {l.payments.map((pm) => (
             <div key={pm.id} className="flex justify-between text-sm">
               <span className="text-ink-muted">{fmtDateTime(pm.createdAt)} · {pm.amountCents < 0 ? 'handed back' : pm.method === 'mpesa' ? `M-Pesa ${pm.reference}` : 'cash'} · {pm.userName}</span>
@@ -203,7 +203,7 @@ function LaybyDetail({
 
         {l.status === 'OPEN' && l.balanceCents > 0 && !cancelling && (
           <div className="rounded-card border border-line p-3 space-y-2">
-            <h3 className="text-sm font-bold text-ink">Take a payment</h3>
+            <h3 className="text-sm font-semibold text-ink">Take a payment</h3>
             <div className="flex gap-2">
               <MoneyInput value={amount} onCents={setAmount} className="flex-1" />
               <Select value={method} onChange={(e) => setMethod(e.target.value as 'cash' | 'mpesa')}>
@@ -229,7 +229,7 @@ function LaybyDetail({
         )}
         {cancelling && (
           <div className="rounded-card border border-danger-text/40 p-3 space-y-2">
-            <h3 className="text-sm font-bold text-ink">Cancel and put the goods back</h3>
+            <h3 className="text-sm font-semibold text-ink">Cancel and put the goods back</h3>
             <Field label="Why">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. customer changed their mind" />
             </Field>

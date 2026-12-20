@@ -70,7 +70,7 @@ export function Card({
       {(title || actions) && (
         <header className="flex items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
           <div>
-            <h2 className="text-base font-bold text-ink leading-tight">{title}</h2>
+            <h2 className="text-base font-semibold text-ink leading-tight">{title}</h2>
             {sub && <p className="text-sm text-ink-muted mt-0.5">{sub}</p>}
           </div>
           {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
@@ -132,7 +132,7 @@ export function Modal({
       >
         {title && (
           <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-line">
-            <h2 className="text-xl font-bold text-ink">{title}</h2>
+            <h2 className="text-xl font-semibold text-ink">{title}</h2>
             <button
               onClick={onClose}
               aria-label="Close"
@@ -253,7 +253,7 @@ export function StatusPill({ status, label }: { status: PillStatus; label?: stri
   const m = pillMap[status]
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-xs font-bold whitespace-nowrap ${m.cls}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill text-xs font-semibold whitespace-nowrap ${m.cls}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full ${pillDot[status]}`} aria-hidden />
       {label ?? m.label}
@@ -270,7 +270,7 @@ export function Table({ head, children, className = '' }: { head: React.ReactNod
         <thead>
           <tr className="border-b border-line-strong bg-surface-muted sticky top-0 z-10">
             {head.map((h, i) => (
-              <th key={i} className="text-left px-3 py-2.5 text-xs uppercase tracking-wide font-bold text-ink-muted whitespace-nowrap">
+              <th key={i} className="text-left px-3 py-2.5 text-xs uppercase tracking-wide font-semibold text-ink-muted whitespace-nowrap">
                 {h}
               </th>
             ))}
@@ -516,7 +516,7 @@ export function EmptyState({ title, body, action }: { icon?: React.ReactNode; ti
   )
 }
       </div>
-      <h3 className="font-bold text-ink">{title}</h3>
+      <h3 className="font-semibold text-ink">{title}</h3>
       {body && <p className="text-sm text-ink-muted mt-1 max-w-sm">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -546,7 +546,7 @@ export function Keypad({ onDigit, onBack, onClear }: { onDigit: (d: string) => v
           <button
             key={i}
             onClick={() => (k === '⌫' ? onBack() : k === 'C' ? onClear?.() : onDigit(k))}
-            className="min-h-14 min-w-14 text-xl font-bold bg-surface border border-line-strong rounded-input shadow-card-sm
+            className="min-h-14 min-w-14 text-xl font-semibold bg-surface border border-line-strong rounded-input shadow-card-sm
               hover:bg-surface-muted active:bg-surface-muted transition-colors duration-75"
             aria-label={k === '⌫' ? 'Backspace' : k === 'C' ? 'Clear' : k}
           >
@@ -665,7 +665,7 @@ export function ToastHost() {
             {t.kind === 'success' ? <Check size={18} strokeWidth={2.5} /> : t.kind === 'error' ? <AlertTriangle size={18} strokeWidth={2.5} /> : <Info size={18} strokeWidth={2.5} />}
           </span>
           <div className="min-w-0">
-            <p className="font-bold text-ink text-sm">{t.title}</p>
+            <p className="font-semibold text-ink text-sm">{t.title}</p>
             {t.body && <p className="text-sm text-ink-muted break-words">{t.body}</p>}
           </div>
         </div>
@@ -710,7 +710,7 @@ export class ErrorBoundary extends React.Component<
             <AlertTriangle size={22} strokeWidth={2.25} />
           </span>
           <div>
-            <p className="font-bold text-ink">This panel hit a snag</p>
+            <p className="font-semibold text-ink">This panel hit a snag</p>
             <p className="text-xs text-ink-muted mt-1 max-w-[280px]">{error.message || 'Unexpected error'}</p>
             <p className="text-xs text-ink-subtle mt-1">The rest of the POS keeps working, your cart is safe.</p>
           </div>
@@ -728,7 +728,7 @@ export class ErrorBoundary extends React.Component<
             <AlertTriangle size={26} strokeWidth={2.25} />
           </span>
           <div>
-            <p className="font-extrabold text-ink text-xl">Something went wrong</p>
+            <p className="font-semibold text-ink text-xl">Something went wrong</p>
             <p className="text-sm text-ink-muted mt-1">{error.message || 'An unexpected error occurred.'}</p>
             <p className="text-xs text-ink-subtle mt-2">
               Completed sales are safe on the server. If this keeps happening, note the message above and reload.
