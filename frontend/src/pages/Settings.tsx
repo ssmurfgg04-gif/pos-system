@@ -34,8 +34,9 @@ import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
 import { SafaricomCheckPanel } from '../components/SafaricomCheckPanel'
 import { AddonsPanel } from '../components/AddonsPanel'
+import { PrinterPanel } from '../components/PrinterPanel'
 import { centsToAmount } from '../lib/money'
-import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
+import { DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
 import { errText, plainError } from '../lib/errors'
 import { parseFormats } from '../lib/scaleLabels'
@@ -178,6 +179,26 @@ export function Settings() {
   }, [tab])
 
   const set = (k: string, v: string) => setValues((s) => (s ? { ...s, [k]: v } : s))
+
+  // v1.17: save a few keys at once (the printer picked in Find printers),
+  // keeping any other unsaved edits on screen as they are.
+  const saveKeys = async (kv: Record<string, string>): Promise<boolean> => {
+    try {
+      const next = await api.put<SettingsMap>('/api/v1/settings', { values: kv })
+      setValues((cur) => (cur ? { ...cur, ...Object.fromEntries(Object.keys(kv).map((k) => [k, next[k]])) } : next))
+      setSavedJson((j) => {
+        try {
+          const saved = JSON.parse(j || '{}')
+          for (const k of Object.keys(kv)) saved[k] = next[k]
+          return JSON.stringify(saved)
+        } catch { return JSON.stringify(next) }
+      })
+      return true
+    } catch (e: any) {
+      toast.error('Save failed', errText(e))
+      return false
+    }
+  }
 
   const save = async () => {
     if (!values) return
@@ -364,74 +385,12 @@ export function Settings() {
         )}
 
         {tab === 'printer' && (
-          <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
-              <p>Network thermal printers: <code className="font-mono text-ink">tcp://192.168.1.200:9100</code>. USB: <code className="font-mono text-ink">file:///dev/usb/lp0</code>. Leave blank to disable printing (receipts remain printable from the browser).</p>
+          <>
+            <PrinterPanel values={values} set={set} saveKeys={saveKeys} />
+            <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
+              <ScaleSettings values={values} set={set} />
             </div>
-            <Field label="Printer target">
-              <Input value={values.printer_target ?? ''} onChange={(e) => set('printer_target', e.target.value)} placeholder="tcp://192.168.1.200:9100" />
-            </Field>
-            <Field label="Paper width">
-              <Select value={values.printer_width ?? '80'} onChange={(e) => set('printer_width', e.target.value)}>
-                <option value="80">80mm (48 columns)</option>
-                <option value="58">58mm (32 columns)</option>
-              </Select>
-            </Field>
-            <Field label="KRA QR code" hint="If the QR prints blank or as garbage, switch this">
-              <Select value={values.printer_qr_mode ?? 'image'} onChange={(e) => set('printer_qr_mode', e.target.value)}>
-                <option value="image">As a picture (works on any printer)</option>
-                <option value="native">Printer's own QR (sharper, newer printers)</option>
-              </Select>
-            </Field>
-            <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={(values.auto_print_receipts ?? 'true') === 'true'}
-                onChange={(e) => set('auto_print_receipts', String(e.target.checked))}
-                className="w-5 h-5 accent-brand"
-              />
-              Auto-print receipts when payment completes
-            </label>
-            <div className="sm:col-span-2 flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  try {
-                    await api.post('/api/v1/settings/test-print')
-                    toast.success('Test receipt sent', values.printer_target)
-                  } catch (e: any) {
-                    toast.error('Test print failed', e?.message)
-                  }
-                }}
-              >
-                <Printer size={14} strokeWidth={2.5} aria-hidden />
-                Send test print
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  try {
-                    await api.post('/api/v1/printer/kick')
-                    toast.success('Drawer kicked', 'Till should have popped')
-                  } catch (e: any) {
-                    toast.error('Kick failed', e?.message)
-                  }
-                }}
-              >
-                Kick cash drawer
-              </Button>
-            </div>
-            <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={(values.receipt_logo ?? 'true') === 'true'}
-                onChange={(e) => set('receipt_logo', String(e.target.checked))}
-                className="w-5 h-5 accent-brand"
-              />
-              Print brand logo on receipts (when a logo is uploaded)
-            </label>
-            <ScaleSettings values={values} set={set} />
-          </div>
+          </>
         )}
 
         {tab === 'whatsapp' && <WhatsappPanel values={values} set={set} />}

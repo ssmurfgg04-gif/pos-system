@@ -2581,6 +2581,20 @@ ALTER TABLE payments ADD COLUMN tendered_cents INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS tendered_cents BIGINT NOT NULL DEFAULT 0;
 `,
 	},
+	{
+		// v1.17: a print job says what it does: print the receipt (1 for
+		// every older job) and/or open the cash drawer (one connection to
+		// the printer for both, so a cash sale pops the drawer).
+		Version: 53,
+		SQLite: `
+ALTER TABLE print_jobs ADD COLUMN receipt INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE print_jobs ADD COLUMN kick INTEGER NOT NULL DEFAULT 0;
+`,
+		Pg: `
+ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS receipt INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS kick INTEGER NOT NULL DEFAULT 0;
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one

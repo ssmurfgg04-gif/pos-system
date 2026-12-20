@@ -440,6 +440,9 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/settings/test-print", perm("printer.test"), h.TestPrint)
 	authd.POST("/printer/kick", perm("printer.test"), h.KickDrawer)
 	authd.GET("/print-jobs", perm("printer.test"), h.ListPrintJobs)
+	authd.GET("/printers/find", perm("printer.test"), h.FindPrinters) // v1.17
+	authd.GET("/printer/status", h.PrinterStatus)                     // v1.17: any signed-in user
+	authd.POST("/orders/:id/print", perm("orders.view"), h.PrintOrder)
 	authd.GET("/audit", perm("audit.view"), h.ListAudit)
 	authd.POST("/system/backup", perm("settings.manage"), h.RunBackup)
 	authd.GET("/system/backups", perm("settings.manage"), h.ListBackups)

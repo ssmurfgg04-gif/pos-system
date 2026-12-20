@@ -15,6 +15,7 @@ export type WsEvent =
   | 'TEAM_SYNC_UPDATED'
   | 'JOB_UPDATED'
   | 'ORDER_NOTIFIED'
+  | 'PRINT_PROBLEM'
 
 type Handler = (data: any) => void
 

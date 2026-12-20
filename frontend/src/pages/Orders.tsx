@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, Customer, DesignJob, GiftCard, Order, OrderEvent, OrderItem, ReturnDoc, WhatsAppContact } from '../lib/api'
 import { useAuth, hasAny } from '../stores/auth'
-import { openWhatsAppChat } from '../lib/whatsapp'
+import { openCustomerChat } from '../lib/whatsapp'
 import { Button, Card, DateField, EmptyState, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, Field, PageHeader } from '../components/ui'
 import { ReceiptModal } from '../components/Receipt'
 import { useBranding } from '../stores/branding'
@@ -679,7 +679,7 @@ function OrderDrawer({
                 // v1.6.2: the installed app first (contact preloaded) —
                 // window.open('wa.me') landed on WhatsApp Web in a tab and
                 // went nowhere in the WebView2 app window.
-                openWhatsAppChat(contact.phone, contact.message)
+                void openCustomerChat(contact.phone, contact.message)
                 toast.success('WhatsApp opened', 'Send the message from there.')
                 refreshTimeline()
               }}

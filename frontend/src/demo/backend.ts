@@ -806,7 +806,7 @@ const ALLOWED_KEYS = new Set([
   'payment_mode', 'till_number', 'paybill_number', 'mpesa_env', 'mpesa_shortcode',
   'mpesa_passkey', 'mpesa_consumer_key', 'mpesa_consumer_secret', 'mpesa_callback_url',
   'mpesa_mock_delay_ms', 'mpesa_mock_result_code', 'printer_target', 'printer_width',
-  'auto_print_receipts', 'receipt_logo', 'low_stock_threshold', 'backup_auto', 'backup_keep',
+  'auto_print_receipts', 'receipt_logo', 'drawer_on_cash', 'printer_auto_find', 'printer_qr_mode', 'low_stock_threshold', 'backup_auto', 'backup_keep',
   'offsite_enabled', 'offsite_endpoint', 'offsite_bucket', 'offsite_region',
   'offsite_access_key', 'offsite_secret_key', 'offsite_prefix', 'offsite_keep',
   'offsite_passphrase', 'onboarding_done', 'update_channel', 'update_api_base',
@@ -3992,9 +3992,25 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
 
   if (m === 'POST' && p === '/printer/kick') {
     requirePerm(perms, 'printer.test')
-    // No hardware in the demo: surface the same 422 the server returns
-    // with no target configured.
-    throw new ApiError(422, 'no printer target configured')
+    // No hardware in the demo: the same plain answer the server gives
+    // with no printer chosen.
+    throw new ApiError(422, 'No receipt printer is set up yet. Choose one in Settings, Printer.')
+  }
+  // v1.17 printer screens. The demo has no hardware: Find printers lists
+  // nothing, and the Print button falls back to the print window (409).
+  if (m === 'GET' && p === '/printers/find') {
+    requirePerm(perms, 'printer.test')
+    return { printers: [], current: d.settings.printer_target || '' } as T
+  }
+  if (m === 'GET' && p === '/printer/status') {
+    const t = d.settings.printer_target || ''
+    return { target: t, name: t ? t.replace(/^tcp:\/\//, 'Network printer at ') : 'No printer chosen', ready: !!t, borrowed: false,
+      lastStatus: '', lastAt: '', lastError: '', lastOrderNumber: '', waiting: 0 } as T
+  }
+  const printMatch = p.match(/^\/orders\/(\d+)\/print$/)
+  if (m === 'POST' && printMatch) {
+    requirePerm(perms, 'orders.view')
+    throw new ApiError(409, 'No receipt printer is set up yet. Choose one in Settings, Printer.')
   }
   if (m === 'GET' && p === '/system/offsite') {
     requirePerm(perms, 'settings.manage')

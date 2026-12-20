@@ -26,7 +26,6 @@ import (
 	"posapp/internal/landelivery"
 	"posapp/internal/mdns"
 	"posapp/internal/offsite"
-	"posapp/internal/printer"
 	"posapp/internal/router"
 	"posapp/internal/services"
 	"posapp/internal/settings"
@@ -248,10 +247,10 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	if err != nil {
 		log.Fatalf("shop service: %v", err)
 	}
-	pw := printer.NewWorker(db, defSvc.Settings())
-	if err := pw.Recover(); err != nil {
-		log.Printf("[printer] recover: %v", err)
-	}
+	// Each shop has its own print queue (v1.17); the first shop's printer
+	// is the till's printer, which other shops borrow until they choose
+	// one of their own.
+	pw := defSvc.Printer()
 	shopPool.SetPrinter(pw)
 
 	h := handlers.New(db, defSvc.Settings(), defSvc, hub, pw)
@@ -293,9 +292,10 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Background workers: print queue shared; sweeper, backups, and
-	// uploads run per shop (default shop starts here, rest on open).
-	go pw.Run(ctx)
+	// Background workers: each shop's print queue runs from here (shops
+	// opened later start theirs on open); sweeper, backups, and uploads
+	// run per shop (default shop starts here, rest on open).
+	shopPool.StartPrinters(ctx)
 	h.Shops.EnsureStarted(ctx, h.DefaultShop)
 	if !otaDisabled() {
 		go h.Updater.StartLoop(ctx)
@@ -331,7 +331,14 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	// hand-off). Best-effort everywhere — a blocked multicast or a
 	// firewall prompt must never take the till down; the owner can
 	// always read the code aloud as before.
-	if cfg.MDNSEnabled {
+	// v1.17: on a Windows desktop till, the network listener and the mDNS
+	// announcement only start once the till is part of a team (two or
+	// more tills). They are what makes Windows show its firewall popup on
+	// first start, and a one-till shop has no sibling to talk to. A
+	// cashier pressing Cancel there also left Windows blocking the app
+	// for good. Server/appliance mode keeps announcing from the start
+	// (LAN terminals find the server that way).
+	startLAN := func() {
 		if lan, err := landelivery.Start(ctx, atoi(cfg.Port),
 			func() landelivery.Identity {
 				id := landelivery.Identity{
@@ -356,8 +363,27 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 			// heartbeat: sibling tills reach this machine directly
 			// even on WiFi networks that block multicast.
 			defSvc.SetLanAddr(fmt.Sprintf("%s:%d", mdns.LANIP(), lan.Port))
+		}	}
+	if cfg.MDNSEnabled {
+		if desk == nil || runtimeGOOS != "windows" {
+			startLAN()
+		} else {
+			go func() {
+				for {
+					if _, _, ok := defSvc.PublicSyncIdentity(); ok {
+						startLAN()
+						return
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(30 * time.Second):
+					}
+				}
+			}()
 		}
 	}
+
 
 	// Slowloris / slow-reader / idle-connection limits (M3). The write
 	// budget covers big CSV exports on a slow link. The router lifts these

@@ -27,6 +27,10 @@ import (
 type whatsAppOpenIn struct {
 	Phone string `json:"phone"`
 	Text  string `json:"text"`
+	// Web (v1.17): open the chat through WhatsApp's web page (wa.me) in
+	// the default browser, for a till whose WhatsApp app didn't open the
+	// chat. The URL is still built here from digits only.
+	Web bool `json:"web"`
 }
 
 // sanitizeWhatsAppDigits mirrors the frontend's waDigits and the services'
@@ -39,10 +43,14 @@ func sanitizeWhatsAppDigits(raw string) string {
 	if d == "" {
 		return ""
 	}
+	d = strings.TrimPrefix(d, "00") // 00254… international prefix
+	if strings.HasPrefix(d, "2540") {
+		d = "254" + d[4:] // +254 0712… typed with the trunk 0
+	}
 	switch {
 	case strings.HasPrefix(d, "0"):
 		return "254" + d[1:]
-	case strings.HasPrefix(d, "7"), strings.HasPrefix(d, "1"):
+	case (strings.HasPrefix(d, "7") || strings.HasPrefix(d, "1")) && len(d) == 9:
 		return "254" + d
 	default:
 		return d
@@ -106,6 +114,16 @@ func (h *H) WhatsAppOpen(c *gin.Context) {
 	link := "whatsapp://send"
 	if len(q) > 0 {
 		link += "?" + whatsAppQuery(q)
+	}
+	if in.Web {
+		if digits == "" {
+			h.fail(c, 400, "type the customer's WhatsApp number first")
+			return
+		}
+		link = "https://wa.me/" + digits
+		if text != "" {
+			link += "?" + whatsAppQuery(url.Values{"text": {text}})
+		}
 	}
 	if !fromThisMachine(c) {
 		// the page opens the app on its own computer (deep link / wa.me)

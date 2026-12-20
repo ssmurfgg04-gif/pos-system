@@ -86,20 +86,27 @@ type ReceiptData struct {
 	PayLines      []string // e.g. "M-Pesa NLJ7RT61SV", "Cash"
 }
 
+// truncate fits s into max printer columns. v1.17: the text is made plain
+// ASCII first (the printer counts one column per byte, and a UTF-8 "…"
+// printed as three junk characters), and a cut ends in ".".
 func truncate(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
+	s = escpos.ToASCII(s)
+	if max <= 0 {
+		return ""
+	}
+	if len(s) <= max {
 		return s
 	}
 	if max > 1 {
-		return string(r[:max-1]) + "…"
+		return s[:max-1] + "."
 	}
-	return string(r[:max])
+	return s[:max]
 }
 
 func padlr(l, r string, width int) string {
 	// l left-aligned, r right-aligned within width columns
-	lw, rw := len([]rune(l)), len([]rune(r))
+	l, r = escpos.ToASCII(l), escpos.ToASCII(r)
+	lw, rw := len(l), len(r)
 	space := width - lw - rw
 	if space < 1 {
 		return truncate(l, width)
@@ -129,11 +136,13 @@ func Render(d ReceiptData, widthCols int) ([]byte, error) {
 		}
 		p.Write("\n")
 	}
-	p.Size(1, 1)
+	// Shop name in double size (v1.17: this used to send "normal" here and
+	// an out-of-range size on every other line).
+	p.Size(2, 2)
 	p.Bold(true)
-	p.Write(truncate(strings.ToUpper(d.StoreName), widthCols) + "\n")
+	p.Write(truncate(strings.ToUpper(d.StoreName), widthCols/2) + "\n")
 	p.Bold(false)
-	p.Size(0, 0)
+	p.Size(1, 1)
 	if d.StoreAddress != "" {
 		p.Write(truncate(d.StoreAddress, widthCols) + "\n")
 	}
@@ -159,7 +168,7 @@ func Render(d ReceiptData, widthCols int) ([]byte, error) {
 	p.Write(strings.Repeat("-", widthCols) + "\n")
 
 	p.Justify(escpos.JustifyLeft)
-	p.Size(0, 0)
+	p.Size(1, 1)
 	p.Write(padlr("Receipt:", d.OrderNumber, widthCols) + "\n")
 	p.Write(padlr("Date:", truncate(d.When, widthCols-12), widthCols) + "\n")
 	if d.Cashier != "" {
@@ -214,10 +223,17 @@ func Render(d ReceiptData, widthCols int) ([]byte, error) {
 		}
 	}
 	p.Bold(true)
-	p.Size(1, 1)
-	p.Write(padlr("TOTAL", formatMoneyFull(d.TotalCents, d.Currency), widthCols) + "\n")
+	total := formatMoneyFull(d.TotalCents, d.Currency)
+	if len(total)+6 <= widthCols/2 {
+		// double height and width: half the columns
+		p.Size(2, 2)
+		p.Write(padlr("TOTAL", total, widthCols/2) + "\n")
+	} else {
+		p.Size(1, 2) // a very large total keeps full width, double height
+		p.Write(padlr("TOTAL", total, widthCols) + "\n")
+	}
 	p.Bold(false)
-	p.Size(0, 0)
+	p.Size(1, 1)
 	p.Write(strings.Repeat("-", widthCols) + "\n")
 	for _, pl := range d.PayLines {
 		p.Write(truncate(pl, widthCols) + "\n")
@@ -375,7 +391,7 @@ func writeEtimsBlock(p *escpos.Escpos, st *models.EtimsStamp, widthCols int, nat
 			if widthCols < 40 {
 				size = 4
 			}
-			_, _ = p.QRCode(st.QR, true, size, 1)
+			_, _ = p.QRCode(st.QR, true, size, escpos.QRCodeErrorCorrectionLevelM)
 		}
 		p.Write("\n")
 		p.Justify(escpos.JustifyLeft)

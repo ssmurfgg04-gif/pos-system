@@ -3,6 +3,54 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.17.0 - Printing that works with Windows, and WhatsApp to the customer's chat
+
+- **USB receipt printers on Windows.** A printer installed in Windows (most
+  USB receipt printers) now prints receipts directly, through the Windows
+  print queue in raw printer language, so it cuts and opens the drawer like
+  a network printer. Before, only network and cable-port printers worked
+  and USB shops were left with the print window on every sale.
+- **Find printers.** Settings, Printer lists every printer the till can
+  reach in plain words: printers installed in Windows, Bluetooth and cable
+  ports, and network printers on the shop WiFi. Each has Test and Use
+  this. Typing an address is folded away for odd setups, and a wrong
+  address is refused when saving instead of silently stopping printing.
+- **Receipts look right.** Every line used to ask the printer for its
+  largest text size; normal text is normal now and the shop name and
+  TOTAL print double size. Long names end in "." instead of junk
+  characters, and accented letters, curly quotes and dashes print as plain
+  letters.
+- **The till says when a receipt didn't print.** The printer is asked about
+  paper and its lid before and after each receipt. If it can't print, a bar
+  on every screen says why in plain words ("The printer is out of paper.")
+  with Print again. Before, the till marked such receipts printed.
+- **The cash drawer opens on cash sales.** It only opened when a tab was
+  settled in cash. It opens with the receipt, as one job, and can be
+  switched off in Settings.
+- **Print means the receipt printer.** The Print button on a receipt sends
+  it to the receipt printer; "Print on another printer" opens the print
+  window. Without a receipt printer, Print opens the print window as before.
+- **Cable and Bluetooth ports.** COM10 and above work (Bluetooth printers
+  often get them), the port speed can be set, and a printer that is
+  switched off can no longer hold up the receipt queue.
+- **A network printer that gets a new address is found again** when it is
+  the only receipt printer on the network, and the till says so.
+- **Each shop prints its own receipts.** A till running two shops printed
+  the second shop's sales from the first shop's records.
+- **No firewall popup on one-till shops.** Windows asked about the firewall
+  on first start because of the till-to-till link. That link now starts
+  only once the till joins a team. The installer no longer runs PowerShell
+  with its safety policy switched off.
+- **WhatsApp opens the customer's own chat.** The receipt and the paid
+  screen show the customer's number (or ask for it, with a check that it is
+  a whole number) before WhatsApp opens, and the chat opens on them with the
+  thank-you typed. On the phone app the receipt picture lands in the chat;
+  on a PC it is ready to paste. "Chat didn't open?" opens the same chat
+  through the WhatsApp website.
+
+Database: one new step (v53) adds two columns to the print queue. Older
+receipts in the queue keep printing as before.
+
 ## v1.16.1 - Plain words, and sending the M-Pesa request again
 
 - **Send the M-Pesa request again.** While the till waits on a customer,

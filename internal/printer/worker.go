@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"log"
+	"net"
 	"os"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"posapp/internal/database"
@@ -63,16 +67,67 @@ func scaleToWidth(src image.Image, width int) image.Image {
 
 // Worker drains a persistent print_jobs queue. Jobs survive reboots: on
 // startup anything stuck "printing" is re-queued (power-loss = reprint).
-// Failed jobs retry up to 5 attempts with linear backoff, then park as
-// "failed" for admin inspection.
+// Failed jobs retry up to 5 attempts, then park as "failed" and the
+// cashier is told. v1.17: one worker per shop (each shop's queue lives in
+// its own database), a job can open the cash drawer, and a printer that
+// reports no paper or an open lid stops the job at once with that reason.
 type Worker struct {
 	db       *database.DB
 	settings *settings.Store
+	// fallback is the first shop's settings: a second shop on the same
+	// till that has no printer of its own prints on the till's printer.
+	fallback *settings.Store
 	interval time.Duration
+	// OnEvent tells the app about a receipt that didn't print, or a
+	// network printer that moved to a new address (set by the service).
+	OnEvent func(Event)
+
+	findMu   sync.Mutex
+	lastFind time.Time
+}
+
+// Event is something the cashier or owner should hear about.
+type Event struct {
+	Kind        string `json:"kind"` // "failed" | "moved"
+	JobID       int64  `json:"jobId,omitempty"`
+	OrderID     int64  `json:"orderId,omitempty"`
+	OrderNumber string `json:"orderNumber,omitempty"`
+	Message     string `json:"message"`
 }
 
 func NewWorker(db *database.DB, s *settings.Store) *Worker {
 	return &Worker{db: db, settings: s, interval: 2 * time.Second}
+}
+
+// DB and Settings are the shop store this queue belongs to.
+func (w *Worker) DB() *database.DB             { return w.db }
+func (w *Worker) Settings() *settings.Store { return w.settings }
+
+// SetFallback sets the settings a shop without its own printer borrows
+// the printer from (the till's first shop).
+func (w *Worker) SetFallback(s *settings.Store) {
+	if s != w.settings {
+		w.fallback = s
+	}
+}
+
+// Target is the printer this shop prints on: its own, or the till's.
+func (w *Worker) Target() Target {
+	if t := Target(w.settings.Get("printer_target")); t.Enabled() {
+		return t
+	}
+	if w.fallback != nil {
+		return Target(w.fallback.Get("printer_target"))
+	}
+	return ""
+}
+
+// targetStore is the settings store that holds the printer in use.
+func (w *Worker) targetStore() *settings.Store {
+	if Target(w.settings.Get("printer_target")).Enabled() || w.fallback == nil {
+		return w.settings
+	}
+	return w.fallback
 }
 
 // Recover resets jobs interrupted by a crash (status=printing at boot).
@@ -81,21 +136,61 @@ func (w *Worker) Recover() error {
 	return err
 }
 
-// Enqueue creates a print job for the order when a printer is configured
-// and auto-print is on. Returns the job id (0 = skipped).
+// Enqueue creates the receipt job for a paid order when a printer is
+// configured and auto-print is on. Returns the job id (0 = skipped).
 func (w *Worker) Enqueue(order *models.Order) (int64, error) {
-	target := w.settings.Get("printer_target")
-	if !Target(target).Enabled() || !w.settings.GetBool("auto_print_receipts", true) {
+	return w.EnqueueSale(order, false)
+}
+
+// EnqueueSale is Enqueue that also opens the cash drawer when the sale
+// took cash (and the shop leaves "open the drawer on cash sales" on). The
+// drawer opens even with auto-print off, as long as a printer is set.
+func (w *Worker) EnqueueSale(order *models.Order, cash bool) (int64, error) {
+	target := w.Target()
+	if !target.Enabled() {
 		return 0, nil
 	}
-	if !Target(target).Valid() {
+	receipt := w.settings.GetBool("auto_print_receipts", true)
+	kick := cash && w.settings.GetBool("drawer_on_cash", true)
+	if !receipt && !kick {
+		return 0, nil
+	}
+	if !target.Valid() {
 		return 0, fmt.Errorf("invalid printer target %q", target)
 	}
-	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target) VALUES (?, ?)`), order.ID, target)
+	return w.insertJob(order.ID, target, receipt, kick)
+}
+
+// Reprint queues a receipt for the printer whatever the auto-print
+// setting says (the cashier pressed Print or Print again).
+func (w *Worker) Reprint(orderID int64) (int64, error) {
+	target := w.Target()
+	if !target.Enabled() {
+		return 0, ErrNoPrinter
+	}
+	if !target.Valid() {
+		return 0, errors.New(PlainError(fmt.Errorf("invalid printer target %q", target)))
+	}
+	return w.insertJob(orderID, target, true, false)
+}
+
+// ErrNoPrinter: no receipt printer is chosen for this till.
+var ErrNoPrinter = errors.New("no receipt printer is set up on this till")
+
+func (w *Worker) insertJob(orderID int64, target Target, receipt, kick bool) (int64, error) {
+	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick) VALUES (?, ?, ?, ?)`),
+		orderID, string(target), boolInt(receipt), boolInt(kick))
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Run polls the queue until the context is cancelled.
@@ -151,8 +246,91 @@ func (w *Worker) tick(ctx context.Context) {
 func (w *Worker) printJob(ctx context.Context, jobID int64) {
 	job, order, ok := w.loadJob(jobID)
 	if !ok {
+		// The sale is gone (or unreadable): don't leave the job stuck.
+		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = ?, last_error = ? WHERE id = ? AND status = 'printing'`),
+			models.PrintFailed, "The sale for this receipt could not be found.", jobID)
 		return
 	}
+	var raw []byte
+	if job.kick {
+		raw = append(raw, drawerBytes()...)
+	}
+	if job.receipt {
+		receipt, err := w.receiptBytes(ctx, order)
+		if err != nil {
+			w.fail(job, order, err)
+			return
+		}
+		raw = append(raw, receipt...)
+	}
+	target := Target(job.target)
+	err := w.send(target, raw, job.receipt)
+	if err != nil && w.refind(ctx, target, err) {
+		target = w.Target()
+		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET target = ? WHERE id = ?`), string(target), jobID)
+		err = w.send(target, raw, job.receipt)
+	}
+	if err == nil {
+		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = 'printed', printed_at = ?, last_error = '' WHERE id = ?`),
+			time.Now().UTC().Format(time.RFC3339), jobID)
+		return
+	}
+	w.fail(job, order, err)
+}
+
+// fail records a failed attempt: retried up to 5 times, except when a
+// person has to act first (paper, lid, power), which stops it at once.
+func (w *Worker) fail(job jobRow, order *models.Order, err error) {
+	attempts := job.attempts + 1
+	status := models.PrintQueued
+	var hands *HandsOff
+	if attempts >= 5 || errors.As(err, &hands) {
+		status = models.PrintFailed
+	}
+	plain := PlainError(err)
+	w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = ?, attempts = ?, last_error = ? WHERE id = ?`),
+		status, attempts, truncateErr(plain), job.id)
+	log.Printf("[printer] job %d attempt %d failed: %v", job.id, attempts, err)
+	if status == models.PrintFailed && w.OnEvent != nil {
+		ev := Event{Kind: "failed", JobID: job.id, Message: plain}
+		if order != nil {
+			ev.OrderID, ev.OrderNumber = order.ID, order.Number
+		}
+		if !job.receipt {
+			ev.Message = "The cash drawer didn't open. " + plain
+		}
+		w.OnEvent(ev)
+	}
+}
+
+// send writes one job to the printer: check it can print (paper, lid),
+// send, then look again so paper that ran out part way is caught.
+func (w *Worker) send(target Target, raw []byte, checkAfter bool) error {
+	unlock := lockDevice(target)
+	defer unlock()
+	dev, err := target.Open()
+	if err != nil {
+		return err
+	}
+	if st, ok := dev.Status(900 * time.Millisecond); ok && st.Problem() != "" {
+		dev.Close()
+		return &HandsOff{Msg: st.Problem()}
+	}
+	if _, err := dev.Write(raw); err != nil {
+		dev.Close()
+		return err
+	}
+	if checkAfter {
+		if st, ok := dev.Status(1500 * time.Millisecond); ok && st.PaperOut {
+			dev.Close()
+			return &HandsOff{Msg: "The printer ran out of paper while printing."}
+		}
+	}
+	return dev.Close()
+}
+
+// receiptBytes renders the order as ESC/POS.
+func (w *Worker) receiptBytes(ctx context.Context, order *models.Order) ([]byte, error) {
 	data := BuildReceiptData(order,
 		w.settings.GetString("store_name", "My Store"),
 		w.settings.Get("store_address"),
@@ -174,7 +352,7 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 			}
 			select {
 			case <-ctx.Done():
-				return
+				return nil, ctx.Err()
 			case <-time.After(500 * time.Millisecond):
 			}
 		}
@@ -194,7 +372,7 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 	}
 	// Gift-card codes minted by this sale — the printed slip is the
 	// customer's copy of the value, same as the branded image.
-	if rows, err := w.db.Query(`SELECT code FROM gift_cards WHERE order_id = ? ORDER BY id`, order.ID); err == nil {
+	if rows, err := w.db.Query(w.db.Rebind(`SELECT code FROM gift_cards WHERE order_id = ? ORDER BY id`), order.ID); err == nil {
 		for rows.Next() {
 			var code string
 			if rows.Scan(&code) == nil {
@@ -203,63 +381,130 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 		}
 		rows.Close()
 	}
-	width := w.settings.GetInt("printer_width", 80)
-	cols := 48
-	if width <= 58 {
-		cols = 32
-	}
+	cols, dots := w.paper()
 	if w.settings.GetBool("receipt_logo", true) {
-		dots := 576
-		if cols <= 32 {
-			dots = 384
-		}
 		data.Logo = loadLogo(dots)
 	}
-	raw, err := Render(data, cols)
+	return Render(data, cols)
+}
+
+// paper returns the columns and dot width for the paper in use.
+func (w *Worker) paper() (cols, dots int) {
+	if w.settings.GetInt("printer_width", 80) <= 58 {
+		return 32, 384
+	}
+	return 48, 576
+}
+
+// drawerBytes is the ESC/POS drawer pulse (pin 0, 50 ms on, 500 ms off).
+func drawerBytes() []byte {
+	var buf bytes.Buffer
+	e := escpos.New(&buf)
+	e.KickDrawer(0, 25, 250)
+	e.Print()
+	return buf.Bytes()
+}
+
+// refind: a network printer that stopped answering may just have a new
+// address from the router (after a power cut). When the shop allows it,
+// look on the network once (at most every 5 minutes); if exactly one
+// receipt printer answers, switch to it and say so.
+func (w *Worker) refind(ctx context.Context, target Target, err error) bool {
+	sp, perr := target.Parse()
+	if perr != nil || sp.Kind != KindNetwork || !isUnreachable(err) {
+		return false
+	}
+	store := w.targetStore()
+	if !store.GetBool("printer_auto_find", true) {
+		return false
+	}
+	w.findMu.Lock()
+	defer w.findMu.Unlock()
+	if time.Since(w.lastFind) < 5*time.Minute {
+		return false
+	}
+	w.lastFind = time.Now()
+	_, port, _ := net.SplitHostPort(sp.Addr)
+	p, _ := strconv.Atoi(port)
+	sctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	found := scanNetwork(sctx, p, 450*time.Millisecond)
+	if len(found) != 1 || found[0].Target == string(target) {
+		return false
+	}
+	if err := store.Set("printer_target", found[0].Target); err != nil {
+		return false
+	}
+	newAddr := strings.TrimPrefix(found[0].Target, "tcp://")
+	log.Printf("[printer] %s stopped answering; switched to the only printer found, %s", sp.Addr, newAddr)
+	if w.OnEvent != nil {
+		w.OnEvent(Event{Kind: "moved", Message: "The receipt printer got a new network address (" + newAddr + "). LedgerPOS found it and now prints there."})
+	}
+	return true
+}
+
+// scanNetwork is ScanNetwork, swappable in tests.
+var scanNetwork = ScanNetwork
+
+func isUnreachable(err error) bool {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	var oe *net.OpError
+	return errors.As(err, &oe) && oe.Op == "dial"
+}
+
+// PlainError turns a printing error into words a shop owner understands.
+func PlainError(err error) string {
 	if err == nil {
-		var wc io.WriteCloser
-		wc, err = Target(job.target).Open()
-		if err == nil {
-			_, err = wc.Write(raw)
-			if cerr := wc.Close(); err == nil {
-				err = cerr
-			}
-		}
+		return ""
 	}
-	if err == nil {
-		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = 'printed', printed_at = ?, last_error = '' WHERE id = ?`),
-			time.Now().UTC().Format(time.RFC3339), jobID)
-		return
+	var hands *HandsOff
+	if errors.As(err, &hands) {
+		return hands.Msg
 	}
-	// Failure path: retry with backoff, park after 5 attempts.
-	attempts := job.attempts + 1
-	status := models.PrintQueued
-	if attempts >= 5 {
-		status = models.PrintFailed
+	if errors.Is(err, ErrNoPrinter) || errors.Is(err, errNoTarget) {
+		return "No receipt printer is set up yet. Choose one in Settings, Printer."
 	}
-	w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = ?, attempts = ?, last_error = ? WHERE id = ?`),
-		status, attempts, truncateErr(err.Error()), jobID)
-	log.Printf("[printer] job %d attempt %d failed: %v", jobID, attempts, err)
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "unsupported printer target") || strings.Contains(msg, "invalid printer target"):
+		return "The printer address isn't right. Choose the printer again in Settings, Printer."
+	case strings.Contains(msg, "windows has no printer named"):
+		return "Windows doesn't have this printer any more. Choose it again in Settings, Printer."
+	case strings.Contains(msg, "access is denied") || strings.Contains(msg, "permission denied") || strings.Contains(msg, "busy"):
+		return "Another program is using the printer. Close it, then try again."
+	case strings.Contains(msg, "cannot find the file") || strings.Contains(msg, "no such file") || strings.Contains(msg, "no such device"):
+		return "The printer isn't plugged in or switched on."
+	case strings.Contains(msg, "refused"):
+		return "The printer didn't accept the connection. Check that it's switched on, then try again."
+	case strings.Contains(msg, "timeout") || strings.Contains(msg, "time limit") || strings.Contains(msg, "no route") || strings.Contains(msg, "unreachable") || strings.Contains(msg, "i/o timeout"):
+		return "The printer didn't answer. Check it's switched on and on the same WiFi or cable as this till."
+	case strings.Contains(msg, "only be used on a windows till") || strings.Contains(msg, "not supported on this computer"):
+		return "This kind of printer can't be used on this computer."
+	}
+	return "The receipt couldn't be printed. Check the printer is on, then try again."
 }
 
 type jobRow struct {
 	id       int64
 	target   string
 	attempts int
+	receipt  bool
+	kick     bool
 }
 
 func (w *Worker) loadJob(jobID int64) (jobRow, *models.Order, bool) {
 	var j jobRow
-	err := w.db.QueryRow(`SELECT id, COALESCE(target,''), attempts FROM print_jobs WHERE id = ?`, jobID).
-		Scan(&j.id, &j.target, &j.attempts)
+	var orderID int64
+	var receipt, kick int
+	err := w.db.QueryRow(w.db.Rebind(`SELECT id, COALESCE(target,''), attempts, order_id, COALESCE(receipt,1), COALESCE(kick,0) FROM print_jobs WHERE id = ?`), jobID).
+		Scan(&j.id, &j.target, &j.attempts, &orderID, &receipt, &kick)
 	if err != nil {
 		return j, nil, false
 	}
-	// Reuse the services loader without an import cycle: minimal inline scan.
-	var orderID int64
-	if err := w.db.QueryRow(`SELECT order_id FROM print_jobs WHERE id = ?`, jobID).Scan(&orderID); err != nil {
-		return j, nil, false
-	}
+	j.receipt, j.kick = receipt != 0, kick != 0
 	order, err := w.loadOrder(orderID)
 	if err != nil {
 		return j, nil, false
@@ -328,68 +573,79 @@ func (w *Worker) loadOrder(orderID int64) (*models.Order, error) {
 	return &o, nil
 }
 
-// TestPrint renders a minimal receipt to the configured target.
-func (w *Worker) TestPrint() error {
-	target := w.settings.Get("printer_target")
-	t := Target(target)
+// TestPrint prints a short test receipt on the printer in use, or on
+// the given target when one is passed (trying a printer before saving).
+func (w *Worker) TestPrint(try ...Target) error {
+	t := w.Target()
+	if len(try) > 0 && try[0].Enabled() {
+		t = try[0]
+	}
 	if !t.Enabled() {
-		return fmt.Errorf("no printer target configured")
+		return ErrNoPrinter
 	}
-	wc, err := t.Open()
-	if err != nil {
-		return err
+	if !t.Valid() {
+		return fmt.Errorf("invalid printer target %q", t)
 	}
-	defer wc.Close()
+	cols, dots := w.paper()
 	items := []models.OrderItem{{ID: 1, ProductID: 0, Name: "Test item", QtyMilli: 1000, UnitPriceCents: 100, LineTotalCents: 100}}
 	var logo image.Image
 	if w.settings.GetBool("receipt_logo", true) {
-		logo = loadLogo(576)
+		logo = loadLogo(dots) // v1.17: 384 dots on 58 mm paper (was always 576)
 	}
 	data := ReceiptData{
 		StoreName:   w.settings.GetString("store_name", "My Store"),
 		Logo:        logo,
 		Footer:      w.settings.Get("receipt_footer"),
 		OrderNumber: "TEST",
-		When:        time.Now().Format("2006-01-02 15:04"),
+		When:        time.Now().Format("02/01/2006 15:04"),
 		Items:       items, SubtotalCents: 100, TaxCents: 0, TotalCents: 100,
 		Currency: w.settings.GetString("currency_symbol", "KES"),
-		PayLines: []string{"Printer test page"},
-	}
-	cols := 48
-	if w.settings.GetInt("printer_width", 80) <= 58 {
-		cols = 32
+		PayLines: []string{"Printer test page", "If you can read this, printing works."},
 	}
 	raw, err := Render(data, cols)
 	if err != nil {
 		return err
 	}
-	_, err = wc.Write(raw)
-	return err
+	return w.send(t, raw, true)
 }
 
-// Kick pulses the cash drawer on the configured target (pin 0, 50ms on,
-// 500ms off). No job row — fire-and-forget like a test page.
+// Kick opens the cash drawer on the printer in use (Settings button).
 func (w *Worker) Kick() error {
-	target := w.settings.Get("printer_target")
-	t := Target(target)
+	t := w.Target()
 	if !t.Enabled() {
-		return fmt.Errorf("no printer target configured")
+		return ErrNoPrinter
 	}
-	wc, err := t.Open()
-	if err != nil {
-		return err
+	return w.send(t, drawerBytes(), false)
+}
+
+// Status is the printer line the Settings screen shows.
+type Status struct {
+	Target      string `json:"target"`
+	Name        string `json:"name"`
+	Ready       bool   `json:"ready"`
+	Borrowed    bool   `json:"borrowed"` // printing on the till's first shop's printer
+	LastStatus  string `json:"lastStatus"`
+	LastAt      string `json:"lastAt"`
+	LastError   string `json:"lastError"`
+	LastOrderNo string `json:"lastOrderNumber"`
+	Waiting     int    `json:"waiting"`
+}
+
+// Summary describes the printer and how the last receipt went.
+func (w *Worker) Summary() Status {
+	t := w.Target()
+	st := Status{Target: string(t), Name: t.Describe(), Ready: t.Enabled() && t.Valid()}
+	st.Borrowed = t.Enabled() && !Target(w.settings.Get("printer_target")).Enabled()
+	_ = w.db.QueryRow(`SELECT COUNT(*) FROM print_jobs WHERE status IN ('queued','printing')`).Scan(&st.Waiting)
+	if jobs := w.ListJobs(1); len(jobs) == 1 {
+		j := jobs[0]
+		st.LastStatus, st.LastError, st.LastOrderNo = j.Status, j.LastError, j.OrderNumber
+		st.LastAt = j.PrintedAt
+		if st.LastAt == "" {
+			st.LastAt = j.CreatedAt
+		}
 	}
-	defer wc.Close()
-	var buf bytes.Buffer
-	e := escpos.New(&buf)
-	if _, err := e.KickDrawer(0, 25, 250); err != nil {
-		return err
-	}
-	if err := e.Print(); err != nil {
-		return err
-	}
-	_, err = wc.Write(buf.Bytes())
-	return err
+	return st
 }
 
 // ListJobs returns recent print jobs (admin diagnostics).

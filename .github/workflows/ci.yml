@@ -116,6 +116,38 @@ jobs:
           npm audit --omit=dev --audit-level=high
           npm test
 
+  # v1.17: printing on real Windows. Installs a test receipt printer
+  # ("Generic / Text Only" driver on a port that writes to a file) and
+  # checks that Find printers lists it, that a receipt goes through the
+  # Windows print queue byte for byte (RAW), that a removed printer gives a
+  # plain answer, and that device-path tricks are refused.
+  windows-printing:
+    name: windows printing
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Placeholder embed dir
+        shell: bash
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+      - name: Install a test receipt printer
+        shell: pwsh
+        run: |
+          Start-Service Spooler -ErrorAction SilentlyContinue
+          $out = Join-Path $env:RUNNER_TEMP "receipt-out.bin"
+          try { Add-PrinterDriver -Name "Generic / Text Only" -ErrorAction Stop } catch { Write-Host "driver: $_" }
+          Add-PrinterPort -Name $out
+          Add-Printer -Name "POS-80 Test" -DriverName "Generic / Text Only" -PortName $out
+          Get-Printer | Format-Table Name, DriverName, PortName
+          "LEDGERPOS_TEST_PRINTER=POS-80 Test" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LEDGERPOS_TEST_PRINTER_FILE=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: go vet (windows)
+        run: go vet ./internal/printer/ ./internal/handlers/ .
+      - name: printer tests on Windows
+        run: go test ./internal/printer/ ./internal/escpos/ -count=1 -v -run "Windows|V117|Target|Render|Sanitize"
+
   deploy:
     name: build + deploy site + verify live
     # Never ship a build whose tests failed, and never deploy a branch:

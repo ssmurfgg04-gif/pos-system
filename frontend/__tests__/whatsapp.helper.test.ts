@@ -74,3 +74,26 @@ describe('openWhatsAppChat', () => {
     expect(open).toHaveBeenCalledWith('https://wa.me/?text=Thank%20you!')
   })
 })
+
+describe('v1.17 number checks', () => {
+  test('+254 0712… and 00254… normalize too', async () => {
+    const { waDigits } = await import('../src/lib/whatsapp')
+    expect(waDigits('+254 0712 345 678')).toBe('254712345678')
+    expect(waDigits('00254712345678')).toBe('254712345678')
+    expect(waDigits('0110 123 456')).toBe('254110123456')
+  })
+  test('only whole numbers WhatsApp can open count as valid', async () => {
+    const { waDigits, waValid } = await import('../src/lib/whatsapp')
+    expect(waValid(waDigits('0712 345 678'))).toBe(true)
+    expect(waValid(waDigits('0110 123 456'))).toBe(true)
+    expect(waValid(waDigits('0712 345 67'))).toBe(false)
+    expect(waValid(waDigits('0812 345 678'))).toBe(false) // not a Kenyan mobile
+    expect(waValid('447911123456')).toBe(true) // UK number in international form
+    expect(waValid('')).toBe(false)
+  })
+  test('numbers read back the Kenyan way', async () => {
+    const { waDisplay } = await import('../src/lib/whatsapp')
+    expect(waDisplay('254712345678')).toBe('0712 345 678')
+    expect(waDisplay('447911123456')).toBe('+447911123456')
+  })
+})

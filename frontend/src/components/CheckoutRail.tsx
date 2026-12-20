@@ -26,7 +26,7 @@ import { useApproval } from './ApprovalPrompt'
 import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
 import { LaybyModal } from './LaybyModal'
 import { ReceiptModal } from './Receipt'
-import { shareReceiptWhatsapp } from '../lib/receipt-share'
+import { WhatsAppSend } from './WhatsAppSend'
 import { toast } from '../stores/toasts'
 import { enqueue, newClientUuid, isMpesaCode, offlineTabOwedCents } from '../offline/queue'
 import { offlineTabCap, offlineTabProblem, rememberOfflineTabCap, rosterSearch, saveRoster } from '../offline/tabs'
@@ -34,7 +34,7 @@ import { holdLocally, isNetworkError } from '../offline/held'
 import { useNet } from '../offline/heartbeat'
 import { PAID_HOLD_MS, openCustomerDisplay, publishDisplay, railDisplayState } from '../lib/customerDisplay'
 import { withBase } from '../lib/router'
-import { ShoppingCart, Smartphone, Banknote, BookUser, Wallet, X, Minus, Plus, Check, AlertTriangle, RotateCcw, Ban, Star, SplitSquareHorizontal, Pause, Archive, Trash2, Share2, BadgePercent, MonitorSmartphone, ChevronLeft } from 'lucide-react'
+import { ShoppingCart, Smartphone, Banknote, BookUser, Wallet, X, Minus, Plus, Check, AlertTriangle, RotateCcw, Ban, Star, SplitSquareHorizontal, Pause, Archive, Trash2, BadgePercent, MonitorSmartphone, ChevronLeft } from 'lucide-react'
 
 type Method = 'mpesa' | 'cash' | 'tab' | 'credit'
 type StkStage = 'sending' | 'sent' | 'waiting' | 'slow' | 'paid' | 'failed'
@@ -1483,34 +1483,9 @@ function PaymentPanel({
   const [localPhone, setLocalPhone] = useState(phone)
   useEffect(() => { setLocalPhone(phone) }, [phone])
   const lastPayment = order.payments?.[order.payments.length - 1]
-  // v1.6.1: Share on WhatsApp sits DIRECTLY on the paid screen — on a
-  // desktop PC the cashier should not have to open the receipt modal to
-  // find it. Same decision tree as the modal's button (server queue →
-  // native share → whatsapp:// app hop → wa.me web).
-  const [waBusy, setWaBusy] = useState(false)
-  const [waDone, setWaDone] = useState(false)
-  const sharePaidReceipt = async () => {
-    if (!order || waBusy) return
-    setWaBusy(true)
-    try {
-      const r = await shareReceiptWhatsapp(order, branding.store_name || 'Store')
-      if (r.kind === 'cancelled') return
-      setWaDone(true)
-      if (r.kind === 'queued') {
-        toast.success('Receipt on its way', `The receipt goes to ${r.phone} on WhatsApp. If it does not arrive, check Settings → WhatsApp.`)
-      } else if (r.kind === 'shared') {
-        toast.success('Shared', 'The receipt image went to WhatsApp.')
-      } else {
-        toast.info('WhatsApp opened', r.clipboardOk
-          ? 'Press Ctrl+V to paste the receipt into the chat, then Enter.'
-          : 'The receipt saved to Downloads. Drag it into the chat, then press Enter.')
-      }
-    } catch (e) {
-      toast.error('Could not share', e instanceof Error ? e.message : 'Open View receipt → Share via WhatsApp instead.')
-    } finally {
-      setWaBusy(false)
-    }
-  }
+  // v1.6.1: sending the receipt on WhatsApp sits DIRECTLY on the paid
+  // screen. v1.17: as a panel that shows the customer's number first
+  // (WhatsAppSend), so the chat opens on them.
 
   // STK progress steps, the cashier should SEE the journey, not guess:
   // Initiating → Prompt sent → Waiting for PIN → Result (paid/failed).
@@ -1576,6 +1551,7 @@ function PaymentPanel({
             </div>
           </div>
         )}
+        {paid && <WhatsAppSend order={order} store={branding.store_name || 'Store'} compact />}
 
         {/* Void (pending orders only) */}
         {!paid && voiding && (
@@ -1592,10 +1568,6 @@ function PaymentPanel({
           <>
             <Button variant="primary" size="lg" className="w-full" onClick={onNewSale}>
               Start a new sale
-            </Button>
-            <Button variant="secondary" className="w-full" disabled={waBusy} onClick={sharePaidReceipt}>
-              {waDone ? <Check size={15} strokeWidth={2.5} aria-hidden /> : <Share2 size={15} strokeWidth={2.25} aria-hidden />}
-              {waBusy ? 'Preparing…' : waDone ? 'Receipt shared. Share again' : 'Share on WhatsApp'}
             </Button>
             <Button variant="ghost" className="w-full" onClick={onReceipt}>
               View receipt

@@ -14,19 +14,32 @@
 // leg (POST /api/v1/whatsapp-open) launches the installed WhatsApp app
 // with the customer's chat + caption preloaded; browser-only boxes fall
 // back to the whatsapp:// deep link (wa.me/WhatsApp-Web last resort).
-// A secondary "Send image…" keeps the one-tap Web Share where it works.
+//
+// v1.17: Print goes to the shop's receipt printer; WhatsApp sending moved
+// to WhatsAppSend, which shows and checks the customer's number first so
+// the chat opens on them (it used to open WhatsApp on no chat).
 
-import { Branding, Order, api, blob } from '../lib/api'
+import { ApiError, Branding, Order, api } from '../lib/api'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { itemQtyLabel } from '../lib/packs'
-import { openWhatsAppChat } from '../lib/whatsapp'
 import { toast } from '../stores/toasts'
 import { Button, Modal } from './ui'
 import { EtimsReceiptBlock } from './EtimsReceiptBlock'
-import { Check, ImageDown, Printer, Share2 } from 'lucide-react'
+import { WhatsAppSend } from './WhatsAppSend'
+import { Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { errText } from '../lib/errors'
+
+// v1.17: the Print button prints on the shop's receipt printer (the same
+// queue as the automatic receipt). The Windows print window is the
+// fallback when no receipt printer is set up, and a second button for
+// printing on another printer (an A4 office printer, say).
+export function browserPrintReceipt(): void {
+  document.body.classList.add('printing-receipt')
+  window.print()
+  window.setTimeout(() => document.body.classList.remove('printing-receipt'), 400)
+}
 
 export function ReceiptModal({ order: given, branding, open, onClose }: {
   order: Order
@@ -34,8 +47,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
   open: boolean
   onClose: () => void
 }) {
-  const [shareState, setShareState] = useState<'idle' | 'working' | 'saved' | 'queued'>('idle')
-  const [shareError, setShareError] = useState('')
+  const [printing, setPrinting] = useState(false)
   // v1.10: the receipt always shows the LATEST copy of the sale, so a KRA
   // eTIMS signature that arrived after the list loaded is printed too.
   const [fresh, setFresh] = useState<Order | null>(null)
@@ -70,118 +82,21 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
     0,
   )
 
-  const caption = () => {
-    const first = (order.customerName || '').trim().split(/\s+/)[0]
-    const base = `Thank you for shopping with ${store}. We're glad you chose us.`
-    return first ? `Hi ${first}! ${base}` : base
-  }
-  // wa.me needs full international form (2547…). A stored 07… number
-  // produced an invalid click-to-chat link — normalize like the server
-  // does for automatic sends (services/whatsapp.go normalizeWhatsappPhone).
-  const customerDigits = (): string => {
-    // v1.12: the customer's saved number first (a cash sale has no payer phone)
-    const p = (order.payments ?? []).find((x) => (x.phone || '').replace(/\D/g, '').length >= 9)
-    let d = (order.customerPhone || p?.phone || '').replace(/\D/g, '')
-    if (d.startsWith('0')) d = '254' + d.slice(1)
-    else if (d.startsWith('7') || d.startsWith('1')) d = '254' + d
-    return d
-  }
-  // The cashier must SEE who is about to receive payment proof.
-  const shareTarget = customerDigits()
-
-  // v1.6.2: save the branded PNG to the device (WhatsApp cannot receive a
-  // file over a link — the cashier attaches this in the chat), then open
-  // the customer's chat with the caption typed.
-  const saveReceiptImage = async (): Promise<Blob> => {
-    const b = await blob(`/api/v1/orders/${order.id}/receipt-image`)
-    const url = URL.createObjectURL(b)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `receipt-${order.number}.png`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 8000)
-    // Also on the clipboard so Ctrl+V / long-press Paste drops it in the chat.
+  const printReceipt = async () => {
+    if (printing) return
+    setPrinting(true)
     try {
-      if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })])
-      }
-    } catch { /* clipboard blocked — the downloaded file is the attach path */ }
-    return b
-  }
-
-  const shareWhatsapp = async () => {
-    setShareState('working')
-    setShareError('')
-    try {
-      // v1.13 SAVE & SEND: no server queue, no share sheet. Save the
-      // branded image (Downloads + clipboard), then open WhatsApp straight
-      // on the customer's number — the cashier pastes/attaches and sends.
-      await saveReceiptImage()
-      const digits = customerDigits()
-      // v1.6.2 HOST leg: the Go process on the till hands whatsapp:// to
-      // the OS — WhatsApp Desktop / the mobile app opens with the chat to
-      // the customer + thank-you preloaded. This is the leg that works
-      // inside the WebView2 app window, where in-page window.open and
-      // custom-protocol navigation go nowhere (the customer complaint).
-      try {
-        const r = await api.post<{ opened: boolean; remote?: boolean }>(`/api/v1/whatsapp-open`, { phone: digits, text: caption() })
-        if (r.opened) {
-          setShareState('saved')
-          toast.success('WhatsApp opened', digits ? `Chat to ${digits} is open. Paste (Ctrl+V) or attach the saved receipt, then send.` : 'Pick the chat, attach the saved receipt image and send.')
-          return
-        }
-        // v1.12: opened=false is never a dead end. A cashier PC using the
-        // POS over the shop network (remote) opens WhatsApp on its own
-        // screen below; a till without WhatsApp Desktop gets WhatsApp Web.
-      } catch {
-        /* browser-only mode or an older server — deep-link below */
-      }
-      // BROWSER leg: deep-link the installed app (contact preloaded); if
-      // nothing took focus the helper falls back to wa.me (WhatsApp Web)
-      // after ~2s — never a share sheet, never a dead click.
-      openWhatsAppChat(digits, caption())
-      setShareState('saved')
+      await api.post(`/api/v1/orders/${order.id}/print`)
+      toast.success('Sent to the receipt printer', `Receipt ${order.number}`)
     } catch (e) {
-      // The cashier cancelling the share sheet is normal, not an error.
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        setShareState('idle')
-        return
+      if (e instanceof ApiError && e.status === 409) {
+        // No receipt printer on this till: the Windows print window.
+        browserPrintReceipt()
+      } else {
+        toast.error("The receipt didn't print", errText(e, 'Check the printer is on, then try again.'))
       }
-      setShareState('idle')
-      setShareError(errText(e, 'Could not prepare the receipt image'))
-    }
-  }
-
-  // Secondary, kept from v1.6.0: where the browser supports file sharing
-  // (Android, some desktops) the image rides the Web Share sheet into the
-  // chat in one tap — contact chosen there. Primary button stays the
-  // app-opening, contact-first path.
-  const shareImageSheet = async () => {
-    setShareState('working')
-    setShareError('')
-    try {
-      const b = await saveReceiptImage()
-      const file = new File([b], `receipt-${order.number}.png`, { type: 'image/png' })
-      const nav = navigator as Navigator & {
-        canShare?: (d: ShareData) => boolean
-        share?: (d: ShareData) => Promise<void>
-      }
-      if (nav.share && nav.canShare?.({ files: [file] })) {
-        await nav.share({ files: [file], text: caption() })
-        setShareState('idle')
-        return
-      }
-      // No file-share support after all → the primary path.
-      await shareWhatsapp()
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') {
-        setShareState('idle')
-        return
-      }
-      setShareState('idle')
-      setShareError(errText(e, 'Could not prepare the receipt image'))
+    } finally {
+      setPrinting(false)
     }
   }
 
@@ -193,41 +108,25 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       size="sm"
       footer={
         <>
-          <Button variant="primary" onClick={() => {
-            document.body.classList.add('printing-receipt')
-            window.print()
-            window.setTimeout(() => document.body.classList.remove('printing-receipt'), 400)
-          }}>
+          <Button variant="primary" disabled={printing} onClick={() => void printReceipt()}>
             <Printer size={16} strokeWidth={2.25} aria-hidden />
-            Print
+            {printing ? 'Printing…' : 'Print receipt'}
           </Button>
-          <Button variant="primary" disabled={shareState === 'working'} onClick={shareWhatsapp}>
-            {shareState === 'queued' ? <Check size={16} strokeWidth={2.25} aria-hidden /> : <Share2 size={16} strokeWidth={2.25} aria-hidden />}
-            {shareState === 'working' ? 'Preparing…'
-              : shareState === 'queued' ? `Image queued to ${shareTarget || 'the customer'} on WhatsApp`
-              : shareState === 'saved' ? (shareTarget ? `Image saved. WhatsApp opened for ${shareTarget}: attach and send` : 'Image saved. Attach it in the chat')
-              : 'Share via WhatsApp'}
+          <Button variant="ghost" onClick={browserPrintReceipt} title="Opens the print window, to print on another printer or save as PDF">
+            Print on another printer
           </Button>
-          {typeof navigator.share === 'function' && (
-            <Button variant="secondary" disabled={shareState === 'working'} onClick={shareImageSheet} title="Your phone's share menu sends the image itself. Pick WhatsApp there, then the contact.">
-              <ImageDown size={16} strokeWidth={2.25} aria-hidden />
-              Send image…
-            </Button>
-          )}
         </>
       }
     >
-      {shareError && (
-        <p className="mb-2 rounded-input border bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text border-danger-text/30">
-          {shareError}
-        </p>
-      )}
       {changeDue > 0 && (
         <div className="mb-3 rounded-input border border-paid-text/30 bg-paid-bg px-4 py-3 flex items-baseline justify-between print:hidden" role="status">
           <span className="text-base font-semibold text-paid-text">Change to give</span>
           <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
         </div>
       )}
+      <div className="mb-3">
+        <WhatsAppSend order={order} store={store} />
+      </div>
       <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
           <p className="font-semibold text-base uppercase tracking-wide">{store}</p>
