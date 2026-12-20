@@ -75,7 +75,7 @@ jobs:
           DIAG: "1"
           DIAG_DB: ${{ runner.temp }}/main/pos.db
           DIAG_LOGO: ${{ runner.temp }}/logo.png
-        run: npx playwright test || true
+        run: npx playwright test specs/00-firstrun.spec.ts specs/05-diag-setup.spec.ts specs/31-diag-more.spec.ts || true
       - name: Paper receipts to pictures
         if: always()
         run: |
