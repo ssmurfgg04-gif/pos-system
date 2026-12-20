@@ -11,6 +11,7 @@ import { useAuth } from '../stores/auth'
 import { formatMoney } from '../lib/money'
 import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { Users as UsersIcon, LayoutDashboard, ChevronDown, ChevronUp } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 
@@ -95,7 +96,12 @@ export function Users() {
   useEffect(() => { load() }, [])
 
   const deactivate = async (u: User) => {
-    if (!confirm(`Deactivate ${u.fullName || u.username}? They won't be able to sign in.`)) return
+    if (!(await askConfirm({
+      title: `Deactivate ${u.fullName || u.username}?`,
+      body: "They won't be able to sign in.",
+      confirmLabel: 'Deactivate',
+      danger: true,
+    }))) return
     try {
       await api.del(`/api/v1/users/${u.id}`)
       toast.success('User deactivated', u.username)
@@ -106,7 +112,12 @@ export function Users() {
   }
 
   const remove = async (u: User) => {
-    if (!confirm(`Remove ${u.fullName || u.username} from the team? They can't sign in and drop off this list. Their past sales stay on record.`)) return
+    if (!(await askConfirm({
+      title: `Remove ${u.fullName || u.username} from the team?`,
+      body: "They can't sign in and drop off this list. Their past sales stay on record.",
+      confirmLabel: 'Remove',
+      danger: true,
+    }))) return
     try {
       await api.post(`/api/v1/users/${u.id}/remove`, {})
       toast.success('Removed from the team', u.username)
@@ -262,7 +273,7 @@ export function Users() {
                           variant="ghost"
                           className="text-danger-text"
                           onClick={async () => {
-                            if (!confirm(`Delete role ${r.name}?`)) return
+                            if (!(await askConfirm({ title: `Delete the ${r.name} role?`, confirmLabel: 'Delete', danger: true }))) return
                             try {
                               await api.del(`/api/v1/roles/${r.id}`)
                               toast.success('Role deleted')

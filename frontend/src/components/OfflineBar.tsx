@@ -11,6 +11,7 @@ import { drainQueue, removeFromQueue, clearNeedsAttention, type QueuedCheckout }
 import { useT } from '../lib/i18n'
 import { formatMoney } from '../lib/money'
 import { Modal, Button } from './ui'
+import { askConfirm } from '../stores/dialogs'
 
 export function OfflineBar() {
   const { online, pending, attention } = useNet()
@@ -92,7 +93,7 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
               size="sm"
               variant="secondary"
               onClick={async () => {
-                if (!window.confirm(tr('queue.removeConfirm'))) return
+                if (!(await askConfirm({ title: tr('queue.removeTitle'), body: tr('queue.removeConfirm'), confirmLabel: tr('queue.remove'), danger: true }))) return
                 await removeFromQueue(q.clientUuid)
                 await reload()
               }}

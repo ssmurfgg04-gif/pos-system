@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, Product } from '../lib/api'
 import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { ArrowRightLeft, PackageCheck, Plus, Send, Trash2, Undo2, WifiOff } from 'lucide-react'
 import { Transfer, TransferList, qty } from '../lib/v112'
 
@@ -41,7 +42,13 @@ export function Transfers() {
   useEffect(() => { load() }, [])
 
   const cancel = async (t: Transfer) => {
-    if (!window.confirm(`Cancel the transfer to ${t.toName || t.toTeam}? The goods go back on this shop's shelf.`)) return
+    if (!(await askConfirm({
+      title: `Cancel the transfer to ${t.toName || t.toTeam}?`,
+      body: "The goods go back on this shop's shelf.",
+      confirmLabel: 'Cancel transfer',
+      cancelLabel: 'Keep it',
+      danger: true,
+    }))) return
     try {
       await api.post('/api/v1/transfers/cancel', { clientRef: t.clientRef, toTeam: t.toTeam })
       toast.success('Cancelled', 'The stock is back on the shelf.')

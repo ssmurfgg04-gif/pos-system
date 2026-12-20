@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { LedgerTill, isAndroidApp, oemBatteryTips, type TillState } from '../lib/androidTill'
+import { askConfirm } from '../stores/dialogs'
 
 export function AndroidTillPanel() {
   const [st, setSt] = useState<TillState | null>(null)
@@ -23,7 +24,9 @@ export function AndroidTillPanel() {
       <div className={row}>
         <span>{standalone ? 'This phone is the till' : 'Connected to a till on the WiFi'}</span>
         <button className={b} type="button" onClick={async () => {
-          if (!window.confirm(standalone ? 'Switch to using a till on the WiFi? Sales already on this phone stay on it.' : 'Make this phone the till?')) return
+          if (!(await askConfirm(standalone
+            ? { title: 'Use a till on the WiFi?', body: 'This phone will connect to a till on the WiFi. Sales already on this phone stay on it.', confirmLabel: 'Switch' }
+            : { title: 'Make this phone the till?', body: 'This phone will run the till itself.', confirmLabel: 'Make it the till' }))) return
           await LedgerTill.setMode({ mode: standalone ? 'terminal' : 'standalone' })
           localStorage.removeItem('ledgerpos_server_url')
           window.location.reload()

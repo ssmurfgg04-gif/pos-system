@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spinner, StatusPill, Table, Textarea } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { Megaphone, Pause, Play, Plus, Send, Settings2, UserX, X } from 'lucide-react'
 import { PromoAudience, PromoCampaign, PromoRecipient, PromoSegment } from '../lib/v112'
 
@@ -169,8 +170,18 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
     return () => clearInterval(t)
   }, [c?.status])
   const act = async (action: 'start' | 'pause' | 'resume' | 'cancel') => {
-    if (action === 'start' && c && !window.confirm(`Send "${c.name}" to ${c.total} customer(s) now?`)) return
-    if (action === 'cancel' && !window.confirm('Cancel? Messages not sent yet will not go.')) return
+    if (action === 'start' && c && !(await askConfirm({
+      title: `Send "${c.name}" now?`,
+      body: `It goes to ${c.total} customer(s).`,
+      confirmLabel: 'Send now',
+    }))) return
+    if (action === 'cancel' && !(await askConfirm({
+      title: 'Cancel this promotion?',
+      body: 'Messages not sent yet will not go.',
+      confirmLabel: 'Cancel promotion',
+      cancelLabel: 'Keep sending',
+      danger: true,
+    }))) return
     setBusy(true)
     try {
       setC(await api.post<PromoCampaign>(`/api/v1/promotions/${id}/${action}`))
