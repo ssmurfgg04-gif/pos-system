@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "ok": true,
+  "body": [
+    {
+      "id": 1,
+      "number": "LB00001",
+      "customerId": 2,
+      "customerName": "Achieng Odhiambo",
+      "status": "OPEN",
+      "totalCents": 120000,
+      "paidCents": 24000,
+      "balanceCents": 96000,
+      "dueDate": "",
+      "note": "",
+      "orderId": 0,
+      "orderNumber": "",
+      "createdByName": "System Admin",
+      "createdAt": "2026-12-20T10:38:22.010Z",
+      "closedAt": "",
+      "cancelReason": "",
+      "keptCents": 0,
+      "overdue": false,
+      "items": null,
+      "payments": null
+    }
+  ]
+}
