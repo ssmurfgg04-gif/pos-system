@@ -7,6 +7,16 @@ import { reconnectWs } from '../ws/client'
 import { toast } from '../stores/toasts'
 import { api, backendMode, setToken } from '../lib/api'
 import { ShieldCheck, User, Palette, KeyRound, LifeBuoy, LogIn, Store, Users, Hash } from 'lucide-react'
+import { BrandMark } from '../components/BrandMark'
+import { firstName, shopName, signInGreeting } from '../lib/brand'
+import { errText } from '../lib/errors'
+
+/** "Welcome, Asha" on someone's first sign-in on this till, "Welcome back, Asha" after. */
+function greet(fallbackName: string): string {
+  const u = useAuth.getState().user
+  const name = firstName(u?.fullName) || u?.username || fallbackName
+  return u ? `${signInGreeting(u)}, ${name}` : 'Signed in'
+}
 
 const DEMO_ACCOUNTS = [
   { username: 'admin', password: '0000', label: 'Admin', hint: 'Full control, settings, stock, KRA reports', icon: ShieldCheck },
@@ -67,7 +77,7 @@ export function Login() {
     setError('')
     try {
       await login(username.trim(), password, shopPick ? shopPick.id : undefined)
-      toast.success(`Welcome back, ${username.trim()}`)
+      toast.success(greet(username.trim()))
       land()
     } catch (err: any) {
       if (err?.status === 409 && err?.body?.needsShop && Array.isArray(err.body.shops) && err.body.shops.length) {
@@ -76,7 +86,7 @@ export function Login() {
         setShopPick({ shops: err.body.shops, id: err.body.shops[0]?.id ?? '' })
         setError('')
       } else {
-        setError(err?.message || 'Login failed')
+        setError(errText(err, 'Sign-in failed. Check your username and password.'))
       }
     } finally {
       setBusy(false)
@@ -89,10 +99,10 @@ export function Login() {
     setError('')
     try {
       await login(u, p)
-      toast.success(`Welcome back, ${u}`)
+      toast.success(greet(u))
       land()
     } catch (err: any) {
-      setError(err?.message || 'Login failed')
+      setError(errText(err, 'Sign-in failed. Check your username and password.'))
     } finally {
       setBusy(false)
     }
@@ -105,17 +115,10 @@ export function Login() {
     <div className="min-h-full flex flex-col items-center justify-center bg-shell px-4 py-10 overflow-y-auto">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          {branding.brand_logo_url ? (
-            <img src={branding.brand_logo_url} alt={branding.store_name || branding.app_name} className="w-16 h-16 rounded-card object-contain bg-surface border border-line shadow-brutal mb-4" />
-          ) : (
-            <div className="w-16 h-16 rounded-card bg-brand shadow-brutal-brand flex items-center justify-center text-white font-black text-2xl mb-4">
-              {(branding.store_name || branding.app_name || 'P').slice(0, 1).toUpperCase()}
-            </div>
+          <BrandMark size="lg" />
+          {shopName(branding) && (
+            <h1 className="text-ink text-xl font-bold text-center mt-3">{shopName(branding)}</h1>
           )}
-          <h1 className="text-ink text-xl font-bold text-center">
-            {branding.store_name || branding.app_name}
-          </h1>
-          <p className="text-ink-subtle text-sm mt-0.5">{branding.app_name}</p>
         </div>
 
         {mode === 'welcome' && <WelcomeChoice onSignIn={() => { setMode('owner'); setError('') }} onRegister={() => { setMode('setup'); setError('') }} onPassword={() => { setMode('login'); setError('') }} />}
@@ -132,8 +135,8 @@ export function Login() {
             className="bg-surface border border-line rounded-card shadow-brutal p-5 space-y-4"
           >
             <div>
-              <h2 className="text-ink font-bold leading-tight">Welcome back</h2>
-              <p className="text-[12px] text-ink-subtle">Sign in to start your shift.</p>
+              <h2 className="text-ink text-base font-semibold leading-tight">Sign in</h2>
+              <p className="text-sm text-ink-muted">Use your username and password.</p>
             </div>
             {shopPick && (
               <Field label="Which shop?">
@@ -176,24 +179,9 @@ export function Login() {
                 {error}
               </p>
             )}
-            <div className="flex gap-2">
-              <Button type="submit" variant="primary" size="lg" className="flex-1" disabled={busy}>
-                {busy ? <Spinner className="border-t-white" /> : 'Sign in'}
-              </Button>
-              {!demo && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="flex-1"
-                  disabled={busy}
-                  onClick={() => { setMode('welcome'); setError('') }}
-                  title="New here? Register a business or join your team"
-                >
-                  <span className="inline-flex items-center gap-2"><Store size={16} strokeWidth={2.5} aria-hidden />Register</span>
-                </Button>
-              )}
-            </div>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
+              {busy ? <Spinner className="border-t-white" /> : 'Sign in'}
+            </Button>
             <div className="pt-1 border-t border-line space-y-0.5">
               <button
                 type="button"
@@ -222,6 +210,18 @@ export function Login() {
               </button>
             </div>
           </form>
+        )}
+        {mode === 'login' && !demo && (
+          <p className="mt-4 text-center text-sm text-ink-muted">
+            Setting up a new shop?{' '}
+            <button
+              type="button"
+              onClick={() => { setMode('setup'); setError('') }}
+              className="font-semibold text-brand hover:underline min-h-11 px-1"
+            >
+              Create one
+            </button>
+          </p>
         )}
         {mode === 'forgot' && (
           <ForgotPassword
@@ -331,7 +331,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
       setToken(res.token)
       await useAuth.getState().refresh()
       await useBranding.getState().load()
-      toast.success(`Welcome back, ${username.trim()}`,
+      toast.success(greet(username.trim()),
         res.storeName ? `Your ${res.storeName} shop is syncing down now.` : undefined)
       onDone()
     } catch (err: any) {

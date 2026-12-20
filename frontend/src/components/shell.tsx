@@ -14,6 +14,8 @@ import { toast } from '../stores/toasts'
 import { askConfirm, askText } from '../stores/dialogs'
 import { useNet } from '../offline/heartbeat'
 import { backendMode, isDemoSync, getDesktopStatus, api, type DesktopStatus, setToken } from '../lib/api'
+import { BrandMark } from './BrandMark'
+import { firstName, initials, shopName } from '../lib/brand'
 import {
   ShoppingCart, ReceiptText, Palette, Package, Coins, BarChart3, Users, Settings,
   LogOut, RefreshCw, FlaskConical, Power, PowerOff, BookUser, Truck, Search, AlertTriangle, FileText, LifeBuoy, Wallet,
@@ -223,19 +225,14 @@ export function AppShell({ current, children }: { current: string; children: Rea
       {/* Header, 72px, logo left, global search centered, status right */}
       <header className="bg-surface border-b border-line h-[72px] px-2 sm:px-4 flex items-center gap-2 sm:gap-4 shrink-0 overflow-hidden">
         <div className="flex items-center gap-2.5 min-w-0 w-auto max-w-52 shrink">
-          {branding.brand_logo_url ? (
-            <img src={branding.brand_logo_url} alt="" className="w-9 h-9 rounded-input object-contain bg-surface border border-line shrink-0" />
-          ) : (
-            <div className="w-9 h-9 rounded-input bg-brand flex items-center justify-center text-white font-black text-lg shrink-0">
-              {(branding.store_name || branding.app_name || 'P').slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <div className="hidden sm:block min-w-0">
-            <p className="text-ink font-bold text-sm truncate leading-tight">
-              {branding.store_name || branding.app_name}
+          {/* Logo, or the LedgerPOS wordmark. On a phone with no logo the
+              shop's own name is the more useful thing to show. */}
+          <BrandMark className={!branding.brand_logo_url && shopName(branding) ? 'hidden sm:inline' : ''} />
+          {shopName(branding) && (
+            <p className="min-w-0 text-ink font-semibold text-sm truncate leading-tight" title={shopName(branding)}>
+              {shopName(branding)}
             </p>
-            <p className="text-ink-subtle text-[13px] md:text-[11px] leading-tight truncate">{branding.app_name}</p>
-          </div>
+          )}
         </div>
         {shops && shops.length > 1 && (
           <select
@@ -340,6 +337,18 @@ export function AppShell({ current, children }: { current: string; children: Rea
             <span className="text-ink text-[13px] font-bold">{user?.fullName || user?.username}</span>
             <span className="text-ink-subtle text-[13px] md:text-[11px]">{user?.roleName}</span>
           </div>
+          {/* Phones: who is signed in, as a first name (or initials when long). */}
+          {user && (
+            <span
+              className="md:hidden max-w-24 truncate text-sm font-semibold text-ink"
+              title={`${user.fullName || user.username}, ${user.roleName}`}
+            >
+              {(() => {
+                const f = firstName(user.fullName) || user.username
+                return f.length > 10 ? initials(user.fullName || user.username) : f
+              })()}
+            </span>
+          )}
           <button
             onClick={doLogout}
             className="min-h-11 min-w-11 md:min-h-10 md:min-w-10 rounded-input text-ink-muted hover:text-ink hover:bg-surface-muted flex items-center justify-center"
