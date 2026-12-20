@@ -10,6 +10,7 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { startHeartbeat, flushQueue } from '../offline/heartbeat'
 import { connectWs, disconnectWs, onWsEvent, onWsReconnect } from '../ws/client'
 import { toast } from '../stores/toasts'
+import { askConfirm, askText } from '../stores/dialogs'
 import { useNet } from '../offline/heartbeat'
 import { backendMode, isDemoSync, getDesktopStatus, api, type DesktopStatus, setToken } from '../lib/api'
 import {
@@ -126,7 +127,11 @@ export function AppShell({ current, children }: { current: string; children: Rea
   const canQuit = !!(desk?.desktop && (desk as { platform?: string }).platform !== 'android' && user?.permissions.includes('settings.manage'))
   const quitApp = async () => {
     if (stopping) return
-    if (!window.confirm(`Quit ${branding.app_name || 'the app'}? The local app and its server will stop, your data is saved on this machine.`)) return
+    if (!(await askConfirm({
+      title: `Quit ${branding.app_name || 'the app'}?`,
+      body: 'The local app and its server will stop. Your data is saved on this machine.',
+      confirmLabel: 'Quit',
+    }))) return
     setStopping(true)
     try { await api.post('/api/v1/system/quit') } catch { /* server is going away, expected */ }
     logout()
@@ -200,7 +205,14 @@ export function AppShell({ current, children }: { current: string; children: Rea
                   toast.error('Switch failed', first?.message)
                   return
                 }
-                const password = window.prompt(`Enter your password for ${name}`)
+                const password = await askText({
+                  title: `Switch to ${name}`,
+                  body: `Enter your password to open ${name}.`,
+                  label: 'Password',
+                  password: true,
+                  required: true,
+                  confirmLabel: 'Switch shop',
+                })
                 if (!password) {
                   e.target.value = user?.shopId || ''
                   return

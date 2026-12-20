@@ -3,8 +3,9 @@
 // (no translate — POS equipment, not toys); targets ≥44px; status pills
 // always carry text (never color-only); toasts bottom-center above modals.
 
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { useToasts } from '../stores/toasts'
+import { useDialogs, type DialogRequest } from '../stores/dialogs'
 import { X, Check, AlertTriangle, Info, Package } from 'lucide-react'
 
 // ---- Button ----
@@ -347,6 +348,93 @@ export function Keypad({ onDigit, onBack, onClear }: { onDigit: (d: string) => v
           </button>
         ),
       )}
+    </div>
+  )
+}
+
+// ---- Confirm / text dialogs (replace window.confirm / window.prompt) ----
+// Driven by askConfirm / askText in stores/dialogs. Sits above other modals
+// (z-55) so it can be raised from inside one; toasts (z-60) stay on top.
+
+export function DialogHost() {
+  const current = useDialogs((s) => s.current)
+  if (!current) return null
+  return <DialogView key={current.id} req={current} />
+}
+
+function DialogView({ req }: { req: DialogRequest }) {
+  const [value, setValue] = useState(req.kind === 'text' ? req.initial ?? '' : '')
+  const done = useRef(false)
+  const formId = useId()
+
+  const finish = (ok: boolean) => {
+    if (done.current) return
+    done.current = true
+    useDialogs.getState().close(req.id)
+    if (req.kind === 'confirm') req.resolve(ok)
+    else req.resolve(ok ? value : null)
+  }
+
+  const blocked = req.kind === 'text' && !!req.required && value.trim() === ''
+  const danger = req.kind === 'confirm' && !!req.danger
+  const confirmLabel = req.confirmLabel || 'OK'
+
+  return (
+    <div
+      className="relative z-[55]"
+      onKeyDown={(e) => {
+        // Handle Escape here so a modal underneath does not close too.
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          finish(false)
+        }
+      }}
+    >
+      <Modal
+        open
+        size="sm"
+        onClose={() => finish(false)}
+        title={req.title}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => finish(false)}>
+              {req.cancelLabel || 'Cancel'}
+            </Button>
+            {req.kind === 'text' ? (
+              <Button type="submit" form={formId} variant="primary" disabled={blocked}>
+                {confirmLabel}
+              </Button>
+            ) : (
+              <Button autoFocus variant={danger ? 'danger' : 'primary'} onClick={() => finish(true)}>
+                {confirmLabel}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {req.body && <p className="text-[15px] text-ink-muted whitespace-pre-line">{req.body}</p>}
+        {req.kind === 'text' && (
+          <form
+            id={formId}
+            className={req.body ? 'mt-3' : ''}
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!blocked) finish(true)
+            }}
+          >
+            <Field label={req.label || (req.password ? 'Password' : 'Answer')}>
+              <Input
+                autoFocus
+                type={req.password ? 'password' : 'text'}
+                autoComplete={req.password ? 'current-password' : 'off'}
+                placeholder={req.placeholder}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+            </Field>
+          </form>
+        )}
+      </Modal>
     </div>
   )
 }

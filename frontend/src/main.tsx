@@ -2,7 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App'
-import { ToastHost, ErrorBoundary } from './components/ui'
+import { ToastHost, DialogHost, ErrorBoundary } from './components/ui'
 import { CustomerDisplay } from './pages/CustomerDisplay'
 import { stripBase } from './lib/router'
 
@@ -18,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       {isCustomerDisplay ? <CustomerDisplay /> : (
         <>
           <App />
+          <DialogHost />
           <ToastHost />
         </>
       )}

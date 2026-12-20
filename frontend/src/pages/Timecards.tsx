@@ -9,6 +9,7 @@ import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, Select, Spin
 import { formatMoney } from '../lib/money'
 import { todayLocal } from '../lib/katime'
 import { toast } from '../stores/toasts'
+import { askText } from '../stores/dialogs'
 import { Clock, Coffee, LogIn, LogOut, Plus, Download, Pencil, Ban, Play } from 'lucide-react'
 import { TimecardReport, TimeEntry, fromLocalInput, hm, toLocalInput } from '../lib/v112'
 
@@ -138,7 +139,13 @@ function TeamTimecards() {
   useEffect(() => { load() }, [from, to])
 
   const voidEntry = async (e: TimeEntry) => {
-    const reason = window.prompt(`Void ${e.fullName}'s entry of ${when(e.clockIn)}? Say why:`)
+    const reason = await askText({
+      title: `Void ${e.fullName}'s entry?`,
+      body: `This voids the entry of ${when(e.clockIn)}. Say why.`,
+      label: 'Reason',
+      required: true,
+      confirmLabel: 'Void entry',
+    })
     if (!reason?.trim()) return
     try {
       await api.post(`/api/v1/timecards/${e.id}/void`, { reason })

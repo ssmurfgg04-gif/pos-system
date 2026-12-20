@@ -10,6 +10,7 @@ import { useAuth, hasAny } from '../stores/auth'
 import { openWhatsAppChat } from '../lib/whatsapp'
 import { Button, Card, EmptyState, Field, Input, Modal, Spinner, Textarea } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { onWsEvent } from '../ws/client'
 import { Palette, Paperclip, UploadCloud, Download, Trash2, MessageCircle, CalendarClock, Link2 } from 'lucide-react'
 import { fmtDate } from '../lib/when'
@@ -371,7 +372,7 @@ function AttachmentsModal({
   }
 
   const remove = async (f: DesignFile) => {
-    if (!confirm(`Delete ${f.filename}? This cannot be undone.`)) return
+    if (!(await askConfirm({ title: `Delete ${f.filename}?`, body: 'This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return
     setBusyId(f.id)
     try {
       await api.del(`/api/v1/design/${job.id}/files/${f.id}`)

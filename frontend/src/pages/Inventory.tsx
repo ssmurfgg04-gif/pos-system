@@ -18,6 +18,7 @@ import { centsToAmount, formatMoney } from '../lib/money'
 import { UNITS, fmtQty, isFractionUnit, parseQtyInput, unitLabel } from '../lib/qty'
 import { normalizeProductImage, PHOTO_ACCEPT } from '../lib/photo'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { unitProfit } from '../lib/profit'
 import { lowStockAt } from '../lib/stock'
 import { Package, Upload, Download, Plus, PackagePlus, Image as ImageIcon, Pencil, Trash2, Printer, History, PackageMinus, Layers, TriangleAlert } from 'lucide-react'
@@ -137,7 +138,12 @@ export function Inventory() {
   // history intact; restore brings them back with stock and pricing.
   const removeProduct = async (p: Product) => {
     if (removing) return
-    if (!window.confirm(`Remove “${p.name}” from the POS?\n\nIt disappears from the sell screen right away. Past sales keep their history, and you can restore it anytime with “Show archived”.`)) return
+    if (!(await askConfirm({
+      title: `Remove ${p.name}?`,
+      body: 'It disappears from the sell screen right away. Past sales keep their history. You can restore it anytime with "Show archived".',
+      confirmLabel: 'Remove',
+      danger: true,
+    }))) return
     setRemoving(p.id)
     try {
       await api.del(`/api/v1/products/${p.id}`)

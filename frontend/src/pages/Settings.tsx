@@ -29,6 +29,7 @@ import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
 import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Table, Tabs, Textarea } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { askConfirm } from '../stores/dialogs'
 import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
 import { SafaricomCheckPanel } from '../components/SafaricomCheckPanel'
@@ -75,8 +76,13 @@ function SecretField({
               size="sm"
               variant="ghost"
               className="text-danger-text"
-              onClick={() => {
-                if (!confirm(`Remove the saved ${label.toLowerCase()}? Things that depend on it will stop working until a new one is entered.`)) return
+              onClick={async () => {
+                if (!(await askConfirm({
+                  title: `Remove the saved ${label.toLowerCase()}?`,
+                  body: 'Things that depend on it will stop working until a new one is entered.',
+                  confirmLabel: 'Remove',
+                  danger: true,
+                }))) return
                 set(storeKey, '__CLEAR__')
               }}
             >
@@ -463,8 +469,13 @@ export function Settings() {
                 <Button
                   variant="ghost"
                   className="text-danger-text border-2 border-danger-text/40 hover:bg-danger-bg ml-2"
-                  onClick={() => {
-                    if (!confirm('Reset all demo data back to the seeded shop? Your demo orders and changes will be lost.')) return
+                  onClick={async () => {
+                    if (!(await askConfirm({
+                      title: 'Reset the demo data?',
+                      body: 'The demo goes back to the seeded shop. Your demo orders and changes will be lost.',
+                      confirmLabel: 'Reset',
+                      danger: true,
+                    }))) return
                     resetDemo()
                     toast.success('Demo data reset', 'Reloading…')
                     window.setTimeout(() => location.reload(), 700)
@@ -581,7 +592,11 @@ export function Settings() {
                     </Button>
                     {update.staged && (
                       <Button size="sm" variant="secondary" disabled={updating} onClick={async () => {
-                        if (!confirm('Install the update now? The app will close to finish installing, finish the current sale first.')) return
+                        if (!(await askConfirm({
+                          title: 'Install the update now?',
+                          body: 'The app will close to finish installing. Finish the current sale first.',
+                          confirmLabel: 'Install',
+                        }))) return
                         setUpdating(true)
                         try {
                           await api.post('/api/v1/system/update/install')
@@ -629,7 +644,12 @@ export function Settings() {
               {update && update.lastError && <p className="text-[12px] text-danger-text mt-1">Last check error: {update.lastError}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="ghost" disabled={undoing} onClick={async () => {
-                  if (!confirm('Undo the last update?\n\nThe app will restore the pre-update databases and previous build. The app restarts by itself.')) return
+                  if (!(await askConfirm({
+                    title: 'Undo the last update?',
+                    body: 'The app will restore the pre-update databases and the previous build. It restarts by itself.',
+                    confirmLabel: 'Undo update',
+                    danger: true,
+                  }))) return
                   setUndoing(true)
                   try {
                     let res: { keptAt?: string; ordersSince?: number }
@@ -639,7 +659,12 @@ export function Settings() {
                       // Sales since the update: the server names the count and
                       // waits for an explicit second confirmation.
                       if (!(e instanceof ApiError) || !e.body?.needsConfirm) throw e
-                      if (!confirm(`${e.message}\n\nThose sales will no longer show in reports or the drawer after the undo.`)) return
+                      if (!(await askConfirm({
+                        title: 'Undo anyway?',
+                        body: `${e.message}\n\nThose sales will no longer show in reports or the drawer after the undo.`,
+                        confirmLabel: 'Undo update',
+                        danger: true,
+                      }))) return
                       res = await api.post('/api/v1/system/update/undo', { confirm: true })
                     }
                     toast.success('Rolling back', res?.ordersSince
@@ -1305,7 +1330,12 @@ function TeamSyncPanel() {
 
   const removeDevice = async (d: TeamDevice) => {
     const label = d.deviceName || d.deviceId.slice(0, 8)
-    if (!window.confirm(`Revoke ${label}? It is cut off from the cloud immediately. It can only come back with a fresh join link from you (Settings → Team) or your owner sign-in, nothing else on that till can undo this.`)) return
+    if (!(await askConfirm({
+      title: `Revoke ${label}?`,
+      body: 'It is cut off from the cloud right away. It can only come back with a fresh join link from you (Settings, Team) or your owner sign-in. Nothing on that till can undo this.',
+      confirmLabel: 'Revoke',
+      danger: true,
+    }))) return
     setWorkingDevice(d.deviceId)
     try {
       await api.post('/api/v1/team-sync/remove', { deviceId: d.deviceId })
@@ -1373,7 +1403,7 @@ function TeamSyncPanel() {
   }
 
   const revokeInvite = async (id: number) => {
-    if (!window.confirm('Revoke this join link? Nobody will be able to use it.')) return
+    if (!(await askConfirm({ title: 'Revoke this join link?', body: 'Nobody will be able to use it.', confirmLabel: 'Revoke', danger: true }))) return
     setWorkingInvite(id)
     try {
       await api.post('/api/v1/team-sync/invites/revoke', { id })
