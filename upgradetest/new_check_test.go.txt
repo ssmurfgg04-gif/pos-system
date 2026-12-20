@@ -33,6 +33,16 @@ func TestUpgradeCheckNew(t *testing.T) {
 	defer db.Close()
 	var before int
 	db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&before)
+	// v1.17: VAT and loyalty settings exactly as the old till had them.
+	oldSettings := map[string]string{}
+	for _, k := range []string{"tax_percent", "tax_included", "loyalty_enabled", "etims_default_tax"} {
+		var v string
+		if db.QueryRow(`SELECT value FROM settings WHERE key = ?`, k).Scan(&v) == nil {
+			oldSettings[k] = v
+		} else {
+			oldSettings[k] = "(none)"
+		}
+	}
 	if err := db.Migrate(); err != nil {
 		t.Fatalf("upgrade failed: %v", err)
 	}
@@ -130,12 +140,16 @@ func TestUpgradeCheckNew(t *testing.T) {
 		t.Fatalf("old queued job receipt=%d kick=%d, want 1 and 0", oldReceipt, oldKick)
 	}
 	// v1.17: VAT and loyalty settings an old shop had are untouched.
-	if pct := st.GetFloat("tax_percent", -1); pct != 16 {
-		t.Fatalf("tax_percent = %v after the update, want 16", pct)
+	for k, was := range oldSettings {
+		var v string
+		if db.QueryRow(`SELECT value FROM settings WHERE key = ?`, k).Scan(&v) != nil {
+			v = "(none)"
+		}
+		if v != was {
+			t.Fatalf("setting %s = %q after the update, was %q", k, v, was)
+		}
 	}
-	if !st.GetBool("loyalty_enabled", false) || st.Get("etims_default_tax") != "" {
-		t.Fatalf("loyalty or default VAT changed by the update")
-	}
+	t.Logf("settings kept: %v", oldSettings)
 	st.Set("printer_target", "tcp://127.0.0.1:9")
 	o2, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
 		Items: []models.CheckoutItem{{ProductID: facts["prod"], QtyMilli: 1000}}, PaymentMethod: models.MethodCash,
