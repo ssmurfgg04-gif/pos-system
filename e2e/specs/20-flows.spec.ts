@@ -93,8 +93,9 @@ test.describe('till flows (admin)', () => {
       await field.fill('2000')
       await shot(page, 'flow-cash-received')
       await page.getByRole('button', { name: /^Take cash/ }).click()
-      await expect(page.getByText('Sale complete', { exact: true })).toBeVisible({ timeout: 15000 })
+      await expect(page.getByText(/^Receipt ORD/).first()).toBeVisible({ timeout: 15000 })
       await shot(page, 'flow-cash-complete')
+      if (!(await page.getByText(/450\.00/).first().isVisible().catch(() => false))) finding('gap', 'cash', 'after a cash sale the change due (KES 450) is not on screen; the receipt shows no amount tendered or change')
     })
     const o = await latestOrder(tok); dump('cash-order', o)
     const after = await product(tok, 'TS-001')
@@ -247,7 +248,7 @@ test.describe('till flows (admin)', () => {
       const quick = page.getByRole('button', { name: /^Exact|^KSh|^Ksh/ }).first()
       if (await quick.isVisible().catch(() => false)) await quick.click(); else await page.getByLabel('Cash received').fill('200')
       await page.getByRole('button', { name: /^Take cash/ }).click()
-      await expect(page.getByText('Sale complete', { exact: true })).toBeVisible({ timeout: 15000 })
+      await expect(page.getByText(/^Receipt ORD/).first()).toBeVisible({ timeout: 15000 })
     })
     dump('weighed-order', await latestOrder(tok))
     w.flush()
@@ -277,34 +278,57 @@ test.describe('till flows (admin)', () => {
 
   test('lay-by: open, pay, complete', async ({ page }) => {
     const w = watch(page, 'layby'); await signIn(page, 'admin')
+    const c = await api(tok, 'POST', '/api/v1/customers', { name: 'Achieng Odhiambo', phone: '0733111222' })
+    if (!c.ok) finding('rough', 'layby', `create customer via API failed ${c.status}`)
     await freshSell(page)
-    await step(page, 'layby', 'open lay-by from till', async () => {
+    await step(page, 'layby', 'open lay-by from till with 20% deposit', async () => {
       await add(page, 'Insulated Travel Tumbler')
       await page.locator('aside').getByRole('button', { name: 'Lay-by', exact: true }).click()
-      await page.waitForTimeout(500)
-      await shot(page, 'flow-layby-modal')
       const d = page.getByRole('dialog')
-      const inputs = d.locator('input')
-      const n = await inputs.count()
-      for (let i = 0; i < n; i++) {
-        const ph = (await inputs.nth(i).getAttribute('placeholder')) || ''
-        const lab = (await inputs.nth(i).getAttribute('aria-label')) || ''
-        if (/phone|07/i.test(ph + lab)) await inputs.nth(i).fill('0733111222')
-        else if (/name/i.test(ph + lab)) await inputs.nth(i).fill('Achieng Odhiambo')
-        else if (/0\.00|deposit/i.test(ph + lab)) await inputs.nth(i).fill('300')
-      }
-      await shot(page, 'flow-layby-filled')
-      await d.getByRole('button').last().click()
+      await d.locator('input').first().fill('Achieng')
+      await page.waitForTimeout(800)
+      await d.getByText('Achieng Odhiambo').first().click()
+      await shot(page, 'flow-layby-picked')
+      await d.getByRole('button', { name: /^Take .*deposit/ }).click()
       await page.waitForTimeout(1200)
       await shot(page, 'flow-layby-after')
     })
     const l = await api(tok, 'GET', '/api/v1/laybys'); dump('laybys', l)
-    await step(page, 'layby', 'lay-by page shows it and takes a payment', async () => {
+    if (!(l.body || []).length) finding('bug', 'layby', 'no lay-by exists after the till flow')
+    await step(page, 'layby', 'pay the balance on the Lay-by page and finish', async () => {
       await page.goto('/laybys'); await page.waitForLoadState('networkidle')
       await shot(page, 'flow-layby-list')
       await page.getByText(/Achieng/).first().click()
       await page.waitForTimeout(500)
       await shot(page, 'flow-layby-detail')
+      const d = page.getByRole('dialog')
+      const amt = d.locator('input').first()
+      await amt.fill('960')
+      await d.getByRole('button', { name: /^Take / }).click()
+      await page.waitForTimeout(1500)
+      await shot(page, 'flow-layby-paid')
+      const fin = d.getByRole('button', { name: 'Finish the sale' })
+      if (await fin.isVisible().catch(() => false)) { await fin.click(); await page.waitForTimeout(1500) }
+      await shot(page, 'flow-layby-finished')
+    })
+    const l2 = await api(tok, 'GET', '/api/v1/laybys'); dump('laybys-after', l2)
+    const lb = (l2.body || [])[0]
+    if (lb && lb.status !== 'COMPLETED') finding('bug', 'layby', `lay-by status after paying in full: ${lb.status} (balance ${lb.balanceCents})`)
+    w.flush()
+  })
+
+  test('settle a tab from the customer screen', async ({ page }) => {
+    const w = watch(page, 'settle'); await signIn(page, 'admin')
+    await step(page, 'settle', 'customer page shows balance and takes cash', async () => {
+      await page.goto('/customers'); await page.waitForLoadState('networkidle')
+      await shot(page, 'flow-customers-list')
+      await page.getByText('Wanjiku Kamau').first().click()
+      await page.waitForTimeout(800)
+      await shot(page, 'flow-customer-detail')
+      const pay = page.getByRole('button', { name: /settle|take payment|record payment|pay/i }).first()
+      await pay.click()
+      await page.waitForTimeout(600)
+      await shot(page, 'flow-customer-settle')
     })
     w.flush()
   })
