@@ -5,6 +5,7 @@ import { usePosSearch } from '../stores/search'
 import { navigate } from '../lib/router'
 import { Spinner, Modal } from './ui'
 import { useT, type MsgKey } from '../lib/i18n'
+import { parseModulesOff, type ModuleId } from '../lib/modules'
 import { OfflineBar } from './OfflineBar'
 import { LanguageSwitch } from './LanguageSwitch'
 import { startHeartbeat, flushQueue } from '../offline/heartbeat'
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react'
 
 // Phone bottom bar (< 768px): the four places a shop uses all day. The
-// rest of NAV lives behind "More". Desktop keeps its rail unchanged.
+// rest of the menu lives behind "More" (switched-off modules hidden).
 const BOTTOM: { to: string; key: MsgKey; perm: string; icon: typeof ShoppingCart }[] = [
   { to: '/', key: 'nav.sell', perm: 'pos.sell', icon: ShoppingCart },
   { to: '/orders', key: 'nav.salesToday', perm: 'orders.view', icon: ReceiptText },
@@ -30,31 +31,78 @@ const BOTTOM: { to: string; key: MsgKey; perm: string; icon: typeof ShoppingCart
 // Nav items: shown strictly by permission (server enforces regardless).
 // Lucide icons (shadcn's icon set) — no emoji anywhere in the chrome.
 // perm '' = visible to every signed-in user (the Help page is operational
-// knowledge, not a privilege).
-const NAV: { to: string; label: string; perm: string; icon: typeof ShoppingCart }[] = [
-  { to: '/', label: 'Sell', perm: 'pos.sell', icon: ShoppingCart },
-  { to: '/orders', label: 'Orders', perm: 'orders.view', icon: ReceiptText },
-  { to: '/quotes', label: 'Quotes', perm: 'quotes.view', icon: FileText },
-  { to: '/laybys', label: 'Lay-by', perm: 'pos.sell', icon: PackageCheck },
-  { to: '/customers', label: 'Customers', perm: 'customers.view', icon: BookUser },
-  { to: '/design', label: 'Design', perm: 'design.view', icon: Palette },
-  { to: '/inventory', label: 'Inventory', perm: 'products.view', icon: Package },
-  { to: '/suppliers', label: 'Suppliers', perm: 'suppliers.view', icon: Truck },
-  { to: '/shifts', label: 'Shifts', perm: 'shifts.manage', icon: Coins },
-  { to: '/time', label: 'Time', perm: '', icon: Clock },
-  { to: '/transfers', label: 'Transfers', perm: 'transfers.manage', icon: ArrowRightLeft },
-  { to: '/reports', label: 'Reports', perm: 'reports.view', icon: BarChart3 },
-  { to: '/mpesa-check', label: 'M-Pesa check', perm: 'payments.reconcile', icon: ShieldCheck },
-  { to: '/expenses', label: 'Expenses', perm: 'expenses.view', icon: Wallet },
-  { to: '/books', label: 'Books', perm: 'accounting.export', icon: BookOpen },
-  { to: '/promotions', label: 'Promotions', perm: 'marketing.send', icon: Megaphone },
-  { to: '/users', label: 'People', perm: 'users.manage', icon: Users },
-  { to: '/settings', label: 'Settings', perm: 'settings.manage', icon: Settings },
-  { to: '/help', label: 'Help', perm: '', icon: LifeBuoy },
+// knowledge, not a privilege). `module` marks an optional module the owner
+// can switch off in Settings (v1.16, shop setting modules_off); switching
+// one off only hides it from the menu.
+type NavItem = { to: string; label: string; perm: string; icon: typeof ShoppingCart; module?: ModuleId }
+
+// v1.16: the desktop rail is grouped. A group with no heading sits at the
+// bottom of the rail (Settings, Help).
+const NAV_GROUPS: { heading: string; items: NavItem[] }[] = [
+  {
+    heading: 'Sell',
+    items: [
+      { to: '/', label: 'Sell', perm: 'pos.sell', icon: ShoppingCart },
+      { to: '/orders', label: 'Orders', perm: 'orders.view', icon: ReceiptText },
+      { to: '/quotes', label: 'Quotes', perm: 'quotes.view', icon: FileText, module: 'quotes' },
+      { to: '/laybys', label: 'Lay-by', perm: 'pos.sell', icon: PackageCheck, module: 'laybys' },
+    ],
+  },
+  {
+    heading: 'Stock',
+    items: [
+      { to: '/inventory', label: 'Inventory', perm: 'products.view', icon: Package },
+      { to: '/suppliers', label: 'Suppliers', perm: 'suppliers.view', icon: Truck },
+      { to: '/transfers', label: 'Transfers', perm: 'transfers.manage', icon: ArrowRightLeft, module: 'transfers' },
+      { to: '/design', label: 'Design', perm: 'design.view', icon: Palette, module: 'design' },
+    ],
+  },
+  {
+    heading: 'Money',
+    items: [
+      { to: '/shifts', label: 'Shifts', perm: 'shifts.manage', icon: Coins },
+      { to: '/mpesa-check', label: 'M-Pesa check', perm: 'payments.reconcile', icon: ShieldCheck },
+      { to: '/expenses', label: 'Expenses', perm: 'expenses.view', icon: Wallet },
+      { to: '/books', label: 'Books', perm: 'accounting.export', icon: BookOpen, module: 'books' },
+      { to: '/reports', label: 'Reports', perm: 'reports.view', icon: BarChart3 },
+    ],
+  },
+  {
+    heading: 'People',
+    items: [
+      { to: '/customers', label: 'Customers', perm: 'customers.view', icon: BookUser },
+      { to: '/users', label: 'People', perm: 'users.manage', icon: Users },
+      { to: '/time', label: 'Time', perm: '', icon: Clock, module: 'time' },
+      { to: '/promotions', label: 'Promotions', perm: 'marketing.send', icon: Megaphone, module: 'promotions' },
+    ],
+  },
+  {
+    heading: '',
+    items: [
+      { to: '/settings', label: 'Settings', perm: 'settings.manage', icon: Settings },
+      { to: '/help', label: 'Help', perm: '', icon: LifeBuoy },
+    ],
+  },
 ]
 
-// Desktop composition: 72px header on top; below it a dark 190px navigation
-// rail (light workspace starts after it) — the POS adds the 430px checkout
+// The rail goes icon-only (64px) on the Sell screen and below 1280px, so a
+// 1024px touch till keeps room for the products next to the cart.
+const WIDE_RAIL_QUERY = '(min-width: 1280px)'
+function useWideViewport() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(WIDE_RAIL_QUERY).matches)
+  useEffect(() => {
+    const mq = window.matchMedia?.(WIDE_RAIL_QUERY)
+    if (!mq) return
+    const on = () => setWide(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+// Desktop composition: 72px header on top; below it a dark navigation rail,
+// 190px with labels or 64px icon-only (light workspace starts after it) — the POS adds the 430px checkout
 // rail on the right. The zones never collapse or overlap at desktop sizes.
 export function AppShell({ current, children }: { current: string; children: React.ReactNode }) {
   const { user, logout } = useAuth()
@@ -138,7 +186,12 @@ export function AppShell({ current, children }: { current: string; children: Rea
     disconnectWs()
   }
 
-  const items = NAV.filter((n) => !n.perm || user?.permissions.includes(n.perm))
+  const modulesOff = parseModulesOff(branding.modules_off)
+  const visible = (n: NavItem) => (!n.perm || !!user?.permissions.includes(n.perm)) && !(n.module && modulesOff.has(n.module))
+  const groups = NAV_GROUPS.map((g) => ({ heading: g.heading, items: g.items.filter(visible) })).filter((g) => g.items.length > 0)
+  const items = groups.flatMap((g) => g.items)
+  const wide = useWideViewport()
+  const compact = current === '/' || !wide
   const tr = useT()
   const [moreOpen, setMoreOpen] = useState(false)
   const bottom = BOTTOM.filter((n) => !n.perm || user?.permissions.includes(n.perm))
@@ -311,34 +364,59 @@ export function AppShell({ current, children }: { current: string; children: Rea
       <OfflineBar />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
-        {/* Dark slim navigation rail, 190px at desktop; below lg a horizontally
+        {/* Dark navigation rail at desktop: grouped with headings at 190px,
+            or icon-only at 64px (Sell screen, or below 1280px) with thin
+            dividers between the groups. Below lg it is a horizontally
             scrolling strip ABOVE the content (the wrapper stacks as a column —
             as a row, the unshrinkable strip pushed the page ~1000px wide) */}
         <nav
           ref={navRef}
-          className="bg-sidebar hidden md:flex lg:flex-col items-center lg:items-stretch gap-1 p-2 lg:p-2.5 w-full lg:w-[190px] shrink-0 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden"
+          className={`bg-sidebar hidden md:flex lg:flex-col items-center lg:items-stretch gap-1 p-2 w-full shrink-0 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden ${
+            compact ? 'lg:w-16' : 'lg:w-[190px] lg:p-2.5'
+          }`}
           aria-label="Main"
         >
-          {items.map((n) => {
-            const Icon = n.icon
-            const isActive = active(n.to)
-            return (
-              <button
-                key={n.to}
-                onClick={() => navigate(n.to)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`min-h-11 lg:min-h-12 px-3 lg:px-3.5 rounded-input text-[13.5px] font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-2.5 relative ${
-                  isActive
-                    ? 'bg-sidebar-raised text-sidebar-ink'
-                    : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-raised'
-                }`}
-              >
-                {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 hidden lg:block w-1 h-6 rounded-pill bg-brand" aria-hidden />}
-                <Icon size={17} strokeWidth={2.25} aria-hidden />
-                {n.label}
-              </button>
-            )
-          })}
+          {groups.map((g, gi) => (
+            <div
+              key={g.heading || 'bottom'}
+              role="group"
+              aria-label={g.heading || 'Settings and help'}
+              className={`flex lg:flex-col items-center lg:items-stretch gap-1 shrink-0 ${g.heading ? '' : 'lg:mt-auto'}`}
+            >
+              {(compact || !g.heading) && gi > 0 && (
+                <span className="shrink-0 bg-sidebar-line w-px h-6 mx-1 lg:w-auto lg:h-px lg:mx-1 lg:my-1" aria-hidden />
+              )}
+              {!compact && g.heading && (
+                <p className={`hidden lg:block px-3.5 pb-1 text-xs font-semibold text-sidebar-muted ${gi > 0 ? 'pt-3' : 'pt-1'}`} aria-hidden>
+                  {g.heading}
+                </p>
+              )}
+              {g.items.map((n) => {
+                const Icon = n.icon
+                const isActive = active(n.to)
+                return (
+                  <button
+                    key={n.to}
+                    onClick={() => navigate(n.to)}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={compact ? n.label : undefined}
+                    title={compact ? n.label : undefined}
+                    className={`min-h-11 lg:min-h-12 rounded-input text-sm font-semibold whitespace-nowrap transition-colors inline-flex items-center relative shrink-0 focus-visible:outline-2 focus-visible:outline-sidebar-ink focus-visible:-outline-offset-2 ${
+                      compact ? 'min-w-11 lg:min-w-12 justify-center px-0' : 'gap-2.5 px-3 lg:px-3.5'
+                    } ${
+                      isActive
+                        ? 'bg-sidebar-raised text-sidebar-ink'
+                        : 'text-sidebar-muted hover:text-sidebar-ink hover:bg-sidebar-raised'
+                    }`}
+                  >
+                    {isActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 hidden lg:block w-1 h-6 rounded-pill bg-brand" aria-hidden />}
+                    <Icon size={compact ? 20 : 17} strokeWidth={2.25} aria-hidden />
+                    {compact ? <span className="sr-only">{n.label}</span> : n.label}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Content canvas, light workspace, full bleed at desktop */}

@@ -306,8 +306,24 @@ func validScaleSetting(k, v string) error {
 		if err != nil || n < 0 || n > 99 {
 			return fmt.Errorf("the lay-by deposit must be a percent from 0 to 99")
 		}
+	case "modules_off":
+		if v == "" {
+			return nil
+		}
+		for _, m := range strings.Split(v, ",") {
+			if !OptionalModules[strings.TrimSpace(m)] {
+				return fmt.Errorf("unknown module %q: the modules you can switch off are quotes, design, laybys, transfers, promotions, time and books", strings.TrimSpace(m))
+			}
+		}
 	}
 	return nil
+}
+
+// OptionalModules are the menu modules an owner may switch off with the
+// modules_off setting (v1.16). The frontend keeps the same list.
+var OptionalModules = map[string]bool{
+	"quotes": true, "design": true, "laybys": true, "transfers": true,
+	"promotions": true, "time": true, "books": true,
 }
 
 // internalKeys are runtime bookkeeping keys the app writes itself (sync
@@ -424,6 +440,10 @@ func (s *Store) Branding() map[string]any {
 		// gains the tax-invoice header and the checkout rail offers
 		// a buyer PIN field.
 		"kra_pin": s.GetString("kra_pin", ""),
+		// v1.16: optional modules switched off (comma-separated). Public
+		// like the rest of branding so every signed-in role's menu hides
+		// them; it is not a secret and grants nothing.
+		"modules_off": s.GetString("modules_off", ""),
 	}
 }
 

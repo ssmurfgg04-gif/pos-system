@@ -583,6 +583,9 @@ export interface Branding {
   /** eTIMS (P6): the shop's KRA PIN — when set, checkout offers a buyer
    *  PIN field and receipts can print the tax-invoice header. */
   kra_pin?: string
+  /** v1.16: optional modules the owner switched off, comma-separated
+   *  (see lib/modules.ts). Empty or missing means every module is on. */
+  modules_off?: string
 }
 
 /** One tender in a split/mixed payment. Account tabs cannot be split and

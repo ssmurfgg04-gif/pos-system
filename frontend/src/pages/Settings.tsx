@@ -38,6 +38,7 @@ import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
 import { parseFormats } from '../lib/scaleLabels'
+import { OPTIONAL_MODULES, formatModulesOff, parseModulesOff } from '../lib/modules'
 
 type SettingsMap = Record<string, string>
 
@@ -308,6 +309,8 @@ export function Settings() {
             <Field label="Brand logo" hint="PNG or JPEG, 2 MB max. Shown on login and the topbar.">
               <BrandLogoField />
             </Field>
+
+            <ModulesSettings value={values.modules_off ?? ''} onChange={(v) => set('modules_off', v)} />
 
             <VoidReasonsAdmin />
           </div>
@@ -769,6 +772,39 @@ export function Settings() {
 
 // Brand logo upload (Store tab). PNG/JPEG ≤2 MB; preview busts cache per
 // upload so the new mark shows immediately. Server validates magic bytes.
+// v1.16: optional modules the owner can switch off. Unticked modules leave
+// the menu for everyone in this shop (the pages and permissions stay).
+function ModulesSettings({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const off = parseModulesOff(value)
+  const toggle = (id: (typeof OPTIONAL_MODULES)[number]['id'], on: boolean) => {
+    const next = new Set(off)
+    if (on) next.delete(id)
+    else next.add(id)
+    onChange(formatModulesOff(next))
+  }
+  return (
+    <fieldset className="sm:col-span-2 border border-line rounded-card p-4">
+      <legend className="px-1 text-base font-semibold text-ink">Modules</legend>
+      <p className="text-sm text-ink-muted mb-2">
+        Untick what your shop does not use. It leaves the menu for everyone here. Your records stay, and you can switch it back on at any time.
+      </p>
+      <div className="grid sm:grid-cols-2 gap-x-4">
+        {OPTIONAL_MODULES.map((m) => (
+          <label key={m.id} className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
+            <input
+              type="checkbox"
+              checked={!off.has(m.id)}
+              onChange={(e) => toggle(m.id, e.target.checked)}
+              className="w-5 h-5 accent-[#10B981]"
+            />
+            {m.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 function BrandLogoField() {
   const branding = useBranding((s) => s.branding)
   const reloadBranding = useBranding((s) => s.load)

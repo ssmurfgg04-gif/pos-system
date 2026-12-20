@@ -340,6 +340,7 @@ const DEMO_SETTINGS: Record<string, string> = {
   scale_baud: '9600',
   scale_request: '',
   layby_min_deposit_pct: '20',
+  modules_off: '',
   backup_auto: 'true',
   backup_keep: '7',
   // WhatsApp receipts (v1.5.0): automatic-only via whapi.cloud. Demo mode
