@@ -1,0 +1,246 @@
+{
+  "status": 200,
+  "ok": true,
+  "body": [
+    {
+      "id": 24,
+      "userId": 0,
+      "username": "mpesa",
+      "action": "PAYMENT_COMPLETED",
+      "entity": "order",
+      "entityId": "ORD202612200002",
+      "details": "payment 2, receipt MOCK4BIPW3, amount 70000",
+      "createdAt": "2026-12-20T15:17:01Z"
+    },
+    {
+      "id": 23,
+      "userId": 1,
+      "username": "admin",
+      "action": "STK_INITIATED",
+      "entity": "order",
+      "entityId": "ORD202612200002",
+      "details": "ws_CO_MOCK_1797779812778580428_1",
+      "createdAt": "2026-12-20T15:16:52Z"
+    },
+    {
+      "id": 22,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:16:51Z"
+    },
+    {
+      "id": 21,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:16:48Z"
+    },
+    {
+      "id": 20,
+      "userId": 1,
+      "username": "admin",
+      "action": "CHECKOUT_CASH",
+      "entity": "order",
+      "entityId": "ORD202612200001",
+      "details": "total 155000",
+      "createdAt": "2026-12-20T15:16:47Z"
+    },
+    {
+      "id": 19,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:16:45Z"
+    },
+    {
+      "id": 18,
+      "userId": 1,
+      "username": "admin",
+      "action": "SHIFT_OPENED",
+      "entity": "shift",
+      "entityId": "1",
+      "details": "float 200000",
+      "createdAt": "2026-12-20T15:16:44Z"
+    },
+    {
+      "id": 17,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:16:42Z"
+    },
+    {
+      "id": 16,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:16:42Z"
+    },
+    {
+      "id": 15,
+      "userId": 2,
+      "username": "cashier",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "cashier",
+      "details": "password",
+      "createdAt": "2026-12-20T15:15:53Z"
+    },
+    {
+      "id": 14,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 13,
+      "userId": 1,
+      "username": "admin",
+      "action": "BRAND_LOGO_UPDATED",
+      "entity": "settings",
+      "entityId": "",
+      "details": "brand_logo",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 12,
+      "userId": 1,
+      "username": "admin",
+      "action": "SETTINGS_UPDATED",
+      "entity": "settings",
+      "entityId": "",
+      "details": "printer_width, auto_print_receipts, receipt_logo, receipt_footer, loyalty_enabled, store_name, store_address, store_phone, kra_pin, printer_target",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 11,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 10,
+      "userId": 1,
+      "username": "admin",
+      "action": "SETTINGS_UPDATED",
+      "entity": "settings",
+      "entityId": "",
+      "details": "onboarding_done, mpesa_env, store_name",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 9,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 8,
+      "userId": 2,
+      "username": "cashier",
+      "action": "USER_PIN_RESET",
+      "entity": "user",
+      "entityId": "2",
+      "details": "",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 7,
+      "userId": 2,
+      "username": "cashier",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "cashier",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 6,
+      "userId": 2,
+      "username": "cashier",
+      "action": "USER_PASSWORD_RESET",
+      "entity": "user",
+      "entityId": "2",
+      "details": "",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 5,
+      "userId": 2,
+      "username": "cashier",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "cashier",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 4,
+      "userId": 1,
+      "username": "admin",
+      "action": "USER_PIN_RESET",
+      "entity": "user",
+      "entityId": "1",
+      "details": "",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 3,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:11Z"
+    },
+    {
+      "id": 2,
+      "userId": 1,
+      "username": "admin",
+      "action": "USER_PASSWORD_RESET",
+      "entity": "user",
+      "entityId": "1",
+      "details": "",
+      "createdAt": "2026-12-20T15:14:10Z"
+    },
+    {
+      "id": 1,
+      "userId": 1,
+      "username": "admin",
+      "action": "LOGIN",
+      "entity": "user",
+      "entityId": "admin",
+      "details": "password",
+      "createdAt": "2026-12-20T15:14:10Z"
+    }
+  ]
+}

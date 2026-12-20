@@ -1,0 +1,13 @@
+{
+  "voided": "ORD202612200014",
+  "mpesa": "ORD202612200013",
+  "cash": "ORD202612200012",
+  "returned": "ORD202612200007",
+  "tab": "ORD202612200005",
+  "split": "ORD202612200004",
+  "discount": "ORD202612200010",
+  "buyerpin": "ORD202612200011",
+  "mixedvat": "ORD202612200012",
+  "mpesacode": "ORD202612200013",
+  "etims": "ORD202612200012"
+}

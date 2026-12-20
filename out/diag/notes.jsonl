@@ -1,0 +1,47 @@
+{"area":"checkout","what":"discount","status":201,"number":"ORD202612200010","total":150000}
+{"area":"checkout","what":"buyer-pin","status":201,"number":"ORD202612200011","total":45000}
+{"area":"checkout","what":"mixed-vat","status":201,"number":"ORD202612200012","total":131000}
+{"area":"checkout","what":"mpesa-code","status":201,"number":"ORD202612200013","total":55000}
+{"area":"checkout","what":"to-void","status":201,"number":"ORD202612200014","total":90000}
+{"area":"checkout","what":"void","status":200}
+{"area":"receipt","what":"returns tab print buttons","count":0}
+{"area":"printer","what":"test print 80","status":200,"body":{"printed":true}}
+{"area":"printer","what":"test print with an unsaved typed address","toast":["You have unsaved changes.","Test receipt sent\n\ntcp://10.9.9.9:9100"]}
+{"area":"printer","what":"typo address save result","saved":"192.168.1.50"}
+{"area":"checkout","what":"autoprint-off","status":201,"number":"ORD202612200015","total":55000}
+{"area":"setting","what":"auto_print_receipts=false","newJobs":0}
+{"area":"checkout","what":"autoprint-on","status":201,"number":"ORD202612200016","total":55000}
+{"area":"setting","what":"auto_print_receipts=true","newJobs":1}
+{"area":"setting","what":"receipt_logo=false + printer_qr_mode=native printed for eTIMS sale","order":"ORD202612200012"}
+{"area":"printer","what":"kick","status":200,"body":{"kicked":true}}
+{"area":"checkout","what":"currency","status":201,"number":"ORD202612200017","total":55000}
+{"area":"checkout","what":"vat-16-false","status":201,"number":"ORD202612200018","total":63800}
+{"area":"setting","what":"tax_percent=16 tax_included=false","price":55000,"subtotal":55000,"tax":8800,"total":63800,"taxPercent":16}
+{"area":"checkout","what":"vat-8-true","status":201,"number":"ORD202612200019","total":55000}
+{"area":"setting","what":"tax_percent=8 tax_included=true","price":55000,"subtotal":55000,"tax":4074,"total":55000,"taxPercent":8}
+{"area":"validation","what":"tax_percent=abc","status":500,"err":{"error":"tax_percent must be 0-100"}}
+{"area":"validation","what":"tax_percent=250","status":500,"err":{"error":"tax_percent must be 0-100"}}
+{"area":"validation","what":"tax_percent=16.5.1","status":500,"err":{"error":"tax_percent must be 0-100"}}
+{"area":"validation","what":"tax_percent=-5","status":500,"err":{"error":"tax_percent must be 0-100"}}
+{"area":"validation","what":"kra_pin=\"123\"","status":200,"saved":"123"}
+{"area":"validation","what":"kra_pin=\"hello world\"","status":200,"saved":"hello world"}
+{"area":"validation","what":"kra_pin=\"\"","status":200,"saved":""}
+{"area":"validation","what":"store_name/brand_color=\"\"","status":200,"saved":{"n":"","c":"#0047AB"}}
+{"area":"validation","what":"store_name/brand_color=\"#zzzzzz\"","status":200,"saved":{"n":"Mama Njeri Duka","c":"#zzzzzz"}}
+{"area":"validation","what":"store_name/brand_color=\"red\"","status":200,"saved":{"n":"Mama Njeri Duka","c":"red"}}
+{"area":"setting","what":"brand_color=#B5121B","cssBrand":"#B5121B"}
+{"area":"setting","what":"app_name=Njeri Till","title":"Njeri Till"}
+{"area":"setting","what":"low_stock_threshold 5 -> 100000","before":0,"after":3}
+{"area":"checkout","what":"cap-cashier-50pct","status":403,"err":{"error":"applying a discount requires payments.apply_discount permission"}}
+{"area":"checkout","what":"cap-owner-50pct","status":201,"number":"ORD202612200020","total":27500}
+{"area":"setting","what":"discount_cap_pct=10","cashier":[403,"applying a discount requires payments.apply_discount permission"],"owner":[201,null]}
+{"area":"setting","what":"modules_off=quotes,design","navText":"Sell\nOrders\nLay-by\nInventory\nSuppliers\nTransfers\nShifts\nM-Pesa check\nExpenses\nBooks\nReports\nCustomers\nPeople\nTime\nPromotions\nSettings\nHelp | SellSales todayStockMore"}
+{"area":"setting","what":"backup_keep=2 after 4 backups","kept":2}
+{"area":"checkout","what":"wa-auto-no-token","status":201,"number":"ORD202612200021","total":55000}
+{"area":"setting","what":"whatsapp_auto_send=true without token","jobs":{"jobs":[]}}
+{"area":"settings","what":"leave settings with unsaved change","url":"http://127.0.0.1:3000/settings","dialog":""}
+{"area":"walk","what":"cashier desk nav","items":["Sell","Orders","Quotes","Lay-by","Shifts","Expenses","Customers","Time","Help","Sell","Sales today","More"]}
+{"area":"walk","what":"cashier phone nav","items":["Sell","Orders","Quotes","Lay-by","Shifts","Expenses","Customers","Time","Help","Sell","Sales today","More"]}
+{"area":"walk","what":"cashier pay panel buttons","buttons":["Sell","Orders","Quotes","Lay-by","Shifts","Expenses","Customers","Time","Help","All","T-Shirts","Mugs & Bottles","Accessories","Services","Uncategorised","Artwork & Branding Setup KES 1,000","BW Brookside Whole Milk Long Life 500ml Packet (Tetra Pak) KES 65","Canvas Tote Bag KES 550","Ceramic Mug, 11oz KES 450","Classic Cotton Tee, Black KES 550","Classic Cotton Tee, White KES 550","CO Cooking oil 1L KES 390","CO Cooking Oil, per litre KES 350","Custom Print Run, per design KES 250","Embroidered Cap KES 700","Enamel Camping Mug KES 600","Fabric Wristband KES 200","Insulated Travel Tumbler KES 1,200","MF Maize Flour, 1kg (scoop) KES 210","Oversized Streetwear Tee KES 900","Premium Heavyweight Tee KES 850","Silicone Wristband KES 150","SL Sugar loose KES 160","Clear","1 item · KES 550.00 1× Classic Cotton Tee, Black Edit","M-Pesa Request on phone","Cash Shows the change","Pay later","Store credit","More (name, email, discount)","Send M-Pesa request · KES 550.00"]}
+{"area":"walk","what":"owner nav","items":["Sell","Orders","Quotes","Lay-by","Inventory","Suppliers","Transfers","Design","Shifts","M-Pesa check","Expenses","Books","Reports","Customers","People","Time","Promotions","Settings","Help","Sell","Sales today","Stock","More"]}
+{"area":"walk","what":"no add product button found"}

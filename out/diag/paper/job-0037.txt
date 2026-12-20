@@ -1,0 +1,44 @@
+MAMA NJERI DUKA
+Shop 14, Kenyatta Market, Nairobi
+0722 123 456
+KRA PIN: P051234567X
+TAX INVOICE
+------------------------------------------------
+Receipt:                         ORD202612200012
+Date:                           20/12/2026 18:18
+Served by:                          System Admin
+------------------------------------------------
+Brookside Whole Milk Long Life 500ml Packet (Teâ¦
+  2 x KES 65.00                           130.00
+Cooking oil 1L
+  1 x KES 390.00                          390.00
+Classic Cotton Tee, Black
+  1 x KES 550.00                          550.00
+Sugar loose
+  1.5 x KES 160.00                        240.00
+------------------------------------------------
+Subtotal                            KES 1,310.00
+VAT                                   KES 137.86
+  Exempt on 130.00                          0.00
+  VAT 8% on 390.00                         28.89
+  VAT 16% on 790.00                       108.97
+TOTAL                               KES 1,310.00
+------------------------------------------------
+PAID: Cash
+Cash given: KES 5,000.00
+Change: KES 3,690.00
+
+------------------------------------------------
+SCU INFORMATION
+Date:                        20/12/2026 14:30:05
+SCU ID:                          KRACU0300001234
+CU invoice:                  KRACU0300001234/118
+Receipt no:                          118/4521 NS
+Internal data:        ZK3V4XKBVFEHMOXYQTJQ6J2YGE
+Signature:                      H7B2HG3DUQ2ZR6JM
+MRC no:                     KRAMW017202207051234
+[printer's own QR: https://etims-sbx.kra.go.ke/common/link/etims/receipt/indexE]
+
+------------------------------------------------
+Asante! Karibu tena.
+Exchange within 7 days with this receipt.
