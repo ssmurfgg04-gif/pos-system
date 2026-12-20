@@ -188,6 +188,7 @@ func (s *Service) paymentsForOrders(ids []string) (map[int64][]models.Payment, e
 			&pm.CreatedAt, &pm.CompletedAt); err != nil {
 			return out, err
 		}
+		pm.PromptSent = pm.CheckoutRequestID != ""
 		out[orderID] = append(out[orderID], pm)
 	}
 	return out, rows.Err()

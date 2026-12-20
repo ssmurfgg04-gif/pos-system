@@ -542,7 +542,21 @@ export function CheckoutRail({
               setStkStage('waiting') // manual: no auto push; the panel offers receipt entry
               if (!asyncLeg?.phone) void pushManualPhase(o)
             } else if (legPhone) {
-              void pushStk(o, legPhone)
+              // The server already sent the prompt at checkout. Resending
+              // here used to supersede it and send a second prompt.
+              const leg = o.payments?.[o.payments.length - 1]
+              const sent = !!leg && (leg.promptSent ?? !!(leg as { checkoutRequestId?: string }).checkoutRequestId)
+              if (leg?.status === 'PENDING' && sent) {
+                setPayError('')
+                setElapsed(0)
+                setStkStage('sent')
+                window.setTimeout(() => setStkStage((s) => (s === 'sent' ? 'waiting' : s)), 1400)
+              } else if (leg && leg.method === 'mpesa' && leg.status === 'FAILED') {
+                setStkStage('failed')
+                setPayError(leg.resultDesc ? friendlyCheckoutError(leg.resultDesc) : 'The payment prompt could not be sent. Check the number and try again.')
+              } else {
+                void pushStk(o, legPhone)
+              }
             } else {
               setStkStage('failed')
               setPayError('Add the customer’s phone number, then send the payment prompt.')

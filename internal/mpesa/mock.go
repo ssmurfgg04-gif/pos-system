@@ -20,8 +20,9 @@ type Mock struct {
 }
 
 type mockPush struct {
-	createdAt time.Time
-	deleted   bool
+	createdAt   time.Time
+	amountCents int64
+	deleted     bool
 }
 
 func NewMock(delay time.Duration, resultCode int) *Mock {
@@ -41,7 +42,7 @@ func (m *Mock) InitiateSTK(ctx context.Context, req STKRequest) (STKResponse, er
 	defer m.mu.Unlock()
 	m.seq++
 	id := fmt.Sprintf("ws_CO_MOCK_%d_%d", time.Now().UnixNano(), m.seq)
-	m.pushes[id] = &mockPush{createdAt: time.Now()}
+	m.pushes[id] = &mockPush{createdAt: time.Now(), amountCents: req.AmountCents}
 	return STKResponse{
 		MerchantRequestID: fmt.Sprintf("%d-%d", time.Now().UnixMilli(), m.seq),
 		CheckoutRequestID: id,
@@ -73,6 +74,9 @@ func (m *Mock) QuerySTK(ctx context.Context, checkoutRequestID string) (STKQuery
 		ResultCode:         0,
 		ResultDesc:         "The service request is processed successfully.",
 		MpesaReceiptNumber: GenerateMockReceipt(m.seq),
+		// Report the amount asked for, like a real callback does, so
+		// training sales don't all land flagged "check amount".
+		AmountCents: p.amountCents,
 	}, nil
 }
 

@@ -473,6 +473,8 @@ export interface Payment {
   email?: string
   mpesaReceipt: string
   resultDesc: string
+  /** The STK prompt for this leg already reached the provider (v1.16). */
+  promptSent?: boolean
   discrepancy: boolean
   createdAt: string
   completedAt: string

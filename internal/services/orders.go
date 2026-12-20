@@ -1352,6 +1352,32 @@ func (s *Service) InitiateSTK(ctx context.Context, orderID int64, p *auth.Princi
 	return s.GetOrder(orderID)
 }
 
+// stkRepushWindow is how long a freshly sent prompt is left alone before
+// a Resend may supersede it.
+var stkRepushWindow = 20 * time.Second
+
+// recentLivePrompt reports whether the order has a pending M-Pesa leg for
+// phone whose prompt reached the provider within the window.
+func recentLivePrompt(order *models.Order, phone string, window time.Duration) bool {
+	cutoff := time.Now().UTC().Add(-window)
+	for _, pm := range order.Payments {
+		if pm.Status != models.PaymentPending || pm.Method != models.MethodMpesa || !pm.PromptSent {
+			continue
+		}
+		pp := pm.Phone
+		if n, err := mpesa.NormalizePhone(pp); err == nil {
+			pp = n
+		}
+		if pp != phone {
+			continue
+		}
+		if t, err := time.Parse(nowStampLayout, pm.CreatedAt); err == nil && t.After(cutoff) {
+			return true
+		}
+	}
+	return false
+}
+
 // RetrySTKWithPhone lets the cashier fix a bad number / re-push after a
 // failure: pending payment is marked FAILED, a fresh one is created.
 func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone string, p *auth.Principal) (*models.Order, error) {
@@ -1365,6 +1391,14 @@ func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone st
 	}
 	if order.Status != models.OrderPending {
 		return nil, fmt.Errorf("%w: cannot push STK for %s order", ErrInvalidState, order.Status)
+	}
+	// v1.16: a prompt for this number that went out moments ago is still
+	// on the customer's phone. Re-pushing straight away (the till used to
+	// call this right after checkout had already pushed) only superseded
+	// the live prompt and sent a second one. Hand back the live leg.
+	if live := recentLivePrompt(order, norm, stkRepushWindow); live {
+		s.Audit(p.ID, p.Username, "STK_RETRY_SKIPPED", "order", order.Number, "prompt sent moments ago is still live")
+		return order, nil
 	}
 	// Supersede existing pending payments and mint the fresh leg in ONE
 	// transaction — a void interleaving between the two statements used to

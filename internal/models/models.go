@@ -267,9 +267,12 @@ type Payment struct {
 	MpesaReceipt      string `json:"mpesaReceipt"` // mpesa code, or the paystack reference once completed
 	CheckoutRequestID string `json:"-"`            // provider checkout id: server-side only (H1 — it was the key to forging a completion)
 	ResultDesc        string `json:"resultDesc"`
-	Discrepancy       bool   `json:"discrepancy"`
-	CreatedAt         string `json:"createdAt"`
-	CompletedAt       string `json:"completedAt"`
+	// PromptSent says an STK prompt for this leg already reached the
+	// provider (a checkout id is bound). The id itself stays server-side.
+	PromptSent  bool   `json:"promptSent"`
+	Discrepancy bool   `json:"discrepancy"`
+	CreatedAt   string `json:"createdAt"`
+	CompletedAt string `json:"completedAt"`
 }
 
 type Order struct {
