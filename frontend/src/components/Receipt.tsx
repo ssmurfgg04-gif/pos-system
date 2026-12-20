@@ -17,7 +17,7 @@
 // A secondary "Send image…" keeps the one-tap Web Share where it works.
 
 import { Branding, Order, api, blob } from '../lib/api'
-import { centsToAmount } from '../lib/money'
+import { centsToAmount, formatMoney } from '../lib/money'
 import { fmtQty } from '../lib/qty'
 import { itemQtyLabel } from '../lib/packs'
 import { openWhatsAppChat } from '../lib/whatsapp'
@@ -63,6 +63,11 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
   // receipt must render, never crash the POS after money has moved.
   const items = order.items ?? []
   const store = branding.store_name || 'Store'
+  // v1.16: the change stays on screen after a cash sale.
+  const changeDue = (order.payments ?? []).reduce(
+    (sum, p) => sum + (p.method === 'cash' && p.status !== 'FAILED' && (p.tenderedCents ?? 0) > p.amountCents ? (p.tenderedCents ?? 0) - p.amountCents : 0),
+    0,
+  )
 
   const caption = () => {
     const first = (order.customerName || '').trim().split(/\s+/)[0]
@@ -199,7 +204,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
             {shareState === 'queued' ? <Check size={16} strokeWidth={2.25} aria-hidden /> : <Share2 size={16} strokeWidth={2.25} aria-hidden />}
             {shareState === 'working' ? 'Preparing…'
               : shareState === 'queued' ? `Image queued to ${shareTarget || 'the customer'} on WhatsApp`
-              : shareState === 'saved' ? (shareTarget ? `Image saved — WhatsApp opened for ${shareTarget}; attach and send` : 'Image saved — attach it in the chat')
+              : shareState === 'saved' ? (shareTarget ? `Image saved. WhatsApp opened for ${shareTarget}: attach and send` : 'Image saved. Attach it in the chat')
               : 'Share via WhatsApp'}
           </Button>
           {typeof navigator.share === 'function' && (
@@ -215,6 +220,12 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         <p className="mb-2 rounded-input border-2 bg-danger-bg px-3 py-2 text-[12px] font-semibold text-danger-text border-danger-text/30">
           {shareError}
         </p>
+      )}
+      {changeDue > 0 && (
+        <div className="mb-3 rounded-input border border-paid-text/30 bg-paid-bg px-4 py-3 flex items-baseline justify-between print:hidden" role="status">
+          <span className="text-base font-semibold text-paid-text">Change to give</span>
+          <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
+        </div>
       )}
       <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border-2 border-line-strong rounded-input p-5 font-mono text-[12px] leading-relaxed text-ink">
         <div className="text-center">
@@ -316,7 +327,17 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           {(order.payments ?? []).filter((p) => p.status !== 'FAILED').map((p, i) => (
             <div key={p.id ?? i}>
               <Row label={paymentLabel(p)} value={centsToAmount(p.amountCents)} />
-              {p.method === 'account' && <p className="text-center text-[13px] md:text-[11px] font-semibold text-ink-muted">On tab, balance on Customers → Ledger</p>}
+              {p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents && (
+                <>
+                  <Row label="Cash given" value={centsToAmount(p.tenderedCents ?? 0)} />
+                  <Row label="Change" value={centsToAmount((p.tenderedCents ?? 0) - p.amountCents)} />
+                </>
+              )}
+              {p.method === 'account' && (
+                <p className="text-center text-sm md:text-xs text-ink-muted">
+                  {order.customerName ? `Added to ${order.customerName}'s account` : 'Added to the customer\'s account'}
+                </p>
+              )}
               {p.mpesaReceipt && <Row label="M-Pesa receipt" value={p.mpesaReceipt} />}
               {p.method === 'credit' && <p className="text-center text-[13px] md:text-[11px] font-semibold text-ink-muted">Paid from store credit</p>}
             </div>

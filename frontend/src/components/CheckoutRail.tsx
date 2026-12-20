@@ -464,6 +464,7 @@ export function CheckoutRail({
       discountLabel: canDiscount && discountCents > 0 && discountLabel.trim() ? discountLabel.trim() : undefined,
       redeemPoints: redeem > 0 && tabCustomer ? redeem : undefined,
       splitPayments: orderedLegs && orderedLegs.length > 0 ? orderedLegs : undefined,
+      cashTenderedCents: paymentMethod === 'cash' && !legs && received !== null && received >= tenderDue ? received : undefined,
     }
     // What the offline queue stores: the facts of the sale as it happened
     // (time, shelf prices, cashier) so the server records it faithfully
@@ -1557,7 +1558,7 @@ function PaymentPanel({
               </p>
             </div>
             <div className="flex justify-center">
-              <StatusPill status={order.discrepancy ? 'danger' : 'paid'} label={order.discrepancy ? 'Amount discrepancy, review' : 'Payment verified'} />
+              <StatusPill status={order.discrepancy ? 'review' : 'paid'} label={order.discrepancy ? 'Amount discrepancy, review' : 'Payment verified'} />
             </div>
           </div>
         )}

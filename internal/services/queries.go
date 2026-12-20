@@ -172,7 +172,7 @@ func (s *Service) paymentsForOrders(ids []string) (map[int64][]models.Payment, e
 	out := map[int64][]models.Payment{}
 	q := s.db.Rebind(`SELECT order_id, id, method, COALESCE(mode,''), amount_cents, status,
                 COALESCE(phone,''), COALESCE(email,''), COALESCE(mpesa_receipt,''), COALESCE(checkout_request_id,''), COALESCE(result_desc,''),
-                COALESCE(discrepancy,0), created_at, COALESCE(completed_at,'')
+                COALESCE(discrepancy,0), created_at, COALESCE(completed_at,''), COALESCE(tendered_cents,0)
                 FROM payments WHERE order_id IN (` + placeholders(len(ids)) + `) ORDER BY id`)
 	args := toAny(ids)
 	rows, err := s.db.Query(q, args...)
@@ -185,7 +185,7 @@ func (s *Service) paymentsForOrders(ids []string) (map[int64][]models.Payment, e
 		var pm models.Payment
 		if err := rows.Scan(&orderID, &pm.ID, &pm.Method, &pm.Mode, &pm.AmountCents, &pm.Status,
 			&pm.Phone, &pm.Email, &pm.MpesaReceipt, &pm.CheckoutRequestID, &pm.ResultDesc, &pm.Discrepancy,
-			&pm.CreatedAt, &pm.CompletedAt); err != nil {
+			&pm.CreatedAt, &pm.CompletedAt, &pm.TenderedCents); err != nil {
 			return out, err
 		}
 		pm.PromptSent = pm.CheckoutRequestID != ""

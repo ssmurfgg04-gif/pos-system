@@ -475,6 +475,8 @@ export interface Payment {
   resultDesc: string
   /** The STK prompt for this leg already reached the provider (v1.16). */
   promptSent?: boolean
+  /** Cash handed over on a cash leg (0 = not recorded); change = tendered - amount. */
+  tenderedCents?: number
   discrepancy: boolean
   createdAt: string
   completedAt: string
@@ -619,6 +621,8 @@ export interface CheckoutRequest {
   /** Mixed tender: legs must sum exactly to the amount due (after
    *  discount/redemption). paymentMethod stays the display method. */
   splitPayments?: SplitLeg[]
+  /** v1.16: cash handed over on a cash sale (receipt prints cash given and change). */
+  cashTenderedCents?: number
   /** Offline queue only: the M-Pesa code typed at the till (checked at sync). */
   mpesaReceipt?: string
   /** Offline queue only: when the sale was rung up (keeps its day/shift). */

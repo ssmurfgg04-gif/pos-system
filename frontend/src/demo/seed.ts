@@ -195,6 +195,7 @@ export interface DemoPayment {
   discrepancy: boolean
   createdAt: string
   completedAt: string
+  tenderedCents?: number
 }
 
 export interface DemoOrder {

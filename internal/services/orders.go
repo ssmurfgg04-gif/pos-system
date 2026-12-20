@@ -237,6 +237,12 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		}
 	}
 
+	// v1.16: a sale for a chosen customer (tab, store credit, points)
+	// carries their name, so the receipt says whose tab it went on.
+	if tabCustomer != nil && strings.TrimSpace(req.CustomerName) == "" {
+		req.CustomerName = tabCustomer.Name
+	}
+
 	// CRM auto-capture (shared customer history): a sale carrying a
 	// phone with no explicit customer picks up the CRM record for that
 	// phone — or creates a lightweight one. This is what makes the
@@ -845,8 +851,12 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 			if immediateLayby {
 				payMethod = models.MethodLayby
 			}
-			if _, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, created_at, completed_at)
-                                VALUES (?, ?, '', ?, 'COMPLETED', ?, ?)`), id, payMethod, payable, now, now); err != nil {
+			var tendered int64
+			if payMethod == "cash" && req.CashTenderedCents >= payable {
+				tendered = req.CashTenderedCents
+			}
+			if _, err := tx.Exec(s.db.Rebind(`INSERT INTO payments (order_id, method, mode, amount_cents, status, created_at, completed_at, tendered_cents)
+                                VALUES (?, ?, '', ?, 'COMPLETED', ?, ?, ?)`), id, payMethod, payable, now, now, tendered); err != nil {
 				tx.Rollback()
 				return nil, err
 			}

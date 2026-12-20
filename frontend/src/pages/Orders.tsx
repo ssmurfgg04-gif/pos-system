@@ -549,7 +549,7 @@ function OrderDrawer({
                   <span className="tabular text-ink font-bold">{p.mpesaReceipt}</span>
                 </span>
               )}
-              {p.discrepancy && <span className="text-danger-text font-bold col-span-2 inline-flex items-center gap-1.5"><AlertTriangle size={13} strokeWidth={2.5} aria-hidden />Paid amount mismatch</span>}
+              {p.discrepancy && <span className="text-pending-text font-semibold col-span-2 inline-flex items-center gap-1.5"><AlertTriangle size={13} strokeWidth={2.5} aria-hidden />Paid amount mismatch</span>}
               {p.resultDesc && (
                 <span className={`col-span-2 truncate ${failed ? 'text-danger-text font-bold' : 'text-ink-subtle'}`}>
                   {failed ? `Result: ${p.resultDesc}` : p.resultDesc}

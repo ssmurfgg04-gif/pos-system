@@ -191,6 +191,9 @@ type CheckoutRequest struct {
 	DiscountLabel string         `json:"discountLabel"` // e.g. "staff 10%", "negotiated"
 	RedeemPoints  int64          `json:"redeemPoints"`  // loyalty points spent as payment (permission-gated)
 	SplitPayments []SplitLeg     `json:"splitPayments"` // optional mixed tender (part cash, part M-Pesa…)
+	// v1.16: cash the customer handed over on a cash sale, for the receipt's
+	// cash given and change lines. Ignored when below the amount due.
+	CashTenderedCents int64 `json:"cashTenderedCents,omitempty"`
 
 	// Offline replay facts (sent by the till's offline queue, honoured only
 	// on /sync). A sale rung up while the server was unreachable already
@@ -269,10 +272,13 @@ type Payment struct {
 	ResultDesc        string `json:"resultDesc"`
 	// PromptSent says an STK prompt for this leg already reached the
 	// provider (a checkout id is bound). The id itself stays server-side.
-	PromptSent  bool   `json:"promptSent"`
-	Discrepancy bool   `json:"discrepancy"`
-	CreatedAt   string `json:"createdAt"`
-	CompletedAt string `json:"completedAt"`
+	PromptSent bool `json:"promptSent"`
+	// TenderedCents is the cash handed over on a cash leg (0 = not
+	// recorded); change is TenderedCents - AmountCents.
+	TenderedCents int64  `json:"tenderedCents"`
+	Discrepancy   bool   `json:"discrepancy"`
+	CreatedAt     string `json:"createdAt"`
+	CompletedAt   string `json:"completedAt"`
 }
 
 type Order struct {

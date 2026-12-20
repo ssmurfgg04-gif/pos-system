@@ -125,3 +125,46 @@ func countAudit(t *testing.T, f *moneyFixture, action, number string) int {
 	}
 	return n
 }
+
+// v1.16: the cash handed over is kept on the cash leg, so the receipt can
+// show cash given and change. Less than the amount due is not recorded.
+func TestV116CashTenderedIsKept(t *testing.T) {
+	f := newMoneyTill(t)
+	ctx := context.Background()
+	order, err := f.s.Checkout(ctx, f.principal(), models.CheckoutRequest{
+		Items:             []models.CheckoutItem{{ProductID: f.prodID, QtyMilli: 1000}},
+		PaymentMethod:     models.MethodCash,
+		ClientUUID:        "v116-tendered",
+		CashTenderedCents: 100000,
+	})
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if got := order.Payments[0].TenderedCents; got != 100000 {
+		t.Fatalf("tendered = %d, want 100000", got)
+	}
+	short, err := f.s.Checkout(ctx, f.principal(), models.CheckoutRequest{
+		Items:             []models.CheckoutItem{{ProductID: f.prodID, QtyMilli: 1000}},
+		PaymentMethod:     models.MethodCash,
+		ClientUUID:        "v116-tendered-short",
+		CashTenderedCents: 100,
+	})
+	if err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if got := short.Payments[0].TenderedCents; got != 0 {
+		t.Fatalf("tendered below the total kept as %d, want 0", got)
+	}
+}
+
+// v1.16: a tab sale's receipt didn't name the customer.
+func TestV116TabSaleCarriesCustomerName(t *testing.T) {
+	f := newMoneyTill(t)
+	o, err := f.checkout(models.MethodAccount, f.cust.ID, "v116-tab-name")
+	if err != nil {
+		t.Fatalf("tab sale: %v", err)
+	}
+	if o.CustomerName != "Money Test" {
+		t.Fatalf("customer name = %q, want Money Test", o.CustomerName)
+	}
+}

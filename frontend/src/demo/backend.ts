@@ -2412,6 +2412,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       id: d.seq.pay++, orderId: o.id, method: method as 'cash' | 'mpesa' | 'account', mode: mode as string, amountCents: payable,
       status: 'PENDING' as const, phone: '', mpesaReceipt: '', checkoutRequestId: '',
       resultDesc: '', discrepancy: false, createdAt: nowIso(), completedAt: '',
+      tenderedCents: method === 'cash' && Number(body?.cashTenderedCents) >= payable ? Number(body?.cashTenderedCents) : 0,
     }
     if (method === 'layby') {
       const lc = d.customers.find((c) => c.id === Number(body?.customerId))
