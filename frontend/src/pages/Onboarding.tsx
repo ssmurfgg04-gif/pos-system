@@ -10,6 +10,7 @@ import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
 import { Button, Card, Field, Input, Select, Spinner } from '../components/ui'
 import { toast } from '../stores/toasts'
+import { errText } from '../lib/errors'
 import { Check, ChevronLeft, ChevronRight, Store } from 'lucide-react'
 
 const STEPS = ['Your shop', 'Logo', 'Receipts', 'Printer', 'Staff'] as const
@@ -27,7 +28,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       await api.put('/api/v1/settings', { values })
       return true
     } catch (e: any) {
-      toast.error('Save failed', e?.message)
+      toast.error('Save failed', errText(e))
       return false
     } finally {
       setBusy(false)
@@ -55,7 +56,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       // waiting for a second click on the success banner.
       onDone()
     } catch (e: any) {
-      toast.error('Finish failed', e?.message)
+      toast.error('Finish failed', errText(e))
     } finally {
       setBusy(false)
     }
@@ -79,13 +80,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             ))}
           </ol>
 
-          {step === 0 && <StoreStep onSave={saveSettings} onNext={() => { mark(0); setStep(1) }} busy={busy} />}
-          <p className="text-[12px] text-ink-subtle mt-3 text-center">
-            Setting up a second till for a shop that already runs LedgerPOS?{' '}
-            <button type="button" onClick={() => navigate('/join')} className="font-bold underline decoration-line hover:decoration-ink">
-              Use a team join link instead
-            </button>.{' '}No setup needed, the shop syncs in.
-          </p>
+          {step === 0 && (
+            <>
+              <StoreStep onSave={saveSettings} onNext={() => { mark(0); setStep(1) }} busy={busy} />
+              {/* Only on the first step: once someone is setting up a new
+                  shop, the join-link route no longer applies. */}
+              <p className="mt-5 pt-4 border-t border-line text-xs text-ink-subtle text-center">
+                Setting up a second till for a shop that already runs LedgerPOS?{' '}
+                <button type="button" onClick={() => navigate('/join')} className="font-semibold underline decoration-line hover:decoration-ink">
+                  Use a team join link instead
+                </button>. No setup needed, the shop syncs in.
+              </p>
+            </>
+          )}
           {step === 1 && <LogoStep onNext={() => { mark(1); setStep(2) }} onBack={() => setStep(0)} />}
           {step === 2 && <ReceiptStep onSave={saveSettings} onNext={() => { mark(2); setStep(3) }} onBack={() => setStep(1)} busy={busy} />}
           {step === 3 && <PrinterStep onSave={saveSettings} onNext={() => { mark(3); setStep(4) }} onBack={() => setStep(2)} busy={busy} />}
@@ -152,7 +159,7 @@ function LogoStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }
       await reloadBranding()
       toast.success('Logo uploaded')
     } catch (e: any) {
-      toast.error('Upload failed', e?.message)
+      toast.error('Upload failed', errText(e))
     } finally {
       setBusy(false)
       if (fileRef.current) fileRef.current.value = ''
@@ -278,7 +285,7 @@ function StaffStep({ adminId, onNext, onBack, busy, setBusy }: { adminId: number
       }
       onNext()
     } catch (e: any) {
-      toast.error('Save failed', e?.message)
+      toast.error('Save failed', errText(e))
     } finally {
       setBusy(false)
     }
