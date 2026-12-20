@@ -129,7 +129,7 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
               This till reports its sales to KRA as <b>branch {d?.bhfId}{d?.branchName ? ` (${d.branchName})` : ''}</b>, like every till in this team.
             </p>
             <p className="text-ink-muted">
-              PIN {d?.tin} · SCU {d?.sdcId || '—'} · next invoice no. {d?.nextInvoiceNo}
+              PIN {d?.tin} · SCU {d?.sdcId || '-'} · next invoice no. {d?.nextInvoiceNo}
             </p>
             <p className="text-ink-muted">
               A till at another branch needs its own team (Settings → Team) and its own eTIMS connection.

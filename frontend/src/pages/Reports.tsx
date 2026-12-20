@@ -451,14 +451,14 @@ function ExpiryTable({ title, rows, emptyNote }: { title: string; rows: ExpiryBa
                       <p className="font-semibold text-ink">{r.name}</p>
                       <p className="text-[11px] text-ink-subtle">{r.sku}</p>
                     </td>
-                    <td className="px-3 py-2 text-ink-muted">{r.batchNo || '—'}</td>
+                    <td className="px-3 py-2 text-ink-muted">{r.batchNo || '-'}</td>
                     <td className="px-3 py-2">
                       <span
                         className={`inline-flex items-center px-1.5 py-0.5 rounded-pill text-[11px] font-bold tabular whitespace-nowrap ${
                           past ? 'bg-danger-bg text-danger-text' : 'bg-pending-bg text-pending-text'
                         }`}
                       >
-                        {r.expiryDate || '—'}
+                        {r.expiryDate || '-'}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-right tabular font-bold text-ink">{fmtQty(r.qtyRemainingMilli)}</td>

@@ -156,7 +156,7 @@ function SupplierInvoiceModal({ inv, manage, onClose, onDone }: { inv: SupplierI
               <td className="px-3 py-2">
                 {deciding
                   ? <ProductSelect value={map[l.seq] || 0} onChange={(id) => setMap((m) => ({ ...m, [l.seq]: id }))} products={products} label={`Product for ${l.name}`} />
-                  : <span className="text-ink-muted text-[12.5px]">{products.find((p) => p.id === (map[l.seq] || 0))?.name ?? '—'}</span>}
+                  : <span className="text-ink-muted text-[12.5px]">{products.find((p) => p.id === (map[l.seq] || 0))?.name ?? '-'}</span>}
               </td>
             </tr>
           ))}
@@ -218,7 +218,7 @@ export function ImportsTab({ manage }: { manage: boolean }) {
                 {it.error && <p className="text-[11px] text-danger-text">{it.error}</p>}
               </td>
               <td className="px-3 py-2.5 tabular text-ink-muted">{it.qty} {it.unit}</td>
-              <td className="px-3 py-2.5 tabular text-ink-muted">{it.amount ? `${it.currency} ${it.amount.toLocaleString()}` : '—'}</td>
+              <td className="px-3 py-2.5 tabular text-ink-muted">{it.amount ? `${it.currency} ${it.amount.toLocaleString()}` : '-'}</td>
               <td className="px-3 py-2.5">
                 {it.status === 'new' && manage
                   ? <ProductSelect value={choice[it.id] || 0} onChange={(id) => setChoice((c) => ({ ...c, [it.id]: id }))} products={products} label={`Product for ${it.name}`} />

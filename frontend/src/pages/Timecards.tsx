@@ -20,7 +20,7 @@ const weekAgo = () => {
 }
 
 const when = (s: string) => {
-  if (!s) return '—'
+  if (!s) return '-'
   const d = new Date(s)
   return isNaN(d.getTime()) ? s : d.toLocaleString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' })
 }
@@ -183,9 +183,9 @@ function TeamTimecards() {
                 <td className="px-3 py-2.5 tabular">{p.daysWorked}</td>
                 <td className="px-3 py-2.5 font-bold tabular">{hm(p.workedSeconds)}</td>
                 <td className="px-3 py-2.5 tabular">{hm(p.normalSeconds)}</td>
-                <td className="px-3 py-2.5 tabular">{p.overtimeSeconds > 0 ? hm(p.overtimeSeconds) : '—'}</td>
+                <td className="px-3 py-2.5 tabular">{p.overtimeSeconds > 0 ? hm(p.overtimeSeconds) : '-'}</td>
                 <td className="px-3 py-2.5 tabular">{p.hourlyRateCents ? formatMoney(p.hourlyRateCents) : 'not set'}</td>
-                <td className="px-3 py-2.5 font-bold tabular">{p.hourlyRateCents ? formatMoney(p.payCents) : '—'}</td>
+                <td className="px-3 py-2.5 font-bold tabular">{p.hourlyRateCents ? formatMoney(p.payCents) : '-'}</td>
                 <td className="px-3 py-2.5">
                   {p.userId > 0 && (
                     <Button size="sm" variant="ghost" onClick={() => setRateFor({ userId: p.userId, name: p.fullName, cents: p.hourlyRateCents })}>Set rate</Button>
