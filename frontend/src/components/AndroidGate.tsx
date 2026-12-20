@@ -90,7 +90,7 @@ function ModeChooser({ onPick }: { onPick: (m: 'standalone' | 'terminal') => voi
         <h1 className="font-bold text-ink text-xl">How will you use this phone?</h1>
         <button type="button" onClick={() => onPick('standalone')} className={`${btn} bg-brand text-brand-ink flex-col py-3`}>
           <span className="inline-flex items-center gap-2"><Smartphone size={18} aria-hidden /> This phone is the till</span>
-          <span className="text-xs font-semibold opacity-90">Sell, keep stock and work offline right here. Syncs with your other tills.</span>
+          <span className="text-xs font-semibold opacity-90">Sell, keep stock and work without internet right here. Shares sales with your other tills.</span>
         </button>
         <button type="button" onClick={() => onPick('terminal')} className={`${btn} border border-line-strong text-ink flex-col py-3`}>
           <span className="inline-flex items-center gap-2"><Wifi size={18} aria-hidden /> Connect to a till on this WiFi</span>
@@ -132,7 +132,7 @@ export function BatteryHelp({ manufacturer, onDone }: { manufacturer: string; on
           <h1 className="font-bold text-ink text-xl">Keep the till running</h1>
         </div>
         <p className="text-sm text-ink">
-          Android may close LedgerPOS to save battery. Then sales stop syncing and the till takes time to reopen. Allow it to run in the background:
+          Android may close LedgerPOS to save battery. Then sales stop sending and the till takes time to reopen. Allow it to run in the background:
         </p>
         <button type="button" onClick={async () => { await LedgerTill.requestIgnoreBatteryOptimizations(); onDone() }} className={`${btn} bg-brand text-brand-ink`}>
           Allow background running

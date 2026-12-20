@@ -616,7 +616,7 @@ func (s *Service) ReceiveTransfer(id string, received []TransferQty, p *auth.Pri
 	defer s.transferMu.Unlock()
 	list, err := s.cloudTransfers(cloud)
 	if err != nil {
-		return nil, fmt.Errorf("cloud unreachable, try again when online: %w", err)
+		return nil, fmt.Errorf("could not reach LedgerPOS online. Try again when the internet is back")
 	}
 	var ct *cloudTransfer
 	for i := range list {
@@ -649,7 +649,7 @@ func (s *Service) ReceiveTransfer(id string, received []TransferQty, p *auth.Pri
 	}
 	var ans transferAnswer
 	if err := cloud.call("transfer_receive", map[string]any{"p_id": id, "p_received": arr, "p_user": p.Username}, &ans); err != nil {
-		return nil, fmt.Errorf("cloud unreachable, try again: %w", err)
+		return nil, fmt.Errorf("could not reach LedgerPOS online. Try again")
 	}
 	if !ans.OK {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidState, ans.Error)
@@ -715,7 +715,7 @@ func (s *Service) CancelTransfer(clientRef, toTeam string, p *auth.Principal) (*
 	defer s.transferMu.Unlock()
 	var ans transferAnswer
 	if err := cloud.call("transfer_cancel", map[string]any{"p_client_ref": clientRef, "p_to_team": toTeam, "p_user": p.Username}, &ans); err != nil {
-		return nil, fmt.Errorf("cloud unreachable, a transfer can only be cancelled online: %w", err)
+		return nil, fmt.Errorf("could not reach LedgerPOS online. A stock move can only be cancelled with internet")
 	}
 	if !ans.OK {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidState, ans.Error)

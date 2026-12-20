@@ -37,7 +37,7 @@ import { AddonsPanel } from '../components/AddonsPanel'
 import { centsToAmount } from '../lib/money'
 import { Printer, DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
-import { errText } from '../lib/errors'
+import { errText, plainError } from '../lib/errors'
 import { parseFormats } from '../lib/scaleLabels'
 import { OPTIONAL_MODULES, formatModulesOff, parseModulesOff } from '../lib/modules'
 
@@ -337,12 +337,12 @@ export function Settings() {
                     status={payConfig.mpesa.route === 'buni' ? 'paid' : 'pending'}
                     label={
                       payConfig.mpesa.route === 'buni'
-                        ? 'Buni STK connected, ready at checkout'
-                        : `M-Pesa route: ${payConfig.mpesa.route}`
+                        ? 'M-Pesa requests on, ready at checkout'
+                        : payConfig.mpesa.route === 'manual' ? 'Customers pay your till, cashier types the code' : 'M-Pesa test mode'
                     }
                   />
                 ) : (
-                  <StatusPill status="info" label="Connection state unknown" />
+                  <StatusPill status="info" label="Not checked yet" />
                 )}
                 <Button size="sm" variant="ghost" onClick={checkPayConfig} disabled={checkingPay}>
                   {checkingPay ? <Spinner className="border-t-brand-ink" /> : <RefreshCw size={13} strokeWidth={2.5} aria-hidden />}
@@ -353,11 +353,11 @@ export function Settings() {
 
             <PaymentProfilePanel />
             <SafaricomCheckPanel />
-            <Field label="Default M-Pesa mode at checkout" hint="Used when automatic STK is unavailable.">
+            <Field label="How M-Pesa works at checkout" hint="What the cashier sees when a customer pays with M-Pesa.">
               <Select value={values.payment_mode ?? 'auto'} onChange={(e) => set('payment_mode', e.target.value)}>
-                <option value="auto">Auto, STK push with manual fallback</option>
-                <option value="stk">STK push only</option>
-                <option value="manual">Manual receipt code only</option>
+                <option value="auto">Send a request to the customer's phone, or type the code</option>
+                <option value="stk">Only send a request to the customer's phone</option>
+                <option value="manual">Only type the M-Pesa code</option>
               </Select>
             </Field>
           </div>
@@ -443,9 +443,9 @@ export function Settings() {
         {tab === 'system' && (
           <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
-              <p><strong className="text-ink">Backups.</strong> A consistent snapshot of the database is written to the
-              <code className="font-mono text-ink"> backups/</code> folder daily at 02:00 (SQLite <code className="font-mono text-ink">VACUUM INTO</code>, 
-              safe while sales are running). Copy the folder to a USB drive or cloud folder for off-site protection.</p>
+              <p><strong className="text-ink">Backups.</strong> A full copy of the shop's data is saved in the
+              <code className="font-mono text-ink"> backups/</code> folder every day at 02:00. It is safe to do while you sell.
+              Copy the folder to a flash disk or Google Drive so you have a copy outside the shop.</p>
             </div>
             <Field label="Automatic daily backup">
               <Select value={values.backup_auto ?? 'true'} onChange={(e) => set('backup_auto', e.target.value)}>
@@ -453,7 +453,7 @@ export function Settings() {
                 <option value="false">Disabled</option>
               </Select>
             </Field>
-            <Field label="Keep last N snapshots">
+            <Field label="How many backups to keep">
               <Input value={values.backup_keep ?? '7'} onChange={(e) => set('backup_keep', e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
             </Field>
             <div className="sm:col-span-2 flex flex-wrap gap-2">
@@ -507,40 +507,40 @@ export function Settings() {
               ) : (
                 <div className="border border-line rounded-input overflow-hidden text-sm">
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
-                    <span className="text-ink-muted flex-1">Database schema</span>
+                    <span className="text-ink-muted flex-1">Data version</span>
                     <span className="font-semibold tabular text-ink">v{health.schemaVersion}</span>
-                    <StatusPill status="paid" label={`${health.migrationsApplied} migrations applied`} />
+                    <StatusPill status="paid" label={`${health.migrationsApplied} updates done`} />
                   </div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
-                    <span className="text-ink-muted flex-1">Performance indexes</span>
+                    <span className="text-ink-muted flex-1">Speed helpers</span>
                     {health.indexesOk
-                      ? <StatusPill status="paid" label={`all ${health.indexesFound.length} built`} />
+                      ? <StatusPill status="paid" label={`all ${health.indexesFound.length} ready`} />
                       : <StatusPill status="danger" label={`${health.indexesMissing.length} missing`} />}
                   </div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
-                    <span className="text-ink-muted flex-1">Sync queue</span>
+                    <span className="text-ink-muted flex-1">Waiting to send to other tills</span>
                     <span className="tabular text-ink font-semibold">{health.outboxPending}</span>
-                    <span className="text-xs text-ink-subtle">pending</span>
+                    <span className="text-xs text-ink-subtle">waiting</span>
                     {(health.outboxFailed > 0 || health.deadLetters > 0) && (
-                      <StatusPill status="danger" label={`${health.outboxFailed} failing · ${health.deadLetters} dead`} />
+                      <StatusPill status="danger" label={`${health.outboxFailed} having trouble · ${health.deadLetters} stuck`} />
                     )}
                   </div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
-                    <span className="text-ink-muted flex-1">Customer ledger</span>
+                    <span className="text-ink-muted flex-1">Customer balances</span>
                     <span className="tabular text-ink-muted">{health.customersChecked} checked</span>
                     {health.customerDriftCount > 0
-                      ? <StatusPill status="danger" label={`${health.customerDriftCount} drifted`} />
-                      : <StatusPill status="paid" label="reconciled" />}
+                      ? <StatusPill status="danger" label={`${health.customerDriftCount} don't add up`} />
+                      : <StatusPill status="paid" label="all add up" />}
                   </div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface">
-                    <span className="text-ink-muted flex-1">Stock ledger</span>
+                    <span className="text-ink-muted flex-1">Stock counts</span>
                     <span className="tabular text-ink-muted">{health.stockChecked} checked</span>
                     {health.stockDriftCount > 0
-                      ? <StatusPill status="danger" label={`${health.stockDriftCount} drifted`} />
-                      : <StatusPill status="paid" label="reconciled" />}
+                      ? <StatusPill status="danger" label={`${health.stockDriftCount} don't add up`} />
+                      : <StatusPill status="paid" label="all add up" />}
                   </div>
                   <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
-                    <span className="text-ink-muted flex-1">Latest snapshot</span>
+                    <span className="text-ink-muted flex-1">Latest backup</span>
                     <span className="font-mono text-xs text-ink truncate max-w-48">{health.lastBackupFile || 'none yet'}</span>
                   </div>
                   {(health.customerDriftCount > 0 || health.stockDriftCount > 0) && (
@@ -552,13 +552,13 @@ export function Settings() {
               )}
             </div>
             <div className="sm:col-span-2">
-              <p className="text-sm font-semibold text-ink-muted mb-1.5">Stored snapshots</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">Saved backups</p>
               {!backups ? (
                 <div className="py-6 flex justify-center"><Spinner /></div>
               ) : backups.length === 0 ? (
-                <p className="text-sm text-ink-muted">No snapshots yet, take one now or wait for the nightly run.</p>
+                <p className="text-sm text-ink-muted">No backups yet. Make one now, or wait for the one at night.</p>
               ) : (
-                <Table head={['Snapshot', 'Size', 'When']}>
+                <Table head={['Backup', 'Size', 'When']}>
                   {backups.map((b) => (
                     <tr key={b.file}>
                       <td className="px-3 py-2 font-mono text-xs text-ink">{b.file}</td>
@@ -571,20 +571,20 @@ export function Settings() {
             </div>
             <p className="sm:col-span-2 text-xs text-ink-subtle flex items-start gap-1.5">
               <HardDriveDownload size={13} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
-              Snapshots are full SQLite databases, copy the backups folder anywhere and the app can restore from it directly.
+              Each backup is a full copy of the shop. Copy the backups folder anywhere, and LedgerPOS can bring the shop back from it.
             </p>
             <div className="sm:col-span-2 border-t border-line pt-3">
               <p className="text-sm font-semibold text-ink-muted mb-1.5">Software updates</p>
               <p className="text-xs text-ink-subtle mb-2 flex items-start gap-1.5">
                 <ShieldCheck size={13} strokeWidth={2.5} className="shrink-0 mt-0.5 text-paid-text" aria-hidden />
-                Updating only swaps the app file, every sale, product and setting on this machine stays
-                exactly as it is. No re-uploading, no data entry, ever.
+                Updating only changes the app. Every sale, product and setting on this computer stays
+                exactly as it is. Nothing to type again.
               </p>
               {!update ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : update.updateAvailable ? (
                 <div className="space-y-2">
-                  <p className="text-sm font-semibold text-pending-text">Version {update.latest} is ready (this box: {update.current || 'dev'}).</p>
+                  <p className="text-sm font-semibold text-pending-text">Version {update.latest} is ready (this till has {update.current || 'a test version'}).</p>
                   {update.notes && <p className="text-xs text-ink-muted whitespace-pre-wrap">{update.notes.slice(0, 500)}</p>}
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="primary" disabled={updating} onClick={async () => {
@@ -652,7 +652,7 @@ export function Settings() {
                   </Button>
                 </div>
               )}
-              {update && update.lastError && <p className="text-xs text-danger-text mt-1">Last check error: {update.lastError}</p>}
+              {update && update.lastError && <p className="text-xs text-danger-text mt-1">Last check problem: {plainError(update.lastError)}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="ghost" disabled={undoing} onClick={async () => {
                   if (!(await askConfirm({
@@ -689,18 +689,18 @@ export function Settings() {
                 }}>
                   {undoing ? <Spinner /> : <><Undo2 size={14} strokeWidth={2.5} aria-hidden />Undo last update</>}
                 </Button>
-                <span className="text-xs text-ink-subtle">Restores data + app from the automatic pre-update archive.</span>
+                <span className="text-xs text-ink-subtle">Puts back the app and the data from the copy saved just before the update.</span>
               </div>
             </div>
             <div className="sm:col-span-2 border-t border-line pt-3">
               <p className="text-sm font-semibold text-ink-muted mb-1.5">Off-site backup (encrypted, automatic)</p>
               <p className="text-sm text-ink-muted mb-3">
-                Every snapshot is encrypted on this machine before it leaves the shop, and uploads retry
-                by themselves, nobody has to be around.
+                Every backup is locked with a password on this computer before it leaves the shop, and it
+                tries again by itself if the internet drops. Nobody has to be around.
                 {infraUnlocked
                   ? <> Configure the destination below. Use one project per shop, so a leaked key only ever opens that shop.
                      <strong className="text-danger-text"> Keep the passphrase somewhere safe: without it the copies cannot be opened.</strong></>
-                  : <> The destination is managed centrally and arrives with the daily cloud config, nothing for staff to enter.</>}
+                  : <> LedgerPOS sets up where the copies go. Nothing for staff to enter.</>}
               </p>
             </div>
             {infraUnlocked ? (
@@ -708,7 +708,7 @@ export function Settings() {
                 <Field label="Off-site backup">
                   <Select value={values.offsite_enabled ?? 'false'} onChange={(e) => set('offsite_enabled', e.target.value)}>
                     <option value="false">Disabled</option>
-                    <option value="true">Enabled, push after every snapshot</option>
+                    <option value="true">On, send a copy after every backup</option>
                   </Select>
                 </Field>
                 <Field label="Keep last N remote copies">
@@ -745,7 +745,7 @@ export function Settings() {
                 <div className="text-sm space-y-1">
                   {offsite.pending > 0 && <p className="font-semibold text-pending-text">{offsite.pending} upload(s) queued, retrying automatically.</p>}
                   {offsite.lastOk && <p className="text-paid-text">Last upload: <span className="font-mono text-xs">{offsite.lastOk}</span> ({offsite.lastAt ? fmtDateTime(offsite.lastAt) : ''})</p>}
-                  {offsite.lastError && <p className="text-danger-text font-semibold">Last error: {offsite.lastError}</p>}
+                  {offsite.lastError && <p className="text-danger-text font-semibold">Last problem: {plainError(offsite.lastError)}</p>}
                   {!offsite.lastOk && !offsite.lastError && offsite.pending === 0 && <p className="text-ink-muted">No uploads yet, take a backup above.</p>}
                   <Button size="sm" variant="ghost" onClick={() => api.get<OffsiteStatus>('/api/v1/system/offsite').then(setOffsite).catch(() => undefined)}>Refresh status</Button>
                 </div>
@@ -906,7 +906,7 @@ function VoidReasonsAdmin() {
       setReasons(await api.get<VoidReason[]>('/api/v1/void-reasons?all=true'))
     } catch (e: any) {
       setReasons([])
-      toast.error('Void reasons failed to load', e?.message)
+      toast.error('Could not load the cancel reasons', e?.message)
     }
   }
   useEffect(() => { load() }, [])
@@ -958,10 +958,10 @@ function VoidReasonsAdmin() {
 
   return (
     <div className="sm:col-span-2 border-t border-line pt-3 mt-1">
-      <p className="text-sm font-semibold text-ink-muted mb-1.5">Void reasons</p>
+      <p className="text-sm font-semibold text-ink-muted mb-1.5">Reasons for cancelling a sale</p>
       <p className="text-sm text-ink-muted mb-3">
-        The list cashiers pick from when voiding an order. Inactive reasons stay on past orders but
-        can&apos;t be chosen at the till. Changes sync to every linked till.
+        The list cashiers pick from when cancelling a sale. Switched-off reasons stay on past sales but
+        can&apos;t be chosen at the till. Changes reach every connected till.
       </p>
       {!reasons ? (
         <div className="py-4 flex justify-center"><Spinner /></div>
@@ -1075,10 +1075,10 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
     setBusyJob(j.id)
     try {
       await api.post(`/api/v1/whatsapp/jobs/${j.id}/retry`, {})
-      toast.success('Re-queued', `Receipt ${j.orderNumber} will be sent again shortly.`)
+      toast.success('Sending again', `Receipt ${j.orderNumber} will be sent again shortly.`)
       await loadJobs()
     } catch (e: any) {
-      toast.error('Retry failed', e?.message)
+      toast.error('Could not try again', e?.message)
     } finally {
       setBusyJob(0)
     }
@@ -1103,11 +1103,11 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
   return (
     <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
       <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
-        <p><strong className="text-ink">Receipts send themselves, and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When the gateway is off (it is under review), the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share sheet, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
-        <p><strong className="text-ink">Setup, once:</strong> 1) create a whapi.cloud account and link the shop's WhatsApp number there (scan the QR in their dashboard), 2) copy the API token, 3) paste it below and send a test. No token = no automatic sends; sales are never blocked or delayed by WhatsApp.</p>
-        <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours and unmodified, and whether its total still matches the order. Edited amounts and AI-generated fakes fail.</p>
+        <p><strong className="text-ink">Receipts send themselves, and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When automatic sending is off, the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share menu, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
+        <p><strong className="text-ink">Setup, once:</strong> 1) create a whapi.cloud account and link the shop's WhatsApp number there (scan the QR in their dashboard), 2) copy the token (their access key), 3) paste it below and send a test. No token means no automatic sending. Sales never wait for WhatsApp.</p>
+        <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours and unmodified, and whether its total still matches the sale. Edited amounts and AI-generated fakes fail.</p>
       </div>
-      <Field label="whapi.cloud API token" hint={values.whatsapp_api_key ? 'A token is saved (shown masked). Paste a new one to replace it.' : 'From your whapi.cloud dashboard after linking the shop number.'}>
+      <Field label="whapi.cloud token" hint={values.whatsapp_api_key ? 'A token is saved (hidden). Paste a new one to replace it.' : 'From your whapi.cloud account after linking the shop number.'}>
         <Input type="password" value={values.whatsapp_api_key ?? ''} onChange={(e) => set('whatsapp_api_key', e.target.value)} placeholder="__SET__ = keep current" autoComplete="off" />
       </Field>
       <Field label="Send a test to" hint="Usually the shop's own number. It proves the token and the linked number work.">
@@ -1129,7 +1129,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
       </label>
       <p className="sm:col-span-2 text-xs text-ink-subtle">
         {connected
-          ? 'Connected. Paid sales with a customer phone enqueue exactly one send, retried up to 5 times; failures appear below.'
+          ? 'Connected. Each paid sale with a customer phone sends one receipt, and tries up to 5 times. Problems show below.'
           : 'Not connected. Sales complete normally and nothing is sent. Paste a token to switch automatic receipts on.'}
       </p>
       <div className="sm:col-span-2">
@@ -1184,7 +1184,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
                 <td className="px-3 py-2 text-xs font-semibold">
                   {j.status === 'SENT' && <span className="text-paid-text">Sent</span>}
                   {j.status === 'PENDING' && <span className="text-pending-text">Sending{j.attempts > 0 ? ` (retry ${j.attempts})` : ''}</span>}
-                  {j.status === 'FAILED' && <span className="text-danger-text" title={j.lastError}>Failed: {j.lastError.slice(0, 60)}</span>}
+                  {j.status === 'FAILED' && <span className="text-danger-text" title={plainError(j.lastError)}>Failed: {plainError(j.lastError).slice(0, 60)}</span>}
                 </td>
                 <td className="px-3 py-2 text-xs text-ink-subtle">{(j.sentAt || j.createdAt).slice(0, 16).replace('T', ' ')}</td>
                 <td className="px-3 py-2 text-right">
@@ -1247,7 +1247,7 @@ function TeamSyncPanel() {
       setLoadError('')
     } catch (e: any) {
       setStatus(null)
-      setLoadError(errText(e, 'Team sync status unavailable'))
+      setLoadError(errText(e, 'Could not load the team status'))
     }
     // PIN reset requests are best-effort, an offline cloud shouldn't hide
     // the rest of the panel, but a failure must be VISIBLE (a swallowed
@@ -1273,7 +1273,7 @@ function TeamSyncPanel() {
     setBusy(true)
     try {
       await api.put('/api/v1/team-sync', { enabled: next })
-      toast.success('Team sync saved', next ? 'Sync is on' : 'Sync is off')
+      toast.success('Saved', next ? 'Sharing with other tills is on' : 'Sharing with other tills is off')
       await load()
     } catch (e: any) {
       toast.error('Save failed', e?.message)
@@ -1286,10 +1286,10 @@ function TeamSyncPanel() {
     setSyncing(true)
     try {
       const res = await api.post<{ pushed: number; applied: number }>('/api/v1/team-sync/now')
-      toast.success('Sync finished', `pushed ${res.pushed}, applied ${res.applied}`)
+      toast.success('Up to date', `${res.pushed} sent, ${res.applied} received`)
       await load()
     } catch (e: any) {
-      toast.error('Sync failed', e?.message)
+      toast.error('Could not share with the other tills', e?.message)
     } finally {
       setSyncing(false)
     }
@@ -1300,13 +1300,13 @@ function TeamSyncPanel() {
     try {
       const res = await api.post<{ recovered: number }>('/api/v1/team-sync/retry-failed')
       if (res.recovered > 0) {
-        toast.success('Recovered', `${res.recovered} quarantined sync event${res.recovered === 1 ? '' : 's'} applied.`)
+        toast.success('Fixed', `${res.recovered} stuck change${res.recovered === 1 ? '' : 's'} saved.`)
       } else {
-        toast.info('Nothing recovered yet', 'Quarantined events are retried automatically every sync cycle.')
+        toast.info('Nothing fixed yet', 'Stuck changes are tried again by themselves every few minutes.')
       }
       await load()
     } catch (e: any) {
-      toast.error('Retry failed', e?.message)
+      toast.error('Could not try again', e?.message)
     } finally {
       setSyncing(false)
     }
@@ -1319,7 +1319,7 @@ function TeamSyncPanel() {
         '/api/v1/team-sync/recover-restore')
       const total = Object.values(res.applied || {}).reduce((a, b) => a + b, 0)
       toast.success('Recovery finished',
-        `${res.orders} sale${res.orders === 1 ? '' : 's'} restored, ${total} event${total === 1 ? '' : 's'} re-applied` +
+        `${res.orders} sale${res.orders === 1 ? '' : 's'} brought back, ${total} change${total === 1 ? '' : 's'} saved again` +
         (res.failed > 0 ? `, ${res.failed} waiting to retry` : ''))
       await load()
     } catch (e: any) {
@@ -1335,10 +1335,10 @@ function TeamSyncPanel() {
     setSwitching(true)
     try {
       await api.post('/api/v1/team-sync/use-cloud')
-      toast.success('Switched to LedgerPOS Cloud', 'This till now finds its team automatically.')
+      toast.success('Switched to LedgerPOS online', 'This till now finds its team by itself.')
       await load()
     } catch (e: any) {
-      toast.error('Could not switch to cloud', e?.message)
+      toast.error('Could not switch to LedgerPOS online', e?.message)
     } finally {
       setSwitching(false)
     }
@@ -1387,14 +1387,14 @@ function TeamSyncPanel() {
     const label = d.deviceName || d.deviceId.slice(0, 8)
     if (!(await askConfirm({
       title: `Revoke ${label}?`,
-      body: 'It is cut off from the cloud right away. It can only come back with a fresh join link from you (Settings, Team) or your owner sign-in. Nothing on that till can undo this.',
+      body: 'It loses access to the shop right away. It can only come back with a new join link from you (Settings, Team) or your owner sign-in. Nothing on that till can undo this.',
       confirmLabel: 'Revoke',
       danger: true,
     }))) return
     setWorkingDevice(d.deviceId)
     try {
       await api.post('/api/v1/team-sync/remove', { deviceId: d.deviceId })
-      toast.success('Till revoked', `${label} can no longer reach this team's data.`)
+      toast.success('Till removed', `${label} can no longer see this shop's data.`)
       await load()
     } catch (e: any) {
       toast.error('Could not revoke the till', e?.message)
@@ -1410,9 +1410,9 @@ function TeamSyncPanel() {
       await api.post('/api/v1/team-sync/approve', { deviceId: d.deviceId })
       // Approve on a revoked till un-revokes it (owner consent, cloud-side).
       if (d.revoked) {
-        toast.success('Till allowed back', `${label} is back on the team and syncs again the next time it checks in.`)
+        toast.success('Till allowed back', `${label} is back on the team and gets updates again the next time it is online.`)
       } else {
-        toast.success('Till approved', `${label} joins the team the next time it checks in.`)
+        toast.success('Till approved', `${label} joins the team the next time it is online.`)
       }
       await load()
     } catch (e: any) {
@@ -1506,7 +1506,7 @@ function TeamSyncPanel() {
       <div className="px-4 pb-4 sm:px-5">
         <EmptyState
           icon={<MonitorSmartphone size={24} strokeWidth={2.25} />}
-          title="Team sync unavailable"
+          title="Team status not available"
           body={loadError}
           action={<Button variant="secondary" size="sm" onClick={load}>Try again</Button>}
         />
@@ -1517,10 +1517,10 @@ function TeamSyncPanel() {
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-4">
       <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
-        <p><strong className="text-ink">Multi-store, multi-till syncing.</strong> Every till links itself to the team
-        automatically, it finds its team in the cloud database the moment it gets online. No codes to send,
-        no keys to paste. Running more than one shop? Add each store below, every store keeps its own
-        products, sales and tills, and the database only ever lets a till see its own store.</p>
+        <p><strong className="text-ink">Many shops, many tills, one team.</strong> Every till joins the team
+        by itself through LedgerPOS online as soon as it has internet. No codes to send,
+        no keys to paste. Running more than one shop? Add each shop below. Every shop keeps its own
+        products, sales and tills, and a till can only ever see its own shop.</p>
       </div>
 
       <div>
@@ -1530,29 +1530,29 @@ function TeamSyncPanel() {
         ) : (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusPill status={status.enabled ? 'paid' : 'pending'} label={status.enabled ? 'Sync on' : 'Sync off'} />
+              <StatusPill status={status.enabled ? 'paid' : 'pending'} label={status.enabled ? 'Sharing on' : 'Sharing off'} />
               {status.pending > 0 && (
-                <StatusPill status="info" label={`${status.pending} change${status.pending === 1 ? '' : 's'} waiting to push`} />
+                <StatusPill status="info" label={`${status.pending} change${status.pending === 1 ? '' : 's'} waiting to send`} />
               )}
               {!!status.failedEvents && status.failedEvents > 0 && (
-                <StatusPill status="pending" label={`${status.failedEvents} event${status.failedEvents === 1 ? '' : 's'} quarantined (retrying)`} />
+                <StatusPill status="pending" label={`${status.failedEvents} change${status.failedEvents === 1 ? '' : 's'} stuck (trying again)`} />
               )}
               {!!status.outboxFailures && status.outboxFailures > 0 && (
-                <StatusPill status="pending" label={`${status.outboxFailures} sync write${status.outboxFailures === 1 ? '' : 's'} failed (auto-recovering)`} />
+                <StatusPill status="pending" label={`${status.outboxFailures} change${status.outboxFailures === 1 ? '' : 's'} not saved yet (fixing itself)`} />
               )}
               {status.source === 'cloud' && (
                 <span className="inline-flex flex-col gap-1">
-                  <StatusPill status="paid" label="LedgerPOS Cloud, automatic" />
-                  <span className="text-xs text-ink-muted">This till found its team in the cloud database. No codes, no keys.</span>
+                  <StatusPill status="paid" label="LedgerPOS online, automatic" />
+                  <span className="text-xs text-ink-muted">This till found its team through LedgerPOS online. No codes, no keys.</span>
                 </span>
               )}
               {status.source === 'manual' && (
                 <span className="inline-flex flex-col gap-1">
-                  <StatusPill status="pending" label="Manual configuration" />
+                  <StatusPill status="pending" label="Set up by hand" />
                   <span>
-                    <Button size="sm" variant="secondary" onClick={switchToCloud} disabled={switching} title="Drop the hand-entered keys and use the automatic cloud identity">
+                    <Button size="sm" variant="secondary" onClick={switchToCloud} disabled={switching} title="Stop using the typed keys and let this till find its team by itself">
                       {switching ? <Spinner className="border-t-brand-ink" /> : <Cloud size={14} strokeWidth={2.5} aria-hidden />}
-                      Switch to LedgerPOS Cloud (automatic)
+                      Switch to LedgerPOS online (automatic)
                     </Button>
                   </span>
                 </span>
@@ -1567,8 +1567,8 @@ function TeamSyncPanel() {
               <div className="flex items-start gap-2 bg-pending-bg border border-pending-text/30 rounded-input p-3 text-sm font-semibold text-pending-text">
                 <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
                 <span>
-                  This till is registered and waiting for the owner to assign it to a store. It will join
-                  automatically the moment the assignment is made, nothing to type here.
+                  This till is waiting for the owner to pick its shop. It joins
+                  by itself as soon as the owner does that. Nothing to type here.
                 </span>
               </div>
             )}
@@ -1577,23 +1577,23 @@ function TeamSyncPanel() {
                 <AlertTriangle size={15} strokeWidth={2.5} className="shrink-0 mt-0.5" aria-hidden />
                 <span>
                   This till is waiting for the owner to approve it. It joins the team on its own the moment an
-                  approved till accepts it{status.autoApprove ? ' (auto-approve is on, this clears shortly)' : ''}. Nothing to type here.
+                  approved till accepts it{status.autoApprove ? ' (automatic approval is on, so this clears soon)' : ''}. Nothing to type here.
                 </span>
               </div>
             )}
             <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-ink-muted">
-              <span>Last push: <span className="tabular text-ink">{status.lastPush ? fmtDateTime(status.lastPush) : 'never'}</span></span>
-              <span>Last pull: <span className="tabular text-ink">{status.lastPull ? fmtDateTime(status.lastPull) : 'never'}</span></span>
+              <span>Last sent: <span className="tabular text-ink">{status.lastPush ? fmtDateTime(status.lastPush) : 'never'}</span></span>
+              <span>Last received: <span className="tabular text-ink">{status.lastPull ? fmtDateTime(status.lastPull) : 'never'}</span></span>
             </div>
             {/* The awaiting-approval box above already explains this state calmly; showing
                 the raw sync error in red too read as "something is broken" (VLM round). */}
             {status.lastError && status.approved && (
-              <p className="text-xs font-semibold text-danger-text">Last error: {status.lastError}</p>
+              <p className="text-xs font-semibold text-danger-text">Last problem: {plainError(status.lastError)}</p>
             )}
             {status.restoreRecoveryPending && (
               <div className="rounded-input border border-danger-text/30 bg-danger-bg p-3 flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-danger-text">
-                  This till was restored from a backup. Sales it made after that backup are still in the cloud.
+                  This till was put back from a backup. Sales it made after that backup are still saved online.
                 </p>
                 <Button size="sm" variant="secondary" onClick={recoverRestore} disabled={syncing}>
                   {syncing ? <Spinner /> : <RefreshCw size={14} strokeWidth={2.5} aria-hidden />}
@@ -1605,26 +1605,26 @@ function TeamSyncPanel() {
               <div className="rounded-input border border-danger-text/30 bg-danger-bg p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-danger-text">
-                    {status.failedEvents} sync event{status.failedEvents === 1 ? '' : 's'} could not be applied or pushed, they are
-                    kept and retried automatically, nothing is lost.
+                    {status.failedEvents} change{status.failedEvents === 1 ? '' : 's'} could not be saved or sent. They are
+                    kept and tried again by themselves. Nothing is lost.
                   </p>
                   <Button size="sm" variant="secondary" onClick={retryFailed} disabled={syncing}>
                     {syncing ? <Spinner /> : <RefreshCw size={14} strokeWidth={2.5} aria-hidden />}
-                    Retry now
+                    Try again now
                   </Button>
                 </div>
                 <ul className="text-xs text-ink-muted space-y-1">
                   {status.failed.map((f, i) => (
                     <li key={i} className="truncate">
-                      <span className="font-semibold text-ink">{f.direction === 'push' ? 'Outgoing' : 'Incoming'} {f.entity}/{f.op}</span>
-                      {', '}{f.error} <span className="text-ink-subtle">({f.attempts} attempt{f.attempts === 1 ? '' : 's'})</span>
+                      <span className="font-semibold text-ink">{f.direction === 'push' ? 'Sending' : 'Receiving'} {f.entity}</span>
+                      {', '}{plainError(f.error)} <span className="text-ink-subtle">({f.attempts} attempt{f.attempts === 1 ? '' : 's'})</span>
                     </li>
                   ))}
                 </ul>
               </div>
             )}
             {status.devices.length > 0 && (
-              <Table head={['Device', 'Version', 'Last seen', 'Approval', '']}>
+              <Table head={['Till', 'Version', 'Last seen', 'Approval', '']}>
                 {status.devices.map((d) => (
                   <tr key={d.deviceId} className={d.thisDevice ? 'bg-brand-soft' : ''}>
                     <td className="px-3 py-2">
@@ -1639,8 +1639,8 @@ function TeamSyncPanel() {
                     </td>
                     <td className="px-3 py-2">
                       {d.revoked
-                        ? <StatusPill status="void" label="Revoked" />
-                        : <StatusPill status={d.approved ? 'paid' : 'pending'} label={d.approved ? 'Approved' : 'Pending'} />}
+                        ? <StatusPill status="void" label="Removed" />
+                        : <StatusPill status={d.approved ? 'paid' : 'pending'} label={d.approved ? 'Approved' : 'Waiting'} />}
                     </td>
                     <td className="px-3 py-2 text-right">
                       <div className="inline-flex items-center gap-1.5">
@@ -1650,10 +1650,10 @@ function TeamSyncPanel() {
                             variant="secondary"
                             onClick={() => approveDevice(d)}
                             disabled={workingDevice === d.deviceId}
-                            title="Un-revoke this till, it rejoins the team and syncs again"
+                            title="Let this till back in. It rejoins the team and gets updates again"
                           >
                             {workingDevice === d.deviceId ? <Spinner /> : <Undo2 size={14} strokeWidth={2.5} aria-hidden />}
-                            Unrevoke
+                            Let back in
                           </Button>
                         ) : !d.approved && (
                           <Button
@@ -1661,19 +1661,19 @@ function TeamSyncPanel() {
                             variant="secondary"
                             onClick={() => approveDevice(d)}
                             disabled={workingDevice === d.deviceId}
-                            title="Approve this till. It joins the team the next time it checks in."
+                            title="Approve this till. It joins the team the next time it is online."
                           >
                             {workingDevice === d.deviceId ? <Spinner /> : <CircleCheck size={14} strokeWidth={2.5} aria-hidden />}
                             Approve
                           </Button>
                         )}
-                        {d.thisDevice ? <StatusPill status="info" label="This device" /> : !d.revoked && (
+                        {d.thisDevice ? <StatusPill status="info" label="This till" /> : !d.revoked && (
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => removeDevice(d)}
                             disabled={workingDevice === d.deviceId}
-                            title="Revoke this till, it is cut off from the cloud immediately"
+                            title="Remove this till. It loses access to the shop right away"
                           >
                             {workingDevice === d.deviceId ? <Spinner /> : <Trash2 size={14} strokeWidth={2.25} aria-hidden />}
                             Revoke
@@ -1690,7 +1690,7 @@ function TeamSyncPanel() {
             {(status.stores?.length ?? 0) > 0 && (
               <div className="pt-4">
                 <p className="text-sm font-semibold text-ink-muted mb-1.5 flex items-center gap-1.5">
-                  <Store size={13} strokeWidth={2.5} aria-hidden /> Stores in the cloud
+                  <Store size={13} strokeWidth={2.5} aria-hidden /> Your shops
                 </p>
                 <Table head={['Store', 'Team code', 'Tills', '']}>
                   {status.stores!.map((st) => (
@@ -1720,14 +1720,14 @@ function TeamSyncPanel() {
                       />
                     </Field>
                   </div>
-                  <Button size="sm" onClick={addStore} disabled={addingStore} title="Creates the shop in the cloud and gives it a team code">
+                  <Button size="sm" onClick={addStore} disabled={addingStore} title="Adds the shop to LedgerPOS online and gives it a team code">
                     {addingStore ? <Spinner /> : <Store size={15} strokeWidth={2.5} aria-hidden />}
                     Add store
                   </Button>
                 </div>
                 <p className="text-xs text-ink-subtle mt-1.5">
-                  Each store keeps its own products, sales and tills. New tills join automatically while there is
-                  only one store; with several, you assign them below, the database never lets a till see another store's data.
+                  Each shop keeps its own products, sales and tills. New tills join by themselves while there is
+                  only one shop. With more than one, you pick the shop for each till below. A till never sees another shop's data.
                 </p>
               </div>
             )}
@@ -1918,7 +1918,7 @@ function TeamSyncPanel() {
                   </div>
                 )}
                 <p className="text-xs text-ink-subtle mt-1.5">
-                  The link carries the role: whoever pastes it becomes that role on their own machine, they never touch the admin setup, and the token is single-use.
+                  The link carries the role: whoever opens it gets that role on their own till, without touching the owner's setup. Each link works only once.
                 </p>
               </div>
             )}
@@ -1935,12 +1935,12 @@ function TeamSyncPanel() {
               onChange={(e) => { setEnabled(e.target.checked); toggleSync(e.target.checked) }}
               className="w-5 h-5 accent-brand"
             />
-            Sync with the team
+            Share with the other tills
           </label>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={syncNow} disabled={syncing}>
               {syncing ? <Spinner /> : <RefreshCw size={15} strokeWidth={2.5} aria-hidden />}
-              Sync now
+              Send and get updates now
             </Button>
             <Button variant="ghost" onClick={load} disabled={syncing || busy}>Refresh status</Button>
           </div>
@@ -1949,12 +1949,12 @@ function TeamSyncPanel() {
 
       <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
         <p>
-          Changes to products, prices, customers, orders, void reasons and store settings sync to every
-          linked till automatically, no reinstalling. Binary updates still arrive via Settings → Updates.
+          Changes to products, prices, customers, sales, cancel reasons and shop settings reach every
+          connected till by themselves. No reinstalling. New versions of the app still come through Settings → Updates.
         </p>
         <p className="mt-2 text-xs text-ink-subtle">
-          Manual key entry was removed for security: the database service key must never be typed into a
-          till. Every till finds its team through the cloud database on its own.
+          For safety, there are no secret keys to type into a till. Every till finds its team
+          through LedgerPOS online on its own.
         </p>
       </div>
 
@@ -1990,7 +1990,7 @@ function ScaleSettings({ values, set }: { values: Record<string, string>; set: (
         <p className="text-sm font-semibold text-ink">Shop scale</p>
         <p className="text-sm text-ink-muted">
           Scale labels: the till reads the item and its weight or price from labels your scale prints. In the format, each symbol is one digit:
-          digits are your prefix, <code className="font-mono">I</code> the item code (a product&apos;s barcode or SKU),{' '}
+          digits are your prefix, <code className="font-mono">I</code> the item code (a product&apos;s barcode or item code),{' '}
           <code className="font-mono">W</code> the weight in grams, <code className="font-mono">P</code> the price,{' '}
           <code className="font-mono">X</code> a digit to skip and <code className="font-mono">C</code> the check digit.
         </p>

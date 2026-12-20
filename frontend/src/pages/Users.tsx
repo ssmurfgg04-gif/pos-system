@@ -410,7 +410,6 @@ function DashboardEditor({ roleId, roleName }: { roleId: number; roleName: strin
               />
               <span>
                 <span className="block text-sm font-semibold text-ink">{n.label}</span>
-                <span className="block text-xs text-ink-subtle font-mono">{n.key}</span>
               </span>
             </label>
           ))}
@@ -638,7 +637,6 @@ function RoleModal({ role, catalog, onClose, onSaved }: { role: Role | null; cat
                     />
                     <span>
                       <span className="block text-sm font-semibold text-ink">{p.label}</span>
-                      <span className="block text-xs text-ink-subtle font-mono">{p.key}</span>
                     </span>
                   </label>
                 ))}

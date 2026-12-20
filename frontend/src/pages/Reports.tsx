@@ -128,7 +128,7 @@ function Daily() {
             <Stat label="Sales" value={formatMoney(data.salesCents)} big />
             <Stat label="Orders paid" value={String(data.ordersPaid)} />
             <Stat label="Average order" value={formatMoney(data.avgOrderCents)} />
-            <Stat label="Discrepancies" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
+            <Stat label="Amounts that don't match" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
           </div>
 
           {/* v1.6.3 — money out / money back: refunds and booked expenses
@@ -194,7 +194,7 @@ function Daily() {
                       <th className="px-3 py-2 font-semibold text-ink-muted">Shop</th>
                       <th className="px-3 py-2 font-semibold text-ink-muted text-right">Sales</th>
                       <th className="px-3 py-2 font-semibold text-ink-muted text-right">Paid</th>
-                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Voids</th>
+                      <th className="px-3 py-2 font-semibold text-ink-muted text-right">Cancelled</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -534,7 +534,7 @@ function Monthly() {
             <Stat label="Average transaction" value={formatMoney(data.avgOrderCents)} />
             <Stat label="Cash takings" value={formatMoney(data.cashCents)} />
             <Stat label="M-Pesa takings" value={formatMoney(data.mpesaCents)} />
-            <Stat label="Discrepancies" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
+            <Stat label="Amounts that don't match" value={String(data.discrepancies)} warn={data.discrepancies > 0} />
           </div>
 
           {/* v1.6.3 — money out of the month: booked expenses + refunds. */}
@@ -569,9 +569,9 @@ function Monthly() {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {data.ordersVoided > 0 && <StatusPill status="void" label={`${data.ordersVoided} voided orders (not in totals)`} />}
-            {data.discrepancies > 0 && <StatusPill status="danger" label={`${data.discrepancies} amount discrepancies`} />}
+            {data.discrepancies > 0 && <StatusPill status="danger" label={`${data.discrepancies} amounts don't match`} />}
             {data.ordersVoided === 0 && data.discrepancies === 0 && (
-              <StatusPill status="paid" label="Clean month, no voids or discrepancies" />
+              <StatusPill status="paid" label="Clean month, no cancelled sales or wrong amounts" />
             )}
           </div>
         </>

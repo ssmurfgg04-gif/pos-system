@@ -75,7 +75,7 @@ function ExpiryCell({ d }: { d: string }) {
 const MOVEMENT_META: Record<string, { label: string; cls: string }> = {
   OPENING: { label: 'Opening', cls: 'bg-void-bg text-void-text' },
   SALE: { label: 'Sale', cls: 'bg-danger-bg text-danger-text' },
-  VOID_RESTORE: { label: 'Void restored', cls: 'bg-paid-bg text-paid-text' },
+  VOID_RESTORE: { label: 'Back from cancelled sale', cls: 'bg-paid-bg text-paid-text' },
   ADJUSTMENT: { label: 'Adjustment', cls: 'bg-info-bg text-info-text' },
   COUNT: { label: 'Count', cls: 'bg-pending-bg text-pending-text' },
   PO_RECEIVE: { label: 'PO received', cls: 'bg-paid-bg text-paid-text' },
@@ -342,7 +342,7 @@ export function Inventory() {
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search name, SKU or barcode"
+                  placeholder="Search name, item code or barcode"
                   aria-label="Search products"
                   className="flex-1 min-w-0"
                 />
@@ -474,7 +474,7 @@ export function Inventory() {
                 </Button>
               </div>
             )}
-            <Table head={['Category', 'Slug', 'Products', ...(canManage ? [''] : [])]}>
+            <Table head={['Category', 'Short name', 'Products', ...(canManage ? [''] : [])]}>
               {categories.map((c) => (
                 <tr key={c.id}>
                   <td className="px-3 py-2.5 font-semibold text-ink text-sm">
@@ -933,7 +933,7 @@ function ProductModal({
             <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus required />
           </Field>
         </div>
-        <Field label="SKU" hint="Unique. Auto-generated when blank.">
+        <Field label="Item code" hint="Each item needs its own code. Leave empty and we make one.">
           <Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
         </Field>
         <Field label="Barcode" hint="EAN-13 or any scanner code">

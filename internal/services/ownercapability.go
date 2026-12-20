@@ -77,7 +77,7 @@ func (c ownerCapability) valid() bool {
 func (s *Service) MintOwnerCapability(username, password string) (string, time.Duration, error) {
 	c, ok := s.syncConfig()
 	if !ok || c.mode != "rpc" {
-		return "", 0, fmt.Errorf("owner approval needs the LedgerPOS cloud link (Settings → Team)")
+		return "", 0, fmt.Errorf("owner approval needs this till connected to LedgerPOS online (Settings → Team)")
 	}
 	if strings.TrimSpace(username) == "" || password == "" {
 		return "", 0, fmt.Errorf("owner username and password are required")

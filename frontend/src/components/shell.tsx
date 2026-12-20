@@ -323,8 +323,8 @@ export function AppShell({ current, children }: { current: string; children: Rea
               onClick={() => flushQueue()}
               title={
                 net.failed > 0
-                  ? `${net.pending} offline sale(s) queued, ${net.failed} hit errors and will keep retrying. Click to sync now.`
-                  : 'Sync queued offline sales'
+                  ? `${net.pending} sale(s) saved on this device are waiting to send. ${net.failed} had a problem and will keep trying. Click to send now.`
+                  : 'Send the sales saved on this device'
               }
               className={`min-h-9 px-2.5 rounded-input text-xs font-semibold border inline-flex items-center gap-1.5 ${
                 net.failed > 0

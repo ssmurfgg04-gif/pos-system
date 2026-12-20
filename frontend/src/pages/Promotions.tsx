@@ -10,7 +10,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { Megaphone, Pause, Play, Plus, Send, Settings2, UserX, X } from 'lucide-react'
 import { PromoAudience, PromoCampaign, PromoRecipient, PromoSegment } from '../lib/v112'
-import { errText } from '../lib/errors'
+import { errText, plainError } from '../lib/errors'
 
 const emptySegment: PromoSegment = { minSpentCents: 0, visitedWithinDays: 0, awayForDays: 0, minPoints: 0, withTabBalance: false }
 
@@ -65,7 +65,7 @@ export function Promotions() {
           <Table head={['Name', 'Channel', 'Status', 'Sent', 'Failed', 'Left', 'Created']}>
             {list.map((c) => (
               <tr key={c.id} className="cursor-pointer hover:bg-surface-muted" onClick={() => setDetail(c.id)}>
-                <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-xs text-danger-text">{c.lastError}</span>}</td>
+                <td className="px-3 py-2.5 font-semibold">{c.name}{c.lastError && <span className="block text-xs text-danger-text">{plainError(c.lastError)}</span>}</td>
                 <td className="px-3 py-2.5 uppercase text-xs font-semibold text-ink-muted">{c.channel}</td>
                 <td className="px-3 py-2.5">{pill(c)}</td>
                 <td className="px-3 py-2.5 tabular">{c.sent}/{c.total}</td>
@@ -207,7 +207,7 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
           <div className="flex flex-wrap gap-2 items-center">{pill(c)}<span className="text-sm text-ink-muted">{c.sent} sent · {c.failed} failed · {c.pending} left of {c.total}</span></div>
           {!c.providerSet && <p className="text-sm text-pending-text font-semibold">Set up {c.channel === 'sms' ? 'SMS' : 'WhatsApp'} sending first (Sending setup).</p>}
           {c.quietNow && c.status === 'sending' && <p className="text-sm text-ink-muted">Quiet hours now: sending resumes in the morning.</p>}
-          {c.lastError && <p className="text-sm text-danger-text font-semibold">{c.lastError}</p>}
+          {c.lastError && <p className="text-sm text-danger-text font-semibold">{plainError(c.lastError)}</p>}
           <pre className="whitespace-pre-wrap text-sm bg-surface-muted rounded-input px-3 py-2 font-sans">{c.body}</pre>
           <Table head={['Customer', 'Phone', 'Status', '']}>
             {rcp.slice(0, 300).map((r) => (
@@ -272,13 +272,13 @@ function SetupModal({ onClose }: { onClose: () => void }) {
       {!v ? <div className="py-10 flex justify-center"><Spinner /></div> : (
         <div className="space-y-3">
           <p className="text-sm text-ink-muted">
-            SMS goes through your own Africa's Talking account (africastalking.com → your app → Settings → API key).
+            SMS goes through your own Africa's Talking account. Get the key from africastalking.com → your app → Settings → API key.
             A sender ID (your shop name on the message) needs approval from Africa's Talking; until then messages come from a shared number.
             WhatsApp uses the connection in Settings → WhatsApp.
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Africa's Talking username"><Input value={v.sms_username} onChange={set('sms_username')} placeholder="sandbox to test" /></Field>
-            <Field label="API key"><Input type="password" value={v.sms_api_key} onChange={set('sms_api_key')} autoComplete="off" /></Field>
+            <Field label="Africa's Talking key"><Input type="password" value={v.sms_api_key} onChange={set('sms_api_key')} autoComplete="off" /></Field>
             <Field label="Sender ID (optional)"><Input value={v.sms_sender_id} onChange={set('sms_sender_id')} maxLength={11} /></Field>
             <Field label="Account">
               <Select value={v.sms_env || 'production'} onChange={set('sms_env')}>

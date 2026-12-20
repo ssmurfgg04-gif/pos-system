@@ -208,7 +208,7 @@ func (s *Service) TeamJoinWithLink(link, name, pin string) (models.TeamJoinInfo,
 		"p_secret_hash": secretHash(s.deviceSecret()),
 		"p_token":       token,
 	}, &res); err != nil {
-		return info, fmt.Errorf("could not reach the LedgerPOS cloud, check the internet and try again")
+		return info, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {
 		return info, fmt.Errorf("%s", res.Error)

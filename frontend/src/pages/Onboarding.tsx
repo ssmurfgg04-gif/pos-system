@@ -49,7 +49,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         await api.post('/api/v1/team-sync/register-business', {})
       } catch (e: any) {
         const msg = String(e?.message || '')
-        if (!/already connected/i.test(msg)) cloudNote = ' You can connect the shop to LedgerPOS Cloud later in Settings.'
+        if (!/already connected/i.test(msg)) cloudNote = ' You can connect the shop to LedgerPOS online later in Settings.'
       }
       toast.success('Shop ready', 'Karibu, add your products in Inventory, or go sell.' + cloudNote)
       // Continue means CONTINUE: land on the main page immediately instead of
@@ -89,7 +89,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 Setting up a second till for a shop that already runs LedgerPOS?{' '}
                 <button type="button" onClick={() => navigate('/join')} className="font-semibold underline decoration-line hover:decoration-ink">
                   Use a team join link instead
-                </button>. No setup needed, the shop syncs in.
+                </button>. No setup needed, the shop comes in by itself.
               </p>
             </>
           )}

@@ -411,7 +411,7 @@ export function Pos() {
         }}
         onOrderVoided={(o) => {
           load()
-          toast.success(`Order ${o.number} voided`, o.voidReason || undefined)
+          toast.success(`Sale ${o.number} cancelled`, o.voidReason || undefined)
         }}
         canHold={canHold}
         heldCount={heldCount}

@@ -85,7 +85,7 @@ export function Shifts() {
           <EmptyState
             icon={<Coins size={24} strokeWidth={2.25} />}
             title="Drawer is closed"
-            body="Open a shift when you start taking cash so end-of-day reconciliation works."
+            body="Open a shift when you start taking cash, so the cash count at the end of the day works."
           />
         )}
       </Card>
@@ -189,7 +189,7 @@ function ShiftReportModal({ report, loading, onClose }: { report: ShiftReport | 
           </div>
           <div className="grid grid-cols-3 gap-2">
             <Stat label="Orders" value={String(report.ordersCount)} />
-            <Stat label="Voids" value={String(report.voidsCount)} />
+            <Stat label="Cancelled sales" value={String(report.voidsCount)} />
             <Stat label="Gross" value={formatMoney(report.grossCents)} />
           </div>
           <div className="border border-line rounded-input divide-y divide-line bg-surface">

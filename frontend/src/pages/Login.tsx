@@ -303,7 +303,7 @@ function WelcomeChoice({ onSignIn, onRegister, onPassword }: { onSignIn: () => v
         I use a username &amp; password on this till →
       </button>
       <p className="text-xs text-ink-subtle text-center pt-1">
-        Your products, customers and history sync safely from the cloud when
+        Your products, customers and history come down safely from LedgerPOS online when
         you sign in. Nothing is created until you choose to.
       </p>
     </div>
@@ -332,7 +332,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
       await useAuth.getState().refresh()
       await useBranding.getState().load()
       toast.success(greet(username.trim()),
-        res.storeName ? `Your ${res.storeName} shop is syncing down now.` : undefined)
+        res.storeName ? `Your ${res.storeName} shop is loading now.` : undefined)
       onDone()
     } catch (err: any) {
       setError(errText(err, 'Sign-in failed'))
@@ -349,7 +349,7 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
         </span>
         <div>
           <h2 className="text-ink font-semibold leading-tight">Sign in to your business</h2>
-          <p className="text-xs text-ink-subtle">Your shop syncs down from the cloud, no setup, nothing to create.</p>
+          <p className="text-xs text-ink-subtle">Your shop comes down from LedgerPOS online. No setup, nothing to create.</p>
         </div>
       </div>
       <Field label="Username">
@@ -364,12 +364,12 @@ function OwnerCloudSignin({ onDone, onBack }: { onDone: () => void; onBack: () =
         </p>
       )}
       <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
-        {busy ? <Spinner className="border-t-white" /> : 'Sign in & sync my shop'}
+        {busy ? <Spinner className="border-t-white" /> : 'Sign in & get my shop'}
       </Button>
       <p className="text-xs text-ink-subtle">
-        These are your owner credentials (the same ones as the owner web
-        portal). Cloud sign-in needs to be activated once from
-        Settings → Team on any till of the business, otherwise use a join link.
+        These are your owner username and password (the same ones you use on the
+        LedgerPOS website). Online sign-in must be turned on once from
+        Settings → Team on any till of the shop. If not, use a join link.
       </p>
       <button
         type="button"

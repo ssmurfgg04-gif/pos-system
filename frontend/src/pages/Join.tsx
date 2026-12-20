@@ -136,7 +136,7 @@ export function Join() {
 
         {joined && (
           <div className="mt-4 bg-paid-bg border border-paid-text/40 rounded-card p-4 text-sm font-semibold text-paid-text">
-            Joined {joined.storeName || joined.teamCode} as {joined.roleName}. Syncing the shop…
+            Joined {joined.storeName || joined.teamCode} as {joined.roleName}. Loading the shop…
           </div>
         )}
       </div>

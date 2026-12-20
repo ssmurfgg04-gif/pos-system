@@ -175,10 +175,10 @@ var ownerCapabilityTokenFor = func(c *syncClient) string {
 func (s *Service) ownerClient() (*syncClient, error) {
 	c, ok := s.syncConfig()
 	if !ok || c.mode != "rpc" {
-		return nil, fmt.Errorf("adding stores needs the LedgerPOS cloud link (Settings → Team)")
+		return nil, fmt.Errorf("adding a shop needs this till connected to LedgerPOS online (Settings → Team)")
 	}
 	if !s.settings.GetBool("sync_approved", false) {
-		return nil, fmt.Errorf("this till is not approved by the cloud yet")
+		return nil, fmt.Errorf("this till is not approved yet. Ask the owner to approve it")
 	}
 	return c, nil
 }
@@ -378,7 +378,7 @@ func (s *Service) TeamSyncUseCloud() error {
 	_ = s.settings.Set("sync_source", "")
 	_ = s.settings.Set("sync_registered", "false")
 	if s.ensureCloudBootstrap() == nil {
-		return fmt.Errorf("could not reach the cloud, check internet and try again")
+		return fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	return nil
 }

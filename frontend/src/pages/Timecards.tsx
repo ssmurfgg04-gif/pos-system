@@ -144,19 +144,19 @@ function TeamTimecards() {
 
   const voidEntry = async (e: TimeEntry) => {
     const reason = await askText({
-      title: `Void ${e.fullName}'s entry?`,
-      body: `This voids the entry of ${when(e.clockIn)}. Say why.`,
+      title: `Cancel ${e.fullName}'s entry?`,
+      body: `This cancels the entry of ${when(e.clockIn)}. Say why.`,
       label: 'Reason',
       required: true,
-      confirmLabel: 'Void entry',
+      confirmLabel: 'Cancel entry',
     })
     if (!reason?.trim()) return
     try {
       await api.post(`/api/v1/timecards/${e.id}/void`, { reason })
-      toast.success('Entry voided')
+      toast.success('Entry cancelled')
       load()
     } catch (err: any) {
-      toast.error('Could not void', err?.message)
+      toast.error('Could not cancel', err?.message)
     }
   }
 

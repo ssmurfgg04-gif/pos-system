@@ -1220,7 +1220,7 @@ function PaymentForm(props: {
         ) : null}
         {method === 'mpesa' && !manualMode && normalizedPhone && (
           <span className="col-span-2 flex items-center gap-1 text-sm font-semibold text-paid-text -mt-1">
-            <Check size={12} strokeWidth={3} aria-hidden /> The payment prompt goes to {phone}
+            <Check size={12} strokeWidth={3} aria-hidden /> The M-Pesa request goes to {phone}
           </span>
         )}
       </div>

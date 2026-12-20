@@ -397,7 +397,7 @@ function QuoteEditor({
               </>
             )}
           </Field>
-          <Field label="Phone (optional, syncs the customer)">
+          <Field label="Phone (optional, saves the customer)">
             <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="e.g. 0712 345 678" />
           </Field>
         </div>
@@ -412,7 +412,7 @@ function QuoteEditor({
             <Input
               value={prodQ}
               onChange={(e) => setProdQ(e.target.value)}
-              placeholder="Search products to add, name, SKU or barcode"
+              placeholder="Search products to add, name, item code or barcode"
             />
           </div>
           {prodQ.trim() && (

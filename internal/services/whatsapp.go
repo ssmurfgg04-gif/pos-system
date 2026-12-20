@@ -257,7 +257,7 @@ func (s *Service) ResendWhatsappReceipt(o *models.Order) (phone string, fallback
 	}
 	phone = s.customerPhone(o)
 	if phone == "" {
-		return "", true, fmt.Errorf("no customer phone on this sale — the image is shared from the device instead")
+		return "", true, fmt.Errorf("no customer phone on this sale, so share the receipt picture from this device instead")
 	}
 	if err := s.queueWhatsappJob(o, phone, s.receiptCaption(o)); err != nil {
 		return "", false, err

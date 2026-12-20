@@ -78,7 +78,7 @@ export function Books() {
         </div>
         <p className="text-xs text-ink-subtle mt-3">
           QuickBooks Online: Settings → Import data → Journal entries. Xero: Accounting → Manual journals → Import.
-          Export days that are finished: a sale voided later changes its day.
+          Export days that are finished: a sale cancelled later changes its day.
         </p>
         {rounding > 0 && (
           <p className="text-sm text-pending-text font-semibold mt-2">
