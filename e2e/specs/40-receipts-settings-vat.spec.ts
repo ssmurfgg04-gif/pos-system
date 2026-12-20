@@ -44,7 +44,7 @@ test('settings: VAT off and on, rate kept, regrouped tabs, receipt preview', asy
 
   await step(page, 'v117-settings', 'Receipts: live preview follows the footer', async () => {
     await page.getByRole('tab', { name: 'Receipts' }).click()
-    await page.getByRole('textbox').first().fill('Exchange within 7 days with this receipt')
+    await page.getByLabel('Receipt footer').fill('Exchange within 7 days with this receipt')
     await expect(page.getByTestId('receipt-preview')).toContainText('Exchange within 7 days')
     await shot(page, 'v117-settings-receipt-preview')
   })
@@ -89,7 +89,7 @@ test('product VAT choice is on the product form', async ({ page }) => {
   await signIn(page, 'admin')
   await step(page, 'v117-product-vat', 'VAT on this product', async () => {
     await page.goto('/inventory'); await page.waitForLoadState('networkidle')
-    await page.getByText('Oversized Streetwear Tee').first().click()
+    await page.getByRole('row').filter({ hasText: 'Oversized Streetwear Tee' }).first().getByRole('button', { name: /Edit/ }).click()
     await expect(page.getByLabel('VAT on this product')).toBeVisible({ timeout: 10000 })
     await page.getByLabel('VAT on this product').scrollIntoViewIfNeeded()
     await shot(page, 'v117-product-vat')
