@@ -3,8 +3,10 @@ package handlers_test
 // v1.17: printer screens and the WhatsApp web fallback.
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -101,5 +103,82 @@ func TestV117CashCheckoutOpensDrawer(t *testing.T) {
 	}
 	if receipt != 1 || kick != 1 {
 		t.Fatalf("job receipt=%d kick=%d, want 1 and 1", receipt, kick)
+	}
+}
+
+// Finding 1: the paper receipt loads the sale like the screens do, so a
+// discount, the VAT rate and the buyer's KRA PIN all print.
+func TestV117PaperReceiptHasDiscountVATAndBuyerPIN(t *testing.T) {
+	engine, admin, _, _ := newTestServer(t)
+	doJSON(t, engine, http.MethodPut, "/api/v1/settings", admin,
+		map[string]any{"values": map[string]string{"printer_target": "tcp://127.0.0.1:9"}})
+	w := doJSON(t, engine, http.MethodPost, "/api/v1/orders/checkout", admin, checkoutBody(map[string]any{
+		"discountCents": 5000, "discountLabel": "regular", "buyerPin": "A012345678Z", "customerName": "Kamau Hardware Ltd",
+	}))
+	if w.Code != 200 && w.Code != 201 {
+		t.Fatalf("checkout: %d %s", w.Code, w.Body.String())
+	}
+	v, _ := testServices.Load(engine)
+	svc := v.(*services.Service)
+	var jobID int64
+	if err := svc.DB().QueryRow(`SELECT id FROM print_jobs ORDER BY id DESC LIMIT 1`).Scan(&jobID); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := svc.Printer().RenderJob(context.Background(), jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"Discount (regular)", "-50.00", "VAT (16%, incl.)", "Buyer PIN: A012345678Z", "INVOICE", "Kamau Hardware Ltd"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("paper receipt lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "VAT (0%") {
+		t.Fatalf("paper receipt says VAT 0%%:\n%s", text)
+	}
+}
+
+// Findings 2 and 8: a return prints a refund slip; a pay-later sale
+// prints a receipt with what is owed.
+func TestV117ReturnAndPayLaterPrint(t *testing.T) {
+	engine, admin, _, _ := newTestServer(t)
+	doJSON(t, engine, http.MethodPut, "/api/v1/settings", admin,
+		map[string]any{"values": map[string]string{"printer_target": "tcp://127.0.0.1:9"}})
+	w := doJSON(t, engine, http.MethodPost, "/api/v1/orders/checkout", admin, checkoutBody(nil))
+	if w.Code != 200 && w.Code != 201 {
+		t.Fatalf("checkout: %d %s", w.Code, w.Body.String())
+	}
+	order := dataMap(t, w)
+	orderID := int64(order["id"].(float64))
+	items := order["items"].([]any)
+	itemID := int64(items[0].(map[string]any)["id"].(float64))
+	w = doJSON(t, engine, http.MethodPost, "/api/v1/returns", admin, map[string]any{
+		"orderId": orderID, "method": "CASH", "reason": "Too small",
+		"lines": []map[string]any{{"orderItemId": itemID, "qtyMilli": 1000}},
+	})
+	if w.Code != 200 && w.Code != 201 {
+		t.Fatalf("return: %d %s", w.Code, w.Body.String())
+	}
+	v, _ := testServices.Load(engine)
+	svc := v.(*services.Service)
+	var jobID int64
+	var kind string
+	if err := svc.DB().QueryRow(`SELECT id, kind FROM print_jobs ORDER BY id DESC LIMIT 1`).Scan(&jobID, &kind); err != nil || kind != "return" {
+		t.Fatalf("no refund slip job: kind=%q err=%v", kind, err)
+	}
+	raw, err := svc.Printer().RenderJob(context.Background(), jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"REFUND SLIP", "RET-", "For receipt:", "Paid back by:", "Cash", "Too small"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("refund slip lacks %q:\n%s", want, raw)
+		}
+	}
+	// Reprint from the Returns list.
+	retID := int64(dataMap(t, w)["id"].(float64))
+	if w := doJSON(t, engine, http.MethodPost, "/api/v1/returns/"+strconv.FormatInt(retID, 10)+"/print", admin, nil); w.Code != 200 {
+		t.Fatalf("reprint refund slip: %d %s", w.Code, w.Body.String())
 	}
 }

@@ -90,7 +90,7 @@ func TestPaperReceiptReconcilesPointsAndTaxLabel(t *testing.T) {
 	}
 	s := string(out)
 	for _, want := range []string{
-		"Points redeemed (120 pts)", "-120.00",
+		"Points used (120 pts)", "-120.00",
 		"VAT (16%, incl.)", // inside the total, never added on top
 	} {
 		if !strings.Contains(s, want) {

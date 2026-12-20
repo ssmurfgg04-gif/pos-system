@@ -2585,14 +2585,39 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS tendered_cents BIGINT NOT NULL DEF
 		// v1.17: a print job says what it does: print the receipt (1 for
 		// every older job) and/or open the cash drawer (one connection to
 		// the printer for both, so a cash sale pops the drawer).
+		// v1.17 also: a job can be a refund slip or a lay-by payment slip
+		// (kind + ref_id), which may belong to no sale, so order_id may be
+		// empty. SQLite can't drop NOT NULL in place: the table is rebuilt
+		// (nothing points at print_jobs) keeping every job and its id.
 		Version: 53,
 		SQLite: `
-ALTER TABLE print_jobs ADD COLUMN receipt INTEGER NOT NULL DEFAULT 1;
-ALTER TABLE print_jobs ADD COLUMN kick INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE print_jobs_v53 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'queued',
+        target TEXT NOT NULL DEFAULT '',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        printed_at TEXT NOT NULL DEFAULT '',
+        receipt INTEGER NOT NULL DEFAULT 1,
+        kick INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT 'sale',
+        ref_id INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO print_jobs_v53 (id, order_id, status, target, attempts, last_error, created_at, printed_at)
+        SELECT id, order_id, status, target, attempts, last_error, created_at, printed_at FROM print_jobs;
+DROP TABLE print_jobs;
+ALTER TABLE print_jobs_v53 RENAME TO print_jobs;
+CREATE INDEX IF NOT EXISTS idx_print_status ON print_jobs(status);
+CREATE INDEX IF NOT EXISTS idx_print_jobs_order ON print_jobs(order_id);
 `,
 		Pg: `
 ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS receipt INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS kick INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'sale';
+ALTER TABLE print_jobs ADD COLUMN IF NOT EXISTS ref_id BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE print_jobs ALTER COLUMN order_id DROP NOT NULL;
 `,
 	},
 }

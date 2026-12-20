@@ -81,6 +81,13 @@ type Worker struct {
 	// OnEvent tells the app about a receipt that didn't print, or a
 	// network printer that moved to a new address (set by the service).
 	OnEvent func(Event)
+	// LoadOrder loads a sale the same way the screens do (set by the
+	// service), so the paper receipt has the discount, VAT rate and buyer
+	// PIN too. nil = the worker's own reader (tests, old callers).
+	LoadOrder func(orderID int64) (*models.Order, error)
+	// LoadSlip builds a refund slip or a lay-by payment slip (set by the
+	// service). nil = such jobs can't print.
+	LoadSlip func(kind string, refID int64) (*Slip, error)
 
 	findMu   sync.Mutex
 	lastFind time.Time
@@ -100,7 +107,7 @@ func NewWorker(db *database.DB, s *settings.Store) *Worker {
 }
 
 // DB and Settings are the shop store this queue belongs to.
-func (w *Worker) DB() *database.DB             { return w.db }
+func (w *Worker) DB() *database.DB          { return w.db }
 func (w *Worker) Settings() *settings.Store { return w.settings }
 
 // SetFallback sets the settings a shop without its own printer borrows
@@ -178,12 +185,76 @@ func (w *Worker) Reprint(orderID int64) (int64, error) {
 var ErrNoPrinter = errors.New("no receipt printer is set up on this till")
 
 func (w *Worker) insertJob(orderID int64, target Target, receipt, kick bool) (int64, error) {
-	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick) VALUES (?, ?, ?, ?)`),
+	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick, kind, ref_id) VALUES (?, ?, ?, ?, 'sale', 0)`),
 		orderID, string(target), boolInt(receipt), boolInt(kick))
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+// EnqueueSlip queues a refund slip or lay-by payment slip (v1.17). It
+// prints when a printer is set and the shop prints receipts by itself;
+// orderID is the sale it belongs to, 0 when none.
+func (w *Worker) EnqueueSlip(kind string, refID, orderID int64) (int64, error) {
+	target := w.Target()
+	if !target.Enabled() || !w.settings.GetBool("auto_print_receipts", true) {
+		return 0, nil
+	}
+	return w.QueueSlip(kind, refID, orderID)
+}
+
+// QueueSlip queues a slip whatever the auto-print setting says (the
+// cashier pressed Print).
+func (w *Worker) QueueSlip(kind string, refID, orderID int64) (int64, error) {
+	target := w.Target()
+	if !target.Enabled() {
+		return 0, ErrNoPrinter
+	}
+	if !target.Valid() {
+		return 0, errors.New(PlainError(fmt.Errorf("invalid printer target %q", target)))
+	}
+	var oid any
+	if orderID > 0 {
+		oid = orderID
+	}
+	res, err := w.db.Exec(w.db.Rebind(`INSERT INTO print_jobs (order_id, target, receipt, kick, kind, ref_id) VALUES (?, ?, 1, 0, ?, ?)`),
+		oid, string(target), kind, refID)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// slipBytes renders a slip job.
+func (w *Worker) slipBytes(kind string, refID int64) ([]byte, error) {
+	if w.LoadSlip == nil {
+		return nil, errors.New("this kind of slip can't be printed on this till")
+	}
+	s, err := w.LoadSlip(kind, refID)
+	if err != nil {
+		return nil, err
+	}
+	cols, dots := w.paper()
+	shop := SlipShop{
+		Name:     w.settings.GetString("store_name", "My Store"),
+		Address:  w.settings.Get("store_address"),
+		Phone:    w.settings.Get("store_phone"),
+		KraPin:   w.settings.Get("kra_pin"),
+		Footer:   w.settings.Get("receipt_footer"),
+		Currency: w.settings.GetString("currency_symbol", "KES"),
+		QRNative: w.settings.Get("printer_qr_mode") == "native",
+	}
+	if w.settings.GetBool("receipt_logo", true) {
+		shop.Logo = loadLogo(logoDots(dots))
+	}
+	return RenderSlip(*s, shop, cols)
+}
+
+// logoDots is the logo's printed width: about 60% of the paper, on a
+// whole byte (8 dots), so a logo doesn't take a third of the receipt.
+func logoDots(paperDots int) int {
+	return (paperDots * 3 / 5) / 8 * 8
 }
 
 func boolInt(b bool) int {
@@ -255,7 +326,14 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 	if job.kick {
 		raw = append(raw, drawerBytes()...)
 	}
-	if job.receipt {
+	if job.kind != KindSale {
+		slip, err := w.slipBytes(job.kind, job.refID)
+		if err != nil {
+			w.fail(job, order, err)
+			return
+		}
+		raw = append(raw, slip...)
+	} else if job.receipt {
 		receipt, err := w.receiptBytes(ctx, order)
 		if err != nil {
 			w.fail(job, order, err)
@@ -264,11 +342,11 @@ func (w *Worker) printJob(ctx context.Context, jobID int64) {
 		raw = append(raw, receipt...)
 	}
 	target := Target(job.target)
-	err := w.send(target, raw, job.receipt)
+	err := w.send(target, raw, job.receipt || job.kind != KindSale)
 	if err != nil && w.refind(ctx, target, err) {
 		target = w.Target()
 		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET target = ? WHERE id = ?`), string(target), jobID)
-		err = w.send(target, raw, job.receipt)
+		err = w.send(target, raw, job.receipt || job.kind != KindSale)
 	}
 	if err == nil {
 		w.db.Exec(w.db.Rebind(`UPDATE print_jobs SET status = 'printed', printed_at = ?, last_error = '' WHERE id = ?`),
@@ -296,7 +374,12 @@ func (w *Worker) fail(job jobRow, order *models.Order, err error) {
 		if order != nil {
 			ev.OrderID, ev.OrderNumber = order.ID, order.Number
 		}
-		if !job.receipt {
+		switch {
+		case job.kind == KindReturn:
+			ev.Message = "The refund slip didn't print. " + plain
+		case job.kind == KindLayby:
+			ev.Message = "The lay-by payment slip didn't print. " + plain
+		case !job.receipt:
 			ev.Message = "The cash drawer didn't open. " + plain
 		}
 		w.OnEvent(ev)
@@ -383,7 +466,7 @@ func (w *Worker) receiptBytes(ctx context.Context, order *models.Order) ([]byte,
 	}
 	cols, dots := w.paper()
 	if w.settings.GetBool("receipt_logo", true) {
-		data.Logo = loadLogo(dots)
+		data.Logo = loadLogo(logoDots(dots))
 	}
 	return Render(data, cols)
 }
@@ -493,23 +576,48 @@ type jobRow struct {
 	attempts int
 	receipt  bool
 	kick     bool
+	kind     string
+	refID    int64
 }
 
 func (w *Worker) loadJob(jobID int64) (jobRow, *models.Order, bool) {
 	var j jobRow
-	var orderID int64
+	var orderID sql.NullInt64
 	var receipt, kick int
-	err := w.db.QueryRow(w.db.Rebind(`SELECT id, COALESCE(target,''), attempts, order_id, COALESCE(receipt,1), COALESCE(kick,0) FROM print_jobs WHERE id = ?`), jobID).
-		Scan(&j.id, &j.target, &j.attempts, &orderID, &receipt, &kick)
+	err := w.db.QueryRow(w.db.Rebind(`SELECT id, COALESCE(target,''), attempts, order_id, COALESCE(receipt,1), COALESCE(kick,0),
+		COALESCE(kind,'sale'), COALESCE(ref_id,0) FROM print_jobs WHERE id = ?`), jobID).
+		Scan(&j.id, &j.target, &j.attempts, &orderID, &receipt, &kick, &j.kind, &j.refID)
 	if err != nil {
 		return j, nil, false
 	}
 	j.receipt, j.kick = receipt != 0, kick != 0
-	order, err := w.loadOrder(orderID)
+	if j.kind == "" {
+		j.kind = KindSale
+	}
+	if j.kind != KindSale {
+		// A slip: the sale (if any) is only for the "didn't print" message.
+		var o *models.Order
+		if orderID.Valid && orderID.Int64 > 0 {
+			o, _ = w.order(orderID.Int64)
+		}
+		return j, o, true
+	}
+	if !orderID.Valid {
+		return j, nil, false
+	}
+	order, err := w.order(orderID.Int64)
 	if err != nil {
 		return j, nil, false
 	}
 	return j, order, true
+}
+
+// order loads a sale through the service when it is wired in.
+func (w *Worker) order(id int64) (*models.Order, error) {
+	if w.LoadOrder != nil {
+		return w.LoadOrder(id)
+	}
+	return w.loadOrder(id)
 }
 
 // loadOrder is a self-contained order loader (order + items + payments)
@@ -590,7 +698,7 @@ func (w *Worker) TestPrint(try ...Target) error {
 	items := []models.OrderItem{{ID: 1, ProductID: 0, Name: "Test item", QtyMilli: 1000, UnitPriceCents: 100, LineTotalCents: 100}}
 	var logo image.Image
 	if w.settings.GetBool("receipt_logo", true) {
-		logo = loadLogo(dots) // v1.17: 384 dots on 58 mm paper (was always 576)
+		logo = loadLogo(logoDots(dots)) // v1.17: sized to the paper in use
 	}
 	data := ReceiptData{
 		StoreName:   w.settings.GetString("store_name", "My Store"),
@@ -600,7 +708,8 @@ func (w *Worker) TestPrint(try ...Target) error {
 		When:        time.Now().Format("02/01/2006 15:04"),
 		Items:       items, SubtotalCents: 100, TaxCents: 0, TotalCents: 100,
 		Currency: w.settings.GetString("currency_symbol", "KES"),
-		PayLines: []string{"Printer test page", "If you can read this, printing works."},
+		Title:    "PRINTER TEST PAGE",
+		PayLines: []PayLine{{Label: "If you can read this, printing works.", NoAmount: true}},
 	}
 	raw, err := Render(data, cols)
 	if err != nil {
@@ -651,7 +760,7 @@ func (w *Worker) Summary() Status {
 // ListJobs returns recent print jobs (admin diagnostics).
 func (w *Worker) ListJobs(limit int) []models.PrintJob {
 	rows, err := w.db.Query(w.db.Rebind(`
-                SELECT p.id, p.order_id, COALESCE(o.number,''), p.status, COALESCE(p.target,''), p.attempts,
+                SELECT p.id, COALESCE(p.order_id,0), COALESCE(o.number,''), p.status, COALESCE(p.target,''), p.attempts,
                         COALESCE(p.last_error,''), p.created_at, COALESCE(p.printed_at,'')
                 FROM print_jobs p LEFT JOIN orders o ON o.id = p.order_id
                 ORDER BY p.id DESC LIMIT ?`), limit)
@@ -695,4 +804,17 @@ func (w *Worker) etimsStamp(orderID int64) *models.EtimsStamp {
 func (w *Worker) paidJustNow(o *models.Order) bool {
 	t, err := time.Parse(time.RFC3339, o.PaidAtOrCreated())
 	return err == nil && time.Since(t) < 20*time.Second
+}
+
+// RenderJob renders a queued job's paper bytes without sending them
+// (tests, and checking what a receipt will look like).
+func (w *Worker) RenderJob(ctx context.Context, jobID int64) ([]byte, error) {
+	job, order, ok := w.loadJob(jobID)
+	if !ok {
+		return nil, errors.New("print job not found")
+	}
+	if job.kind != KindSale {
+		return w.slipBytes(job.kind, job.refID)
+	}
+	return w.receiptBytes(ctx, order)
 }

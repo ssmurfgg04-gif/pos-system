@@ -510,3 +510,11 @@ func onlyDigits(s string) bool {
 	}
 	return true
 }
+
+// Align sends the alignment now (ESC a). Justify only remembers it for
+// the next line of text, so a picture (logo, QR) printed before any text
+// would otherwise sit against the left edge.
+func (e *Escpos) Align(p uint8) (int, error) {
+	e.Style.Justify = p
+	return e.WriteRaw([]byte{esc, 'a', p})
+}

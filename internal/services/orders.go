@@ -1106,9 +1106,14 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 
 	// Post-commit side effects (network + broadcasts never inside the tx).
 	if method == models.MethodAccount {
-		// Tab charged, not paid: audit only. No receipt print and no
-		// paid broadcast — those happen on settle when money lands.
+		// Tab charged, not paid: no paid broadcast (that happens on
+		// settle when money lands).
 		s.Audit(p.ID, p.Username, "TAB_CHARGED", "order", orderNumber, fmt.Sprintf("total %d", payable))
+		// v1.17: the customer leaves with goods, so they get a receipt
+		// that says what they owe, with a line to sign.
+		if order, err := s.GetOrder(orderID); err == nil {
+			s.printSale(order)
+		}
 	} else if isSplit && splitAsyncMethod != "" {
 		// Mixed tender with one async leg: instant legs are already
 		// banked; the async leg drives completion (stock + print +
@@ -1124,14 +1129,14 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	} else if isSplit {
 		s.Audit(p.ID, p.Username, "CHECKOUT_SPLIT", "order", orderNumber, fmt.Sprintf("total %d, mixed tender", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printSale(order) // receipt, and the drawer for cash (v1.17)
+			s.printSale(order)            // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
 	} else if immediateCredit {
 		s.Audit(p.ID, p.Username, "CHECKOUT_CREDIT", "order", orderNumber, fmt.Sprintf("total %d, store credit", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printSale(order) // receipt, and the drawer for cash (v1.17)
+			s.printSale(order)            // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}
@@ -1145,7 +1150,7 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 	} else if immediateCash {
 		s.Audit(p.ID, p.Username, "CHECKOUT_CASH", "order", orderNumber, fmt.Sprintf("total %d", payable))
 		if order, err := s.GetOrder(orderID); err == nil {
-			s.printSale(order) // receipt, and the drawer for cash (v1.17)
+			s.printSale(order)            // receipt, and the drawer for cash (v1.17)
 			s.QueueWhatsappReceipt(order) // auto-send path (no-op unless configured)
 			s.broadcast(EventOrderPaid, orderBroadcastPayload(order))
 		}

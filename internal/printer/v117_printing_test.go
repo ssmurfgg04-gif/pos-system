@@ -49,7 +49,7 @@ func TestV117ReceiptTextIsPlainASCII(t *testing.T) {
 	o := &models.Order{
 		Number: "ORD2", Status: models.OrderPaid, SubtotalCents: 100, TotalCents: 100,
 		CustomerName: "José Mwangi",
-		Items: []models.OrderItem{{ID: 1, Name: "Unga wa Ndovu 2kg – Premium maize flour, the long one", QtyMilli: 1000, UnitPriceCents: 100, LineTotalCents: 100}},
+		Items:        []models.OrderItem{{ID: 1, Name: "Unga wa Ndovu 2kg – Premium maize flour, the long one", QtyMilli: 1000, UnitPriceCents: 100, LineTotalCents: 100}},
 	}
 	raw, err := Render(BuildReceiptData(o, "Café Mama’s", "", "", "Asante sana — karibu tena!", "KES"), 32)
 	if err != nil {
@@ -61,7 +61,7 @@ func TestV117ReceiptTextIsPlainASCII(t *testing.T) {
 		}
 	}
 	text := extractPrintable(raw)
-	for _, want := range []string{"CAFE MAMA'S", "Jose Mwangi", "Unga wa Ndovu 2kg - Premium mai.", "Asante sana - karibu tena!"} {
+	for _, want := range []string{"CAFE MAMA'S", "Jose Mwangi", "Unga wa Ndovu 2kg - Premium", "maize flour, the long one", "Asante sana - karibu tena!"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("receipt lacks %q:\n%s", want, text)
 		}
@@ -80,11 +80,11 @@ func TestV117TargetsAreStrict(t *testing.T) {
 		}
 	}
 	for raw, want := range map[string]Spec{
-		"file://COM3":                {KindSerial, "COM3", 9600},
-		"serial://com12?baud=115200": {KindSerial, "COM12", 115200},
-		"winprint://POS-80":          {KindWindows, "POS-80", 0},
+		"file://COM3":                     {KindSerial, "COM3", 9600},
+		"serial://com12?baud=115200":      {KindSerial, "COM12", 115200},
+		"winprint://POS-80":               {KindWindows, "POS-80", 0},
 		"winprint://XP%2058%20(copy%201)": {KindWindows, "XP 58 (copy 1)", 0},
-		"tcp://192.168.1.50":         {KindNetwork, "192.168.1.50:9100", 0},
+		"tcp://192.168.1.50":              {KindNetwork, "192.168.1.50:9100", 0},
 	} {
 		got, err := Target(raw).Parse()
 		if err != nil || got != want {
@@ -106,10 +106,10 @@ func TestV117TargetsAreStrict(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{
-		"192.168.1.200":      "tcp://192.168.1.200:9100",
-		" 10.0.0.9:9101 ":    "tcp://10.0.0.9:9101",
-		"tcp://10.0.0.9":     "tcp://10.0.0.9",
-		"":                   "",
+		"192.168.1.200":   "tcp://192.168.1.200:9100",
+		" 10.0.0.9:9101 ": "tcp://10.0.0.9:9101",
+		"tcp://10.0.0.9":  "tcp://10.0.0.9",
+		"":                "",
 	} {
 		if got := string(NormalizeTarget(in)); got != want {
 			t.Errorf("NormalizeTarget(%q) = %q, want %q", in, got, want)
@@ -425,7 +425,7 @@ func TestV117SecondShopPrintsItsOwnSale(t *testing.T) {
 
 func TestV117PlainErrors(t *testing.T) {
 	cases := map[error]string{
-		&HandsOff{Msg: "The printer's lid is open."}:                   "The printer's lid is open.",
+		&HandsOff{Msg: "The printer's lid is open."}: "The printer's lid is open.",
 		ErrNoPrinter: "No receipt printer is set up yet. Choose one in Settings, Printer.",
 		&net.OpError{Op: "dial", Err: errString("connect: connection refused")}: "The printer didn't accept the connection. Check that it's switched on, then try again.",
 	}

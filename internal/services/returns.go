@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"posapp/internal/printer"
 	"time"
 
 	"posapp/internal/auth"
@@ -249,6 +250,7 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 		return nil, err
 	}
 	s.EmitReturn(doc)
+	s.printSlip(printer.KindReturn, returnID, req.OrderID, number) // v1.17: the customer's refund slip
 	for _, l := range lines {
 		if l.trackStock {
 			s.EmitProduct(l.productID, true)

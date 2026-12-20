@@ -236,6 +236,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/laybys/:id", perm("pos.sell"), h.GetLayby)
 	authd.POST("/laybys", perm("pos.sell"), h.CreateLayby)
 	authd.POST("/laybys/:id/payments", perm("pos.sell"), h.PayLayby)
+	authd.POST("/laybys/payments/:paymentId/print", perm("pos.sell"), h.PrintLaybyPayment)
 	authd.POST("/laybys/:id/complete", perm("pos.sell"), h.CompleteLayby)
 	authd.POST("/laybys/:id/cancel", perm("pos.void"), h.CancelLayby)
 	// v1.15 (item 15): add-on webhooks and assistant tokens (owner).
@@ -376,6 +377,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/returns", permAny("returns.manage", "orders.view"), h.ListReturns)
 	authd.GET("/returns/:id", perm("orders.view"), h.GetReturn)
 	authd.POST("/returns", perm("returns.manage"), h.CreateReturn)
+	authd.POST("/returns/:id/print", perm("orders.view"), h.PrintReturn)
 	// Stock ledger (v1.6.3): read-only audit trail of every stock change.
 	authd.GET("/stock-movements", perm("products.view"), h.ListStockMovements)
 	authd.GET("/products/:id/movements", perm("products.view"), h.ListProductMovements)

@@ -185,7 +185,7 @@ var hostnameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
 
 // NetworkTarget, WindowsTarget and SerialTarget build target strings.
 func NetworkTarget(hostPort string) Target { return Target("tcp://" + hostPort) }
-func WindowsTarget(name string) Target    { return Target("winprint://" + url.PathEscape(name)) }
+func WindowsTarget(name string) Target     { return Target("winprint://" + url.PathEscape(name)) }
 func SerialTarget(dev string, baud int) Target {
 	if baud <= 0 {
 		baud = DefaultBaud

@@ -83,6 +83,10 @@ func (s *Service) SetPrinter(pw *printer.Worker) {
 	s.printer = pw
 	if pw != nil {
 		pw.OnEvent = s.onPrintEvent
+		// v1.17: paper receipts load the sale like the screens do
+		// (discount, VAT rate, buyer PIN), and slips come from here.
+		pw.LoadOrder = s.GetOrder
+		pw.LoadSlip = s.LoadSlip
 	}
 }
 

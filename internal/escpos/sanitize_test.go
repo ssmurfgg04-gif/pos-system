@@ -47,8 +47,8 @@ func TestSanitizeTextMakesPlainASCII(t *testing.T) {
 	cases := map[string]string{
 		"Café ✓\n":                   "Cafe v\n",
 		"Mama’s “best” – 2kg…":       "Mama's \"best\" - 2kg...",
-		"Crème brûlée 🍰":              "Creme brulee ",
-		"Ndovu\u00a0Unga ½kg × 2":     "Ndovu Unga 1/2kg x 2",
+		"Crème brûlée 🍰":             "Creme brulee ",
+		"Ndovu\u00a0Unga ½kg × 2":    "Ndovu Unga 1/2kg x 2",
 		"Plain ASCII stays the same": "Plain ASCII stays the same",
 		"中文":                         "??",
 	}

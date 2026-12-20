@@ -21,5 +21,5 @@ func (d *fileDevice) Write(p []byte) (int, error) {
 	_ = d.f.SetWriteDeadline(time.Now().Add(writeTimeout))
 	return d.f.Write(p)
 }
-func (d *fileDevice) Close() error                                 { return d.f.Close() }
+func (d *fileDevice) Close() error                              { return d.f.Close() }
 func (d *fileDevice) Status(time.Duration) (DeviceStatus, bool) { return DeviceStatus{}, false }
