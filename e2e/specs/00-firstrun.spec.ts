@@ -32,6 +32,10 @@ test('first run: login, forced rotation, onboarding, PIN pad (fresh till)', asyn
     await shot(page, `firstrun-onboarding-step${i + 1}`)
     const name = page.getByLabel('Shop name')
     if (await name.isVisible().catch(() => false)) await name.fill('Mama Njeri Duka')
+    // v1.17: the shop-kind question. The screens test visits Quotes and
+    // Design, so this test shop keeps the print-shop pages.
+    const kind = page.getByLabel('Kind of shop')
+    if (await kind.isVisible().catch(() => false)) await kind.selectOption('print')
     const pw = page.getByLabel('Admin password')
     if (await pw.isVisible().catch(() => false)) await pw.fill(CREDS.admin.password)
     const pin = page.getByLabel('Admin PIN')

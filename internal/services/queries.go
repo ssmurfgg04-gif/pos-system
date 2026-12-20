@@ -54,7 +54,8 @@ func (s *Service) ListOrders(f OrderFilter, p *auth.Principal) ([]models.Order, 
                         COALESCE(o.customer_id,0),
                         COALESCE(o.note,''), COALESCE(o.client_uuid,''), COALESCE(o.discrepancy,0),
                         o.created_at, COALESCE(o.paid_at,''), COALESCE(o.voided_at,''), COALESCE(o.void_reason,''),
-                        COALESCE(o.device_id,'')
+                        COALESCE(o.device_id,''),
+                        (SELECT COALESCE(SUM(r.total_cents),0) FROM returns r WHERE r.order_id = o.id)
                 FROM orders o LEFT JOIN users u ON u.id = o.cashier_id WHERE 1=1`)
 	var args []any
 	if f.Status != "" {
@@ -110,7 +111,7 @@ func (s *Service) ListOrders(f OrderFilter, p *auth.Principal) ([]models.Order, 
 			&o.DiscountCents, &o.DiscountLabel, &o.PointsRedeemed,
 			&o.CashierID, &o.CashierName, &o.CustomerName, &o.CustomerID,
 			&o.Note, &o.ClientUUID, &o.Discrepancy,
-			&o.CreatedAt, &o.PaidAt, &o.VoidedAt, &o.VoidReason, &o.DeviceID); err != nil {
+			&o.CreatedAt, &o.PaidAt, &o.VoidedAt, &o.VoidReason, &o.DeviceID, &o.ReturnedCents); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -218,7 +219,8 @@ func (s *Service) GetOrder(orderID int64) (*models.Order, error) {
                         COALESCE(o.customer_id,0),
                         COALESCE(o.note,''), COALESCE(o.client_uuid,''), COALESCE(o.discrepancy,0),
                         o.created_at, COALESCE(o.paid_at,''), COALESCE(o.voided_at,''), COALESCE(o.void_reason,''),
-                        COALESCE(o.buyer_pin,''), COALESCE(o.invoice_number,''), COALESCE(o.device_id,'')
+                        COALESCE(o.buyer_pin,''), COALESCE(o.invoice_number,''), COALESCE(o.device_id,''),
+                        (SELECT COALESCE(SUM(r.total_cents),0) FROM returns r WHERE r.order_id = o.id)
                 FROM orders o LEFT JOIN users u ON u.id = o.cashier_id
                 WHERE o.id = ?`), orderID).
 		Scan(&o.ID, &o.Number, &o.Status, &o.SubtotalCents, &o.TaxCents, &o.TotalCents,
@@ -227,7 +229,7 @@ func (s *Service) GetOrder(orderID int64) (*models.Order, error) {
 			&o.CashierID, &o.CashierName, &o.CustomerName, &o.CustomerID,
 			&o.Note, &o.ClientUUID, &o.Discrepancy,
 			&o.CreatedAt, &o.PaidAt, &o.VoidedAt, &o.VoidReason,
-			&o.BuyerPIN, &o.InvoiceNumber, &o.DeviceID)
+			&o.BuyerPIN, &o.InvoiceNumber, &o.DeviceID, &o.ReturnedCents)
 	if err != nil {
 		return nil, ErrNotFound
 	}

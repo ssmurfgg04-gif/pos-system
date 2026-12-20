@@ -717,6 +717,7 @@ export function CheckoutRail({
           order={activeOrder}
           branding={branding}
           onClose={() => setReceiptOpen(false)}
+          justPaid
         />
       </>
     )
@@ -1338,7 +1339,9 @@ function PaymentForm(props: {
         </>
       ) : offlineMpesa ? null : method === 'mpesa' && manualMode ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
-          The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + (branding.till_number || '-')} (Account: the sale number). Then you type the M-Pesa code from their SMS.
+          {branding.paybill_number || branding.till_number
+            ? <>The customer pays to {branding.paybill_number ? 'Paybill ' + branding.paybill_number : 'Till ' + branding.till_number} (Account: the sale number). Then you type the M-Pesa code from their SMS.</>
+            : <>Ask the customer to pay your shop's till, then type the M-Pesa code from their SMS. The till number isn't saved yet: the owner can add it in Settings, Payments.</>}
         </div>
       ) : method === 'mpesa' ? (
         <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">

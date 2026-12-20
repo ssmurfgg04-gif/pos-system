@@ -174,7 +174,7 @@ func (s *Service) CreateReturn(req models.CreateReturnRequest, p *auth.Principal
 	res, err := tx.Exec(s.db.Rebind(`INSERT INTO returns
                 (number, order_id, order_number, total_cents, method, reason, status, client_uuid, created_by, created_by_name, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?)`),
-		number, req.OrderID, orderNumber, total, method, truncStr(req.Reason, 300), newClientUUID(), p.ID, p.Username, nowStamp())
+		number, req.OrderID, orderNumber, total, method, truncStr(req.Reason, 300), newClientUUID(), p.ID, principalDisplayName(p), nowStamp())
 	if err != nil {
 		return nil, err
 	}

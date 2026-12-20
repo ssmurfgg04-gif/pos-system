@@ -1,3 +1,4 @@
+import { VAT_CHOICES } from '../lib/vat'
 // EtimsPanel — v1.10 Settings → eTIMS. Connect the shop's KRA eTIMS OSCU
 // device (through LedgerPOS Cloud), pick the defaults every product falls
 // back to, and watch the send queue. Sales are signed in the background;
@@ -10,13 +11,8 @@ import { ReceiptText, RotateCcw, Search } from 'lucide-react'
 import { EtimsNotices } from './EtimsPurchases'
 import { errText, plainError } from '../lib/errors'
 
-export const TAX_TYPES: { code: string; label: string }[] = [
-  { code: 'B', label: 'B · Standard VAT 16%' },
-  { code: 'E', label: 'E · Reduced VAT 8%' },
-  { code: 'C', label: 'C · Zero rated 0%' },
-  { code: 'A', label: 'A · Exempt' },
-  { code: 'D', label: 'D · Non-VAT (not VAT registered)' },
-]
+// v1.17: the same plain VAT words as the product form and Settings.
+export const TAX_TYPES: { code: string; label: string }[] = VAT_CHOICES.map((c) => ({ code: c.code, label: c.label }))
 
 export function EtimsPanel({ kraPin }: { kraPin?: string }) {
   const [st, setSt] = useState<EtimsStatus | null>(null)
@@ -91,14 +87,15 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
       {!connected ? (
         <section className="rounded-card border border-line p-4 space-y-3">
           <p className="text-sm text-ink">
-            You need an <b>OSCU</b> for this shop from the KRA eTIMS website (etims.kra.go.ke). OSCU is what KRA calls
-            the online tax receipt sign-up. Enter its details below. Use <b>Test (sandbox)</b> first if KRA gave you test details.
+            First sign up for eTIMS on KRA's eTIMS website (etims.kra.go.ke) and choose the <b>online</b> option
+            (KRA calls it OSCU). KRA then shows a device serial number for the shop. Type it below with your KRA PIN.
+            If KRA gave you test details, use <b>Test</b> first.
           </p>
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="KRA system">
               <Select value={form.env} onChange={(e) => setForm({ ...form, env: e.target.value })}>
-                <option value="sandbox">Test (sandbox)</option>
-                <option value="production">Live (production)</option>
+                <option value="sandbox">Test</option>
+                <option value="production">Live</option>
               </Select>
             </Field>
             <Field label="Business KRA PIN">
@@ -107,10 +104,10 @@ export function EtimsPanel({ kraPin }: { kraPin?: string }) {
             <Field label="Branch ID" hint="00 for the head office">
               <Input value={form.bhfId} onChange={(e) => setForm({ ...form, bhfId: e.target.value.replace(/\D/g, '').slice(0, 2) })} inputMode="numeric" />
             </Field>
-            <Field label="OSCU device serial number" hint="The serial number KRA shows for your OSCU on the eTIMS website">
+            <Field label="Device serial number" hint="The serial number KRA shows for the shop on the eTIMS website">
               <Input value={form.dvcSrlNo} onChange={(e) => setForm({ ...form, dvcSrlNo: e.target.value.trim() })} className="font-mono" />
             </Field>
-            <Field label="Last invoice number used (optional)" hint="Only if this OSCU already sent receipts from another system">
+            <Field label="Last invoice number used (optional)" hint="Only if this KRA sign-up already sent receipts from another system">
               <Input value={form.lastInvcNo} onChange={(e) => setForm({ ...form, lastInvcNo: e.target.value.replace(/\D/g, '') })} inputMode="numeric" />
             </Field>
           </div>
@@ -260,24 +257,28 @@ export function ClassPicker({ onPick }: { onPick: (c: EtimsClass) => void }) {
   )
 }
 
-// v1.15: one score out of 100 and a line per check, so the owner sees what
-// stands between the shop and clean KRA records.
+// v1.17: a checklist in plain words, the next step marked (it used to be
+// a score out of 100 with points per line).
 export function Readiness({ r }: { r: KraReadiness }) {
-  const tone = r.score >= 90 ? 'text-paid-text' : r.score >= 60 ? 'text-ink' : 'text-danger-text'
+  const next = r.checks.find((c) => !c.ok)
+  const done = r.checks.filter((c) => c.ok).length
   return (
-    <section className="rounded-card border border-line p-4 space-y-2" aria-label="KRA readiness">
-      <div className="flex items-baseline gap-2">
-        <span className={`text-2xl font-bold tabular-nums ${tone}`}>{r.score}</span>
-        <span className="text-sm text-ink-muted">/ 100 ready for KRA</span>
-      </div>
-      <ul className="space-y-1 text-sm">
-        {r.checks.map((c) => (
-          <li key={c.key} className="flex gap-2">
-            <span aria-hidden className={c.ok ? 'text-paid-text' : 'text-danger-text'}>{c.ok ? '✓' : '•'}</span>
-            <span><b className="text-ink">{c.label}</b> <span className="text-ink-muted">({c.points}/{c.max})</span> <span className="text-ink-muted">{c.detail}</span></span>
+    <section className="rounded-card border border-line p-4 space-y-2" aria-label="KRA checklist">
+      <p className="text-sm font-semibold text-ink">
+        {next ? `KRA checklist: ${done} of ${r.checks.length} done` : 'KRA checklist: all done'}
+      </p>
+      <ol className="space-y-1.5 text-sm">
+        {r.checks.map((c, i) => (
+          <li key={c.key} className={`flex gap-2 rounded-input px-2 py-1 ${c === next ? 'bg-pending-bg' : ''}`}>
+            <span aria-hidden className={`w-5 shrink-0 font-bold ${c.ok ? 'text-paid-text' : 'text-ink-muted'}`}>{c.ok ? '✓' : `${i + 1}.`}</span>
+            <span>
+              <b className="text-ink">{c.label}</b>
+              {c === next && <span className="ml-2 text-xs font-semibold uppercase tracking-wide text-pending-text">Do this next</span>}
+              <span className="block text-ink-muted">{c.detail}</span>
+            </span>
           </li>
         ))}
-      </ul>
+      </ol>
     </section>
   )
 }

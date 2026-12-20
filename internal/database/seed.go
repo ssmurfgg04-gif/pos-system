@@ -29,6 +29,9 @@ var DefaultSettings = map[string]string{
 	// v1.17: the rate to bring back when an owner switches "This shop
 	// charges VAT" on again (switching it off sets tax_percent to 0).
 	"vat_off_rate": "",
+	// VAT for products that don't choose their own: "" = standard (B)
+	// when the shop charges VAT. A, B, C, D or E (KRA's letters).
+	"etims_default_tax": "",
 	// Creative Divine blue — the design system's brand (frontend/src/index.css).
 	// Green is reserved for success/payment confirmation, never brand accents.
 	"brand_color":    "#0047ab",

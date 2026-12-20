@@ -61,22 +61,22 @@ func scoreKraReadiness(in readinessInputs) KraReadiness {
 	// 1. Connected (30).
 	switch {
 	case in.Enabled && in.Connected:
-		add("connected", "eTIMS connected", 30, 30, "Sales are being signed by KRA.")
+		add("connected", "Connect to KRA online", 30, 30, "Done. KRA signs every sale.")
 	case in.Enabled:
-		add("connected", "eTIMS connected", 30, 0, "eTIMS is switched on but LedgerPOS Cloud can't see the KRA device. Check the internet, then reconnect in Settings → eTIMS.")
+		add("connected", "Connect to KRA online", 30, 0, "eTIMS is on, but KRA can't be reached for this shop right now. Check the internet, then connect again below.")
 	default:
-		add("connected", "eTIMS connected", 30, 0, "Connect this shop's OSCU device in Settings → eTIMS.")
+		add("connected", "Connect to KRA online", 30, 0, "Fill in the form below with the details KRA gave you.")
 	}
 
 	// 2. Business PIN (15).
 	pin := strings.ToUpper(strings.TrimSpace(in.KraPin))
 	switch {
 	case pin == "":
-		add("pin", "Business KRA PIN", 15, 0, "No KRA PIN is saved, so receipts can't show it.")
+		add("pin", "Enter your business KRA PIN", 15, 0, "No KRA PIN is saved yet. Add it in Settings, Shop.")
 	case !kraPinRe.MatchString(pin):
-		add("pin", "Business KRA PIN", 15, 0, fmt.Sprintf("%q doesn't look like a KRA PIN (one letter, nine digits, one letter).", pin))
+		add("pin", "Enter your business KRA PIN", 15, 0, fmt.Sprintf("%q doesn't look like a KRA PIN (one letter, nine digits, one letter).", pin))
 	default:
-		add("pin", "Business KRA PIN", 15, 15, "PIN "+pin+" is in the right format.")
+		add("pin", "Enter your business KRA PIN", 15, 15, "Done: "+pin+".")
 	}
 
 	// 3. Item classes and tax types (20). With a shop-wide default class,
@@ -84,34 +84,34 @@ func scoreKraReadiness(in readinessInputs) KraReadiness {
 	// note); without a default, every product needs its own.
 	switch {
 	case in.ActiveProducts == 0:
-		add("items", "Products have KRA item classes", 20, 20, "No products yet.")
+		add("items", "Give products a KRA item class", 20, 20, "No products yet.")
 	case in.BadTax > 0:
 		pts := 20 * (in.ActiveProducts - in.BadTax) / in.ActiveProducts
-		add("items", "Products have KRA item classes", 20, pts, fmt.Sprintf("%d product(s) have a tax type KRA won't accept. Pick A to E on each.", in.BadTax))
+		add("items", "Give products a KRA item class", 20, pts, fmt.Sprintf("%d product(s) have a tax type KRA won't accept. Pick A to E on each.", in.BadTax))
 	case in.NoClass == 0:
-		add("items", "Products have KRA item classes", 20, 20, "Every product has its own KRA item class.")
+		add("items", "Give products a KRA item class", 20, 20, "Every product has its own KRA item class.")
 	case strings.TrimSpace(in.DefaultClsCd) != "":
-		add("items", "Products have KRA item classes", 20, 20, fmt.Sprintf("%d product(s) use the shop's default class %s. That's fine if it fits them.", in.NoClass, in.DefaultClsCd))
+		add("items", "Give products a KRA item class", 20, 20, fmt.Sprintf("%d product(s) use the shop's default class %s. That's fine if it fits them.", in.NoClass, in.DefaultClsCd))
 	default:
 		pts := 20 * (in.ActiveProducts - in.NoClass) / in.ActiveProducts
-		add("items", "Products have KRA item classes", 20, pts, fmt.Sprintf("%d product(s) have no KRA item class and there is no shop default. Set a default in Settings → eTIMS.", in.NoClass))
+		add("items", "Give products a KRA item class", 20, pts, fmt.Sprintf("%d product(s) have no KRA item class and there is no shop default. Pick a default class below.", in.NoClass))
 	}
 
 	// 4. Send queue (25).
 	switch {
 	case in.Failed > 0:
-		add("queue", "Send queue clear", 25, 0, fmt.Sprintf("%d sale(s) KRA refused. Open Settings → eTIMS to see why and retry.", in.Failed))
+		add("queue", "Sales reach KRA", 25, 0, fmt.Sprintf("%d sale(s) KRA refused. See why below and press Send again.", in.Failed))
 	case in.StalePending > 0:
-		add("queue", "Send queue clear", 25, 10, fmt.Sprintf("%d sale(s) have waited over an hour to reach KRA. Check the internet.", in.StalePending))
+		add("queue", "Sales reach KRA", 25, 10, fmt.Sprintf("%d sale(s) have waited over an hour to reach KRA. Check the internet.", in.StalePending))
 	default:
-		add("queue", "Send queue clear", 25, 25, "Nothing is stuck.")
+		add("queue", "Sales reach KRA", 25, 25, "Nothing is stuck.")
 	}
 
 	// 5. One branch (10).
 	if strings.TrimSpace(in.BranchWarning) != "" {
-		add("branch", "Tills report as one branch", 10, 0, in.BranchWarning)
+		add("branch", "All tills are one branch", 10, 0, in.BranchWarning)
 	} else {
-		add("branch", "Tills report as one branch", 10, 10, "No sign of a second branch on this device.")
+		add("branch", "All tills are one branch", 10, 10, "No sign of a second branch on this device.")
 	}
 	return r
 }

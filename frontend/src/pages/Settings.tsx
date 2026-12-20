@@ -27,7 +27,7 @@ import {
 import { resetDemo } from '../demo/backend'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
-import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader } from '../components/ui'
+import { Button, Card, EmptyState, Field, Input, Select, Spinner, StatusPill, Table, Tabs, PageHeader } from '../components/ui'
 import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { EtimsPanel } from '../components/EtimsPanel'
@@ -41,8 +41,24 @@ import { fmtDate, fmtDateTime } from '../lib/when'
 import { errText, plainError } from '../lib/errors'
 import { parseFormats } from '../lib/scaleLabels'
 import { OPTIONAL_MODULES, formatModulesOff, parseModulesOff } from '../lib/modules'
+import { setLeaveGuard } from '../lib/router'
+import { CustomerSettings, FieldError, MoneyLimits, ReceiptFields, Section, StaffHoursSettings, VatSettings } from '../components/SettingsSections'
 
 type SettingsMap = Record<string, string>
+
+type SettingsTab = 'store' | 'receipts' | 'money' | 'people' | 'payments' | 'etims' | 'printer' | 'whatsapp' | 'team' | 'addons' | 'system' | 'audit'
+
+/** Which tab holds a setting (v1.17: a refused save opens it). */
+function tabOfSetting(key: string): SettingsTab | null {
+  if (['store_name', 'store_address', 'store_phone', 'kra_pin', 'brand_color', 'modules_off', 'app_name'].includes(key)) return 'store'
+  if (['receipt_footer', 'currency_symbol', 'receipt_logo'].includes(key)) return 'receipts'
+  if (key.startsWith('tax_') || key === 'vat_off_rate' || key === 'etims_default_tax' || key.endsWith('_cap_cents') || key.endsWith('_cap_pct') || key === 'cashup_variance_limit_cents' || key === 'low_stock_threshold') return 'money'
+  if (key.startsWith('loyalty_') || key.startsWith('timecard_') || key === 'layby_min_deposit_pct' || key === 'credit_enabled' || key === 'crm_auto_capture') return 'people'
+  if (key.startsWith('printer_') || key.startsWith('scale_')) return 'printer'
+  if (key.startsWith('whatsapp_')) return 'whatsapp'
+  if (key.startsWith('backup_') || key.startsWith('offsite_')) return 'system'
+  return null
+}
 
 // Secret values are echoed masked by the API; sending the mask back keeps
 // the stored secret. An empty field never clears a configured secret —
@@ -109,7 +125,9 @@ function SecretField({
 
 export function Settings() {
   const reloadBranding = useBranding((s) => s.load)
-  const [tab, setTab] = useState<'store' | 'payments' | 'etims' | 'printer' | 'whatsapp' | 'team' | 'addons' | 'system' | 'audit'>('store')
+  const [tab, setTab] = useState<SettingsTab>('store')
+  // v1.17: what the server said is wrong with a typed value, by setting key.
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [values, setValues] = useState<SettingsMap | null>(null)
   const [busy, setBusy] = useState(false)
   const [payConfig, setPayConfig] = useState<PaymentConfig | null>(null)
@@ -178,7 +196,27 @@ export function Settings() {
     if (tab === 'payments' && !payConfig) checkPayConfig()
   }, [tab])
 
-  const set = (k: string, v: string) => setValues((s) => (s ? { ...s, [k]: v } : s))
+  const set = (k: string, v: string) => {
+    setValues((s) => (s ? { ...s, [k]: v } : s))
+    setErrors((e) => (e[k] ? { ...e, [k]: '' } : e))
+  }
+  const dirty = !!values && JSON.stringify(values) !== savedJson
+
+  // v1.17: leaving Settings with unsaved changes asks first (it used to
+  // throw the changes away without a word).
+  useEffect(() => {
+    if (!dirty) return
+    setLeaveGuard(() => askConfirm({
+      title: 'Leave without saving?',
+      body: 'Some changes on this page are not saved yet. Stay to save them, or leave and lose them.',
+      confirmLabel: 'Leave without saving',
+      cancelLabel: 'Stay',
+      danger: true,
+    }))
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', onUnload)
+    return () => { setLeaveGuard(null); window.removeEventListener('beforeunload', onUnload) }
+  }, [dirty])
 
   // v1.17: save a few keys at once (the printer picked in Find printers),
   // keeping any other unsaved edits on screen as they are.
@@ -207,10 +245,19 @@ export function Settings() {
       const next = await api.put<SettingsMap>('/api/v1/settings', { values })
       setValues(next)
       setSavedJson(JSON.stringify(next))
+      setErrors({})
       await reloadBranding()
       toast.success('Settings saved')
     } catch (e: any) {
-      toast.error('Save failed', errText(e))
+      const field = e instanceof ApiError ? e.body?.field : undefined
+      if (field) {
+        setErrors({ [field]: e.message })
+        const where = tabOfSetting(field)
+        if (where) setTab(where)
+        toast.error('Not saved', e.message)
+      } else {
+        toast.error('Save failed', errText(e))
+      }
     } finally {
       setBusy(false)
     }
@@ -227,10 +274,13 @@ export function Settings() {
         <div className="px-4 py-3 flex flex-wrap gap-2 items-center justify-between">
           <Tabs
             tabs={[
-              { key: 'store' as const, label: 'Store' },
+              { key: 'store' as const, label: 'Shop' },
+              { key: 'receipts' as const, label: 'Receipts' },
+              { key: 'money' as const, label: 'Money and VAT' },
+              { key: 'people' as const, label: 'Customers and staff' },
               { key: 'payments' as const, label: 'Payments' },
-              { key: 'etims' as const, label: 'eTIMS' },
-              { key: 'printer' as const, label: 'Printer' },
+              { key: 'etims' as const, label: 'KRA eTIMS' },
+              { key: 'printer' as const, label: 'Printer and scale' },
               { key: 'whatsapp' as const, label: 'WhatsApp' },
               { key: 'team' as const, label: 'Team' },
               { key: 'addons' as const, label: 'Add-ons' },
@@ -244,104 +294,76 @@ export function Settings() {
 
         {tab === 'system' && <AndroidTillPanel />}
         {tab === 'store' && (
-          <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-            <div className="sm:col-span-2"><LanguageSwitch /></div>
-            <Field label="Store name" hint="Printed on receipts and shown in the topbar">
-              <Input value={values.store_name ?? ''} onChange={(e) => set('store_name', e.target.value)} />
-            </Field>
-            <Field label="Store address">
-              <Input value={values.store_address ?? ''} onChange={(e) => set('store_address', e.target.value)} />
-            </Field>
-            <Field label="Store phone">
-              <Input value={values.store_phone ?? ''} onChange={(e) => set('store_phone', e.target.value)} />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Currency symbol">
-                <Input value={values.currency_symbol ?? ''} onChange={(e) => set('currency_symbol', e.target.value)} />
+          <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-4">
+            <Section title="Shop details" hint="These show on receipts, the sign-in page and the top bar.">
+              <div className="sm:col-span-2"><LanguageSwitch /></div>
+              <Field label="Shop name" hint="Printed at the top of every receipt">
+                <Input value={values.store_name ?? ''} onChange={(e) => set('store_name', e.target.value)} aria-label="Shop name" />
+                <FieldError msg={errors.store_name} />
               </Field>
-              <Field label="Currency code">
-                <Input value={values.currency_code ?? ''} onChange={(e) => set('currency_code', e.target.value)} />
+              <Field label="Address">
+                <Input value={values.store_address ?? ''} onChange={(e) => set('store_address', e.target.value)} />
               </Field>
-              <Field label="VAT percent">
-                <Input value={values.tax_percent ?? '16'} onChange={(e) => set('tax_percent', e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" />
+              <Field label="Phone">
+                <Input value={values.store_phone ?? ''} onChange={(e) => set('store_phone', e.target.value)} />
               </Field>
-              <Field label="VAT mode">
-                <Select value={values.tax_included ?? 'true'} onChange={(e) => set('tax_included', e.target.value)}>
-                  <option value="true">Included in prices</option>
-                  <option value="false">Added at checkout</option>
-                </Select>
-              </Field>
-              <Field label="Low-stock alert threshold">
-                <Input value={values.low_stock_threshold ?? '5'} onChange={(e) => set('low_stock_threshold', e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
-              </Field>
-              <Field label="Cash-up limit (KES)" hint="A drawer over or short by more than this needs a supervisor's PIN. 0 means no limit.">
+              <Field label="Business KRA PIN" hint="Prints on receipts. To send sales to KRA, connect in the KRA eTIMS tab.">
                 <Input
-                  value={String(Math.round((Number(values.cashup_variance_limit_cents) || 0) / 100))}
-                  onChange={(e) => set('cashup_variance_limit_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
-                  inputMode="numeric"
+                  value={values.kra_pin ?? ''}
+                  onChange={(e) => set('kra_pin', e.target.value.toUpperCase().replace(/\s/g, ''))}
+                  placeholder="P051234567X"
+                  className="font-mono"
+                  aria-label="Business KRA PIN"
                 />
+                <FieldError msg={errors.kra_pin} />
               </Field>
-              <Field label="Discount cap (%)" hint="A discount bigger than this share of the sale needs a supervisor's PIN. A role can set a smaller cap. 0 means no cap.">
-                <Input
-                  value={String(Number(values.discount_cap_pct) || 0)}
-                  onChange={(e) => set('discount_cap_pct', String(Math.min(100, Number(e.target.value.replace(/\D/g, '')) || 0)))}
-                  inputMode="numeric"
-                />
+              <Field label="Shop colour" hint="Buttons and highlights across the app">
+                <div className="flex gap-2">
+                  <input
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(values.brand_color ?? '') ? values.brand_color : '#0047AB'}
+                    onChange={(e) => set('brand_color', e.target.value)}
+                    className="w-14 h-11 border border-line-strong rounded-input cursor-pointer bg-surface"
+                    aria-label="Shop colour"
+                  />
+                  <Input value={values.brand_color ?? ''} onChange={(e) => set('brand_color', e.target.value)} className="flex-1" aria-label="Shop colour code" />
+                </div>
+                <FieldError msg={errors.brand_color} />
               </Field>
-              <Field label="Write-off cap (KES)" hint="Recording a loss worth more than this at cost needs a supervisor's PIN. 0 means no cap.">
-                <Input
-                  value={String(Math.round((Number(values.writeoff_cap_cents) || 0) / 100))}
-                  onChange={(e) => set('writeoff_cap_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
-                  inputMode="numeric"
-                />
-              </Field>
-              <Field label="Offline tab limit (KES)" hint="With no internet, a customer can take up to this much on their tab. The owner sees anything over it. 0 turns pay later off while offline.">
-                <Input
-                  value={String(Math.round((Number(values.offline_tab_cap_cents ?? 200000) || 0) / 100))}
-                  onChange={(e) => set('offline_tab_cap_cents', String((Number(e.target.value.replace(/\D/g, '')) || 0) * 100))}
-                  inputMode="numeric"
-                />
-              </Field>
-            </div>
-            <Field label="Brand color" hint="Buttons and highlights across the app">
-              <div className="flex gap-2">
-                <input
-                  type="color"
-                  value={/^#[0-9a-fA-F]{6}$/.test(values.brand_color ?? '') ? values.brand_color : '#0047AB'}
-                  onChange={(e) => set('brand_color', e.target.value)}
-                  className="w-14 h-11 border border-line-strong rounded-input cursor-pointer bg-surface"
-                  aria-label="Brand color picker"
-                />
-                <Input value={values.brand_color ?? ''} onChange={(e) => set('brand_color', e.target.value)} className="flex-1" />
-              </div>
-            </Field>
-            <Field label="Receipt footer" hint="Printed at the bottom of every receipt">
-              <Textarea value={values.receipt_footer ?? ''} onChange={(e) => set('receipt_footer', e.target.value)} />
-            </Field>
-            <Field label="KRA PIN (eTIMS)" hint="Your business KRA PIN. Receipts print it and checkout can add the buyer's PIN. To send sales to KRA and print signed tax invoices, connect eTIMS in the eTIMS tab.">
-              <Input
-                value={values.kra_pin ?? ''}
-                onChange={(e) => set('kra_pin', e.target.value.toUpperCase())}
-                placeholder="P051234567X"
-                className="font-mono"
-              />
-            </Field>
-            <Field label="Brand logo" hint="PNG or JPEG, 2 MB max. Shown on login and the topbar.">
-              <BrandLogoField />
-            </Field>
+            </Section>
 
             <ModulesSettings value={values.modules_off ?? ''} onChange={(v) => set('modules_off', v)} />
 
             <VoidReasonsAdmin />
 
             <details className="sm:col-span-2 border border-line rounded-input px-3 py-2">
-              <summary className="cursor-pointer text-sm font-semibold text-ink-muted">Advanced</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-ink-muted">More</summary>
               <div className="mt-3 grid sm:grid-cols-2 gap-3">
                 <Field label="Browser tab name" hint="The name shown on the browser tab. Leave as it is unless you have a reason to change it.">
                   <Input value={values.app_name ?? ''} onChange={(e) => set('app_name', e.target.value)} />
                 </Field>
               </div>
             </details>
+          </div>
+        )}
+
+        {tab === 'receipts' && (
+          <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
+            <ReceiptFields values={values} set={set} errors={errors} logoField={<BrandLogoField />} />
+          </div>
+        )}
+
+        {tab === 'money' && (
+          <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-4">
+            <VatSettings values={values} set={set} errors={errors} />
+            <MoneyLimits values={values} set={set} />
+          </div>
+        )}
+
+        {tab === 'people' && (
+          <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-4">
+            <CustomerSettings values={values} set={set} errors={errors} />
+            <StaffHoursSettings values={values} set={set} errors={errors} />
           </div>
         )}
 
@@ -372,15 +394,16 @@ export function Settings() {
               </div>
             </div>
 
-            <PaymentProfilePanel />
+            <PaymentProfilePanel
+              paymentMode={values.payment_mode ?? 'auto'}
+              onSaved={(mode) => {
+                // Saved with the numbers by the panel's one Save button.
+                setValues((v) => (v ? { ...v, payment_mode: mode } : v))
+                setSavedJson((j) => { try { const o = JSON.parse(j || '{}'); o.payment_mode = mode; return JSON.stringify(o) } catch { return j } })
+                void reloadBranding()
+              }}
+            />
             <SafaricomCheckPanel />
-            <Field label="How M-Pesa works at checkout" hint="What the cashier sees when a customer pays with M-Pesa.">
-              <Select value={values.payment_mode ?? 'auto'} onChange={(e) => set('payment_mode', e.target.value)}>
-                <option value="auto">Send a request to the customer's phone, or type the code</option>
-                <option value="stk">Only send a request to the customer's phone</option>
-                <option value="manual">Only type the M-Pesa code</option>
-              </Select>
-            </Field>
           </div>
         )}
 
@@ -456,58 +479,43 @@ export function Settings() {
                 </Button>
               )}
             </div>
-            {/* v1.7.0 — the self-audit: schema version, index audit, sync
-                queue, money/stock projection drift. The SmartPOS health
-                page idea, condensed into one read-only panel. */}
+            {/* v1.17: one plain line for the owner; the details are for
+                LedgerPOS support, behind a closed panel. */}
             <div className="sm:col-span-2">
-              <p className="text-sm font-semibold text-ink-muted mb-1.5">System health</p>
+              <p className="text-sm font-semibold text-ink-muted mb-1.5">Health check</p>
               {!health ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
-              ) : (
-                <div className="border border-line rounded-input overflow-hidden text-sm">
-                  <div className="flex items-center gap-3 px-3 py-2 bg-surface">
-                    <span className="text-ink-muted flex-1">Data version</span>
-                    <span className="font-semibold tabular text-ink">v{health.schemaVersion}</span>
-                    <StatusPill status="paid" label={`${health.migrationsApplied} updates done`} />
+              ) : (() => {
+                const problems: string[] = []
+                if (!health.indexesOk) problems.push('Some lists may be slow. Restart the app; if it stays slow, call LedgerPOS support.')
+                if (health.outboxFailed > 0 || health.deadLetters > 0) problems.push('Some sales could not be sent to your other tills yet. Check the internet; it keeps trying by itself.')
+                if (health.customerDriftCount > 0) problems.push(`${health.customerDriftCount} customer balance(s) don't add up. Call LedgerPOS support before changing them.`)
+                if (health.stockDriftCount > 0) problems.push(`${health.stockDriftCount} stock count(s) don't add up. A stock take fixes them.`)
+                if (!health.lastBackupFile) problems.push('No backup yet. Press Back up now.')
+                return (
+                  <div data-testid="health-line" className={`rounded-input border p-3 text-sm ${problems.length ? 'border-danger-text/40 bg-danger-bg text-danger-text' : 'border-line bg-surface-muted text-ink'}`}>
+                    {problems.length === 0
+                      ? <p className="font-semibold inline-flex items-center gap-1.5"><ShieldCheck size={15} strokeWidth={2.5} className="text-paid-text" aria-hidden />Everything checks out.</p>
+                      : <ul className="list-disc pl-5 space-y-1 font-semibold">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
                   </div>
-                  <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
-                    <span className="text-ink-muted flex-1">Speed helpers</span>
-                    {health.indexesOk
-                      ? <StatusPill status="paid" label={`all ${health.indexesFound.length} ready`} />
-                      : <StatusPill status="danger" label={`${health.indexesMissing.length} missing`} />}
-                  </div>
-                  <div className="flex items-center gap-3 px-3 py-2 bg-surface">
-                    <span className="text-ink-muted flex-1">Waiting to send to other tills</span>
-                    <span className="tabular text-ink font-semibold">{health.outboxPending}</span>
-                    <span className="text-xs text-ink-subtle">waiting</span>
-                    {(health.outboxFailed > 0 || health.deadLetters > 0) && (
-                      <StatusPill status="danger" label={`${health.outboxFailed} having trouble · ${health.deadLetters} stuck`} />
+                )
+              })()}
+              {health && (
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer text-ink-subtle">Details for LedgerPOS support</summary>
+                  <div className="mt-2 border border-line rounded-input overflow-hidden text-xs">
+                    <div className="flex gap-3 px-3 py-1.5"><span className="flex-1 text-ink-muted">Data version</span><span className="tabular">v{health.schemaVersion} ({health.migrationsApplied} updates)</span></div>
+                    <div className="flex gap-3 px-3 py-1.5 bg-surface-muted"><span className="flex-1 text-ink-muted">Indexes</span><span className="tabular">{health.indexesFound.length} found, {health.indexesMissing.length} missing</span></div>
+                    <div className="flex gap-3 px-3 py-1.5"><span className="flex-1 text-ink-muted">Waiting to send to other tills</span><span className="tabular">{health.outboxPending} waiting, {health.outboxFailed} failing, {health.deadLetters} stuck</span></div>
+                    <div className="flex gap-3 px-3 py-1.5 bg-surface-muted"><span className="flex-1 text-ink-muted">Customer balances / stock counts checked</span><span className="tabular">{health.customersChecked} / {health.stockChecked}</span></div>
+                    <div className="flex gap-3 px-3 py-1.5"><span className="flex-1 text-ink-muted">Latest backup</span><span className="font-mono truncate max-w-48">{health.lastBackupFile || 'none yet'}</span></div>
+                    {(health.customerDriftCount > 0 || health.stockDriftCount > 0) && (
+                      <div className="px-3 py-1.5 bg-danger-bg text-danger-text whitespace-pre-wrap">
+                        {[...(health.customerDrift ?? []), ...(health.stockDrift ?? [])].slice(0, 8).join('\n')}
+                      </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
-                    <span className="text-ink-muted flex-1">Customer balances</span>
-                    <span className="tabular text-ink-muted">{health.customersChecked} checked</span>
-                    {health.customerDriftCount > 0
-                      ? <StatusPill status="danger" label={`${health.customerDriftCount} don't add up`} />
-                      : <StatusPill status="paid" label="all add up" />}
-                  </div>
-                  <div className="flex items-center gap-3 px-3 py-2 bg-surface">
-                    <span className="text-ink-muted flex-1">Stock counts</span>
-                    <span className="tabular text-ink-muted">{health.stockChecked} checked</span>
-                    {health.stockDriftCount > 0
-                      ? <StatusPill status="danger" label={`${health.stockDriftCount} don't add up`} />
-                      : <StatusPill status="paid" label="all add up" />}
-                  </div>
-                  <div className="flex items-center gap-3 px-3 py-2 bg-surface-muted">
-                    <span className="text-ink-muted flex-1">Latest backup</span>
-                    <span className="font-mono text-xs text-ink truncate max-w-48">{health.lastBackupFile || 'none yet'}</span>
-                  </div>
-                  {(health.customerDriftCount > 0 || health.stockDriftCount > 0) && (
-                    <div className="px-3 py-2 bg-danger-bg text-xs text-danger-text whitespace-pre-wrap">
-                      {[...(health.customerDrift ?? []), ...(health.stockDrift ?? [])].slice(0, 8).join('\n')}
-                    </div>
-                  )}
-                </div>
+                </details>
               )}
             </div>
             <div className="sm:col-span-2">
@@ -689,17 +697,13 @@ export function Settings() {
                   <SecretField label="Backup passphrase" storeKey="offsite_passphrase" values={values} set={set} placeholder="A long phrase only you know" />
                 </Field>
               </>
-            ) : (
-              <p className="sm:col-span-2 text-xs text-ink-subtle">
-                Off-site backup settings are only visible to LedgerPOS support (open this page with <code className="font-mono">?infra</code> in the address bar while signed in as Admin).
-              </p>
-            )}
+            ) : null}
             <div className="sm:col-span-2">
               <p className="text-sm font-semibold text-ink-muted mb-1.5">Upload status</p>
               {!offsite ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : !offsite.enabled ? (
-                <p className="text-sm text-ink-muted">Off-site is disabled, enable it above and save.</p>
+                <p className="text-sm text-ink-muted">{infraUnlocked ? 'Off-site is off. Turn it on above and save.' : 'Not set up for this shop. LedgerPOS support can turn it on for you.'}</p>
               ) : (
                 <div className="text-sm space-y-1">
                   {offsite.pending > 0 && <p className="font-semibold text-pending-text">{offsite.pending} upload(s) queued, retrying automatically.</p>}
@@ -733,10 +737,10 @@ export function Settings() {
           )
         )}
 
-        {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && tab !== 'addons' && (
+        {tab !== 'audit' && tab !== 'team' && tab !== 'etims' && tab !== 'addons' && tab !== 'payments' && (
           <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 px-4 py-3 sm:px-5 border-t border-line bg-surface rounded-b-card">
             <span className="text-sm text-ink-muted" role="status">
-              {JSON.stringify(values) !== savedJson ? 'You have unsaved changes.' : 'All changes saved.'}
+              {dirty ? 'You have unsaved changes.' : 'All changes saved.'}
             </span>
             <Button variant="primary" onClick={save} disabled={busy}>
               {busy ? <Spinner className="border-t-brand-ink" /> : 'Save changes'}
@@ -917,10 +921,10 @@ function VoidReasonsAdmin() {
 
   return (
     <div className="sm:col-span-2 border-t border-line pt-3 mt-1">
-      <p className="text-sm font-semibold text-ink-muted mb-1.5">Reasons for cancelling a sale</p>
+      <p className="text-base font-semibold text-ink mb-1">Reasons for cancelling a sale</p>
       <p className="text-sm text-ink-muted mb-3">
         The list cashiers pick from when cancelling a sale. Switched-off reasons stay on past sales but
-        can&apos;t be chosen at the till. Changes reach every connected till.
+        can&apos;t be chosen at the till. <strong className="text-ink">Changes here save straight away</strong> (no need to press Save) and reach every connected till.
       </p>
       {!reasons ? (
         <div className="py-4 flex justify-center"><Spinner /></div>
@@ -991,9 +995,14 @@ function VoidReasonsAdmin() {
 // key means no sends at all — sales complete normally either way.
 
 function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, v: string) => void }) {
-  const connected = (values.whatsapp_api_key ?? '') !== ''
+  // v1.17: "__SET__" is the server's mask for a saved token.
+  const connected = (values.whatsapp_api_key ?? '') === '__SET__'
   const autoOn = (values.whatsapp_auto_send ?? 'true') === 'true'
   const [jobs, setJobs] = useState<WhatsappJob[] | null>(null)
+  const [testOk, setTestOk] = useState(false)
+  // Sending by itself can be switched on once a test (or a real receipt)
+  // has gone through; it stays switchable for shops already using it.
+  const canAuto = connected && (testOk || autoOn || !!jobs?.some((j) => j.status === 'SENT'))
   const [testPhone, setTestPhone] = useState('')
   const [testing, setTesting] = useState(false)
   const [busyJob, setBusyJob] = useState(0)
@@ -1021,6 +1030,7 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
     setTesting(true)
     try {
       const r = await api.post<{ sent: boolean; phone: string }>('/api/v1/whatsapp/test', { phone: testPhone.trim() })
+      setTestOk(true)
       toast.success('Test sent', `WhatsApp accepted the message for ${r.phone}. Check the phone for the "connected" note.`)
     } catch (e: any) {
       toast.error('Test failed', e?.message)
@@ -1061,36 +1071,56 @@ function WhatsappPanel({ values, set }: { values: SettingsMap; set: (k: string, 
 
   return (
     <div className="px-4 pb-4 sm:px-5 grid sm:grid-cols-2 gap-3">
-      <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted space-y-1">
-        <p><strong className="text-ink">Receipts send themselves, and the cashier can share them by hand.</strong> The moment a sale is paid, the branded receipt image (your logo, the sale details, a thank-you note) goes to the customer's WhatsApp automatically. When automatic sending is off, the receipt screen's <strong className="text-ink">Share via WhatsApp</strong> button hands the same image to the cashier: one tap through the phone's share menu, or it saves the picture and opens the customer's chat with the thank-you typed.</p>
-        <p><strong className="text-ink">Setup, once:</strong> 1) create a whapi.cloud account and link the shop's WhatsApp number there (scan the QR in their dashboard), 2) copy the token (their access key), 3) paste it below and send a test. No token means no automatic sending. Sales never wait for WhatsApp.</p>
-        <p><strong className="text-ink">Every receipt image carries an invisible watermark.</strong> When a customer forwards a screenshot as "proof of payment", upload it below: the shop reads its own hidden mark and tells you whether the image is genuinely yours and unmodified, and whether its total still matches the sale. Edited amounts and AI-generated fakes fail.</p>
+      <div className="sm:col-span-2 bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
+        <p className="text-ink font-semibold mb-1">Send receipts to customers on WhatsApp by themselves</p>
+        <ol className="list-decimal pl-5 space-y-0.5">
+          <li>Make a whapi.cloud account and link the shop's WhatsApp number there.</li>
+          <li>Copy your whapi.cloud token and paste it below, then press Save changes.</li>
+          <li>Send a test to your own phone. When it arrives, switch on sending by itself.</li>
+        </ol>
+        <p className="mt-1">Without this, cashiers can still send any receipt by hand from the receipt screen.</p>
       </div>
-      <Field label="whapi.cloud token" hint={values.whatsapp_api_key ? 'A token is saved (hidden). Paste a new one to replace it.' : 'From your whapi.cloud account after linking the shop number.'}>
-        <Input type="password" value={values.whatsapp_api_key ?? ''} onChange={(e) => set('whatsapp_api_key', e.target.value)} placeholder="__SET__ = keep current" autoComplete="off" />
+      <Field label="whapi.cloud token" hint={connected ? 'A token is saved. Paste a new one only to replace it.' : 'Paste your whapi.cloud token'}>
+        <Input
+          type="password"
+          value={values.whatsapp_api_key === '__SET__' ? '' : (values.whatsapp_api_key ?? '')}
+          onChange={(e) => set('whatsapp_api_key', e.target.value)}
+          placeholder={connected ? 'Saved (hidden)' : 'Paste your whapi.cloud token'}
+          autoComplete="off"
+          aria-label="whapi.cloud token"
+        />
       </Field>
-      <Field label="Send a test to" hint="Usually the shop's own number. It proves the token and the linked number work.">
+      <Field label="Send a test to" hint="Usually your own number. It shows the token and the linked number work.">
         <div className="flex gap-2">
-          <Input value={testPhone} onChange={(e) => setTestPhone(e.target.value)} inputMode="tel" placeholder="07XX XXX XXX" />
-          <Button variant="ghost" onClick={sendTest} disabled={!connected || !testPhone.trim() || testing} title={connected ? 'Send the test message' : 'Paste the token first'}>
+          <Input value={testPhone} onChange={(e) => setTestPhone(e.target.value)} inputMode="tel" placeholder="0712 345 678" />
+          <Button variant="ghost" onClick={sendTest} disabled={!connected || !testPhone.trim() || testing} title={connected ? 'Send the test message' : 'Save a token first'}>
             {testing ? '…' : 'Send test'}
           </Button>
         </div>
       </Field>
-      <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink sm:col-span-2">
+      <label className={`flex items-start gap-2 min-h-11 text-sm font-semibold sm:col-span-2 ${canAuto ? 'text-ink' : 'text-ink-subtle'}`}>
         <input
           type="checkbox"
-          checked={autoOn}
+          checked={autoOn && connected}
+          disabled={!canAuto}
           onChange={(e) => set('whatsapp_auto_send', String(e.target.checked))}
-          className="w-5 h-5 accent-brand"
+          className="w-5 h-5 accent-brand mt-0.5"
+          data-testid="wa-auto-send"
         />
-        Auto-send the branded receipt when a sale is paid
+        <span>
+          Send the receipt picture by itself when a sale is paid
+          <span className="block text-xs font-normal text-ink-subtle">
+            {!connected
+              ? 'Save a token and send a test first.'
+              : canAuto
+                ? 'Each paid sale with a customer number sends one receipt, and tries up to 5 times. Problems show below.'
+                : 'Send a test first. You can switch this on once it arrives.'}
+          </span>
+        </span>
       </label>
-      <p className="sm:col-span-2 text-xs text-ink-subtle">
-        {connected
-          ? 'Connected. Each paid sale with a customer phone sends one receipt, and tries up to 5 times. Problems show below.'
-          : 'Not connected. Sales complete normally and nothing is sent. Paste a token to switch automatic receipts on.'}
-      </p>
+      <Field label="Note on 'ready to collect' messages" hint="An extra line added when you tell a customer their order is ready, like your opening hours.">
+        <Input value={values.whatsapp_ready_note ?? ''} onChange={(e) => set('whatsapp_ready_note', e.target.value)} placeholder="Open 8am to 7pm, Monday to Saturday" />
+      </Field>
       <div className="sm:col-span-2">
         <p className="text-sm font-semibold text-ink-subtle mb-1">Verify a receipt image</p>
         <div className="flex flex-wrap items-center gap-2">

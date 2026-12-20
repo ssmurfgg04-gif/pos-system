@@ -1,3 +1,4 @@
+import { VAT_CHOICES, vatChoice, vatLabel, trimPct } from '../lib/vat'
 // Inventory — products & categories CRUD, stock adjust, CSV import/export.
 // products.manage gates mutations; the page itself needs products.view.
 // Also hosts the category manager (add / inline rename / delete with the
@@ -24,7 +25,7 @@ import { unitProfit } from '../lib/profit'
 import { lowStockAt } from '../lib/stock'
 import { Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
-import { ClassPicker, TAX_TYPES } from '../components/EtimsPanel'
+import { ClassPicker } from '../components/EtimsPanel'
 import { useApproval } from '../components/ApprovalPrompt'
 
 /** Editor preview: the product's CURRENT best photo (uploaded first, then
@@ -1367,29 +1368,38 @@ function UnitProfitHint({ priceCents, costCents }: { priceCents: number; costCen
   )
 }
 
-// v1.10 — KRA eTIMS per product: blank = the shop default (Settings → eTIMS).
+// v1.17: VAT is the owner's choice per product, eTIMS or not: blank =
+// the shop default (Settings, Money and VAT). The KRA item class only
+// matters once the shop sends sales to KRA.
 function EtimsProductFields({ taxType, clsCd, onChange }: {
   taxType: string; clsCd: string; onChange: (v: { etimsTaxType?: string; etimsClsCd?: string }) => void
 }) {
   const [picking, setPicking] = useState(false)
+  const b = useBranding((st) => st.branding)
+  const pct = Number(b.tax_percent) || 0
+  const def = (b.etims_default_tax || '').toUpperCase()
+  const chosen = vatChoice(taxType)
   return (
     <div className="sm:col-span-2 rounded-input border border-line p-3 space-y-2">
-      <p className="text-sm font-semibold text-ink">KRA eTIMS <span className="font-normal text-ink-subtle">(blank = shop default)</span></p>
       <div className="grid sm:grid-cols-2 gap-3">
-        <Field label="Tax type">
-          <Select value={taxType} onChange={(e) => onChange({ etimsTaxType: e.target.value })}>
-            <option value="">Shop default</option>
-            {TAX_TYPES.map((t) => <option key={t.code} value={t.code}>{t.label}</option>)}
+        <Field label="VAT on this product" hint={pct <= 0 ? 'The shop has VAT switched off, so no VAT is charged. This choice is kept for when it is on.' : (chosen?.hint ?? 'Uses the shop setting in Settings, Money and VAT.')}>
+          <Select value={taxType} onChange={(e) => onChange({ etimsTaxType: e.target.value })} aria-label="VAT on this product">
+            <option value="">Shop default: {vatLabel(def, pct, def)}</option>
+            {VAT_CHOICES.filter((c) => c.code !== 'E' || taxType === 'E').map((c) => (
+              <option key={c.code} value={c.code}>{c.code === 'B' && pct > 0 ? `Standard VAT (${trimPct(pct)}%)` : c.label}</option>
+            ))}
           </Select>
         </Field>
-        <div>
-          <span className="block text-sm font-semibold text-ink-muted mb-1">Item class</span>
-          <div className="flex items-center gap-2 min-h-11">
-            <span className="font-mono text-sm">{clsCd || 'Shop default'}</span>
-            <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)}>{picking ? 'Close' : 'Change'}</Button>
-            {clsCd && <Button size="sm" variant="ghost" onClick={() => onChange({ etimsClsCd: '' })}>Use default</Button>}
+        {b.etims_enabled && (
+          <div>
+            <span className="block text-sm font-semibold text-ink-muted mb-1">KRA item class</span>
+            <div className="flex items-center gap-2 min-h-11">
+              <span className="font-mono text-sm">{clsCd || 'Shop default'}</span>
+              <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)}>{picking ? 'Close' : 'Change'}</Button>
+              {clsCd && <Button size="sm" variant="ghost" onClick={() => onChange({ etimsClsCd: '' })}>Use default</Button>}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       {picking && <ClassPicker onPick={(c) => { onChange({ etimsClsCd: c.code }); setPicking(false) }} />}
     </div>

@@ -324,6 +324,9 @@ type Order struct {
 	// customer's KRA PIN (present ⇒ tax invoice); InvoiceNumber is the
 	// document number (defaults to the order number).
 	BuyerPIN      string `json:"buyerPin"`
+	// v1.17: money given back on returns against this sale ("Partly
+	// returned" in the list, the refund line on the receipt).
+	ReturnedCents int64 `json:"returnedCents,omitempty"`
 	InvoiceNumber string `json:"invoiceNumber"`
 	// Gift-card codes minted by this sale — the code IS the value, so it
 	// rides the detail payload the on-screen receipt prints (not stored

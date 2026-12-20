@@ -32,3 +32,19 @@ export function parseModulesOff(v: string | undefined | null): Set<ModuleId> {
 export function formatModulesOff(off: Set<ModuleId>): string {
   return OPTIONAL_MODULES.filter((m) => off.has(m.id)).map((m) => m.id).join(',')
 }
+
+const PATH_MODULE: [string, ModuleId][] = [
+  ['/quotes', 'quotes'], ['/design', 'design'], ['/laybys', 'laybys'], ['/transfers', 'transfers'],
+  ['/promotions', 'promotions'], ['/time', 'time'], ['/books', 'books'],
+]
+
+/** v1.17: the switched-off module a page belongs to, or null. A switched-
+ *  off page sends the user back to Sell (it used to still open by its
+ *  address). */
+export function offModuleForPath(path: string, modulesOff: string | undefined | null): ModuleId | null {
+  const off = parseModulesOff(modulesOff)
+  for (const [prefix, id] of PATH_MODULE) {
+    if ((path === prefix || path.startsWith(prefix + '/')) && off.has(id)) return id
+  }
+  return null
+}

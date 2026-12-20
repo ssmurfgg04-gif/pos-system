@@ -227,7 +227,7 @@ describe('Receipt share via WhatsApp', () => {
     expect(printSpy).toHaveBeenCalledTimes(1)
   })
 
-  test('the configured receipt footer rides branding; generic line only as fallback', () => {
+  test('the configured receipt footer rides branding; the same thank-you as paper and picture', () => {
     mount(React.createElement(ReceiptModal, {
       order: order(),
       branding: { store_name: 'Creative Divine', receipt_footer: 'Karibu tena!' } as any,
@@ -243,7 +243,13 @@ describe('Receipt share via WhatsApp', () => {
       open: true,
       onClose: () => {},
     }))
-    expect(container.textContent).toContain('Goods remain the property of the store until fully paid.')
+    // v1.17: no made-up footer; the screen says what paper and the
+    // WhatsApp picture say.
+    expect(container.textContent).toContain('Thank you for shopping with us!')
+    expect(container.textContent).not.toContain('Goods remain the property')
+    expect(container.textContent).toContain('Sales receipt')
+    // Reopened later (no justPaid), it never says "Change to give".
+    expect(container.textContent).not.toContain('Change to give')
   })
 
   test('zero-tax orders show no VAT row', () => {

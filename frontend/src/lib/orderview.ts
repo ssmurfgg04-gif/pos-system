@@ -43,8 +43,12 @@ export type OrderPill = { status: 'paid' | 'pending' | 'review' | 'void' | 'info
 
 /** Status pill for an order row: amber when the amount needs a look,
  *  "On tab" for pay-later sales still owed. */
-export function orderPill(o: Pick<Order, 'status' | 'discrepancy' | 'payments'>): OrderPill {
+export function orderPill(o: Pick<Order, 'status' | 'discrepancy' | 'payments'> & { returnedCents?: number; totalCents?: number }): OrderPill {
   if (o.status === 'VOIDED') return { status: 'void' }
+  // v1.17: a sale with a return says so (it used to show a plain "Paid").
+  if (o.status === 'PAID' && (o.returnedCents ?? 0) > 0) {
+    return { status: 'info', label: o.totalCents !== undefined && (o.returnedCents ?? 0) >= o.totalCents ? 'Returned' : 'Partly returned' }
+  }
   if (o.discrepancy) return { status: 'review', label: o.status === 'PAID' ? 'Paid, check amount' : 'Pending, check amount' }
   if (o.status === 'PENDING' && isOnTab(o)) return { status: 'info', label: 'On tab' }
   return o.status === 'PAID' ? { status: 'paid' } : { status: 'pending' }

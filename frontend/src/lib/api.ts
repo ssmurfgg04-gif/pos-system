@@ -527,6 +527,8 @@ export interface Order {
   invoiceNumber?: string
   /** v1.10 KRA eTIMS stamp: present once the sale was queued for KRA. */
   etims?: EtimsStamp
+  /** v1.17: money given back on returns against this sale. */
+  returnedCents?: number
 }
 
 export interface EtimsStamp {
@@ -592,6 +594,11 @@ export interface Branding {
   /** v1.16: optional modules the owner switched off, comma-separated
    *  (see lib/modules.ts). Empty or missing means every module is on. */
   modules_off?: string
+  /** v1.17: VAT for products that don't choose their own (KRA letter). */
+  etims_default_tax?: string
+  etims_enabled?: boolean
+  loyalty_enabled?: boolean
+  credit_enabled?: boolean
 }
 
 /** One tender in a split/mixed payment. Account tabs cannot be split and

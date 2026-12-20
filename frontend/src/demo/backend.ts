@@ -816,10 +816,28 @@ const ALLOWED_KEYS = new Set([
   'scale_labels_enabled', 'scale_label_formats', 'scale_label_price_decimals', 'scale_port', 'scale_baud', 'scale_request',
   'layby_min_deposit_pct',
   'modules_off',
+  // v1.17: VAT control, customers, staff hours, WhatsApp
+  'vat_off_rate', 'etims_default_tax', 'crm_auto_capture', 'timecard_weekly_hours', 'timecard_overtime_rate',
+  'whatsapp_ready_note', 'whatsapp_auto_send', 'whatsapp_api_key', 'kra_pin',
 ])
 
+/** v1.17: settings.validValue twin (field + plain words). */
+function demoSettingInvalid(k: string, v: string): string {
+  const intIn = (lo: number, hi: number) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi }
+  switch (k) {
+    case 'kra_pin': return v && !/^[AP][0-9]{9}[A-Z]$/.test(v) ? 'A KRA PIN is a letter, 9 numbers and a letter, like A012345678Z.' : ''
+    case 'store_name': return v.trim() ? '' : "Type the shop's name. It prints at the top of every receipt."
+    case 'brand_color': return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v) ? '' : 'Pick a colour with the colour box.'
+    case 'tax_percent': { const f = Number(v); return v.trim() !== '' && f >= 0 && f <= 100 ? '' : 'VAT must be a number from 0 to 100.' }
+    case 'backup_keep': return intIn(1, 365) ? '' : 'Keep from 1 to 365 backups.'
+    case 'loyalty_max_percent': case 'layby_min_deposit_pct': case 'discount_cap_pct': return intIn(0, 100) ? '' : 'Use a percent from 0 to 100.'
+    case 'etims_default_tax': return v === '' || /^[A-E]$/.test(v) ? '' : 'Pick one of the VAT choices.'
+  }
+  return ''
+}
+
 function isSecretKey(k: string) {
-  return k.includes('secret') || k.includes('passkey') || k.includes('passphrase')
+  return k.includes('secret') || k.includes('passkey') || k.includes('passphrase') || k.endsWith('api_key')
 }
 
 function brandingDTO() {
@@ -831,13 +849,21 @@ function brandingDTO() {
     brand_color: s.brand_color || '#0047AB',
     currency_symbol: s.currency_symbol || 'KES',
     currency_code: s.currency_code || 'KES',
-    tax_percent: Number(s.tax_percent) || 16,
+    tax_percent: s.tax_percent === undefined || s.tax_percent === '' ? 16 : Number(s.tax_percent) || 0,
     tax_included: (s.tax_included ?? 'true') === 'true',
     payment_mode: (s.payment_mode || 'auto') as 'auto' | 'stk' | 'manual',
     till_number: s.till_number || '',
     paybill_number: s.paybill_number || '',
     mpesa_env: s.mpesa_env || 'mock',
     modules_off: s.modules_off || '',
+    etims_default_tax: s.etims_default_tax || '',
+    etims_enabled: s.etims_enabled === 'true',
+    loyalty_enabled: (s.loyalty_enabled ?? 'true') === 'true',
+    credit_enabled: (s.credit_enabled ?? 'true') === 'true',
+    kra_pin: s.kra_pin || '',
+    store_address: s.store_address || '',
+    store_phone: s.store_phone || '',
+    receipt_footer: s.receipt_footer || '',
   }
 }
 
@@ -856,11 +882,11 @@ function demoKraReadiness(d: DemoDB, on: boolean) {
   const hasDefault = !!String(d.settings.etims_cls || '').trim()
   const itemPts = active.length === 0 || noClass === 0 || hasDefault ? 20 : Math.floor((20 * (active.length - noClass)) / active.length)
   const checks = [
-    { key: 'connected', label: 'eTIMS connected', ok: on, points: on ? 30 : 0, max: 30, detail: on ? 'Sales are being signed by KRA.' : "Connect this shop's OSCU device in Settings → eTIMS." },
-    { key: 'pin', label: 'Business KRA PIN', ok: pinOk, points: pinOk ? 15 : 0, max: 15, detail: pinOk ? `PIN ${pin} is in the right format.` : 'No valid KRA PIN is saved.' },
-    { key: 'items', label: 'Products have KRA item classes', ok: itemPts === 20, points: itemPts, max: 20, detail: itemPts === 20 ? 'Every product sends with a KRA item class.' : `${noClass} product(s) have no KRA item class and there is no shop default.` },
-    { key: 'queue', label: 'Send queue clear', ok: true, points: 25, max: 25, detail: 'Nothing is stuck.' },
-    { key: 'branch', label: 'Tills report as one branch', ok: true, points: 10, max: 10, detail: 'No sign of a second branch on this device.' },
+    { key: 'connected', label: 'Connect to KRA online', ok: on, points: on ? 30 : 0, max: 30, detail: on ? 'Done. KRA signs every sale.' : 'Fill in the form below with the details KRA gave you.' },
+    { key: 'pin', label: 'Enter your business KRA PIN', ok: pinOk, points: pinOk ? 15 : 0, max: 15, detail: pinOk ? `Done: ${pin}.` : 'No KRA PIN is saved yet. Add it in Settings, Shop.' },
+    { key: 'items', label: 'Give products a KRA item class', ok: itemPts === 20, points: itemPts, max: 20, detail: itemPts === 20 ? 'Every product sends with a KRA item class.' : `${noClass} product(s) have no KRA item class and there is no shop default.` },
+    { key: 'queue', label: 'Sales reach KRA', ok: true, points: 25, max: 25, detail: 'Nothing is stuck.' },
+    { key: 'branch', label: 'All tills are one branch', ok: true, points: 10, max: 10, detail: 'No sign of a second branch on this device.' },
   ]
   return { score: checks.reduce((a, c) => a + c.points, 0), checks }
 }
@@ -4459,6 +4485,8 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     for (const [k, v] of Object.entries(values)) {
       const bad = demoScaleSettingError(k, String(v))
       if (bad) throw new ApiError(400, bad)
+      const wrong = demoSettingInvalid(k, String(v))
+      if (wrong) throw new ApiError(400, wrong, { error: wrong, field: k })
     }
     const changed: string[] = []
     for (const [k, v] of Object.entries(values)) {

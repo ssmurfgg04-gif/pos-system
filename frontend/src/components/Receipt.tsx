@@ -41,15 +41,24 @@ export function browserPrintReceipt(): void {
   window.setTimeout(() => document.body.classList.remove('printing-receipt'), 400)
 }
 
-export function ReceiptModal({ order: given, branding, open, onClose }: {
-  order: Order
-  branding: Branding
-  open: boolean
-  onClose: () => void
-}) {
-  const [printing, setPrinting] = useState(false)
-  // v1.10: the receipt always shows the LATEST copy of the sale, so a KRA
-  // eTIMS signature that arrived after the list loaded is printed too.
+/** v1.17: print on the shop's receipt printer, or the print window when
+ *  this till has none. */
+async function printOnReceiptPrinter(order: Order): Promise<void> {
+  try {
+    await api.post(`/api/v1/orders/${order.id}/print`)
+    toast.success('Sent to the receipt printer', `Receipt ${order.number}`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      browserPrintReceipt() // no receipt printer on this till
+    } else {
+      toast.error("The receipt didn't print", errText(e, 'Check the printer is on, then try again.'))
+    }
+  }
+}
+
+/** The latest copy of a sale while its receipt is on screen (a KRA
+ *  signature that arrived after the list loaded is shown too). */
+function useFreshOrder(given: Order, open: boolean): Order {
   const [fresh, setFresh] = useState<Order | null>(null)
   useEffect(() => {
     if (!open || !given?.id) return
@@ -70,36 +79,26 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
     load()
     return () => { live = false; if (timer) clearTimeout(timer) }
   }, [open, given?.id])
-  const order: Order = fresh && given && fresh.id === given.id ? { ...given, ...fresh } : given
-  if (!open) return null
-  // Older orders (or a partial payload) may omit items/payments — the
-  // receipt must render, never crash the POS after money has moved.
-  const items = order.items ?? []
-  const store = branding.store_name || 'Store'
-  // v1.16: the change stays on screen after a cash sale.
-  const changeDue = (order.payments ?? []).reduce(
-    (sum, p) => sum + (p.method === 'cash' && p.status !== 'FAILED' && (p.tenderedCents ?? 0) > p.amountCents ? (p.tenderedCents ?? 0) - p.amountCents : 0),
-    0,
-  )
+  return fresh && given && fresh.id === given.id ? { ...given, ...fresh } : given
+}
 
-  const printReceipt = async () => {
+export function ReceiptModal({ order: given, branding, open, onClose, justPaid }: {
+  order: Order
+  branding: Branding
+  open: boolean
+  onClose: () => void
+  /** v1.17: straight after the sale, so the change to give shows big. A
+   *  receipt opened later (Orders, reprint) never says "Change to give". */
+  justPaid?: boolean
+}) {
+  const [printing, setPrinting] = useState(false)
+  const order = useFreshOrder(given, open)
+  if (!open) return null
+  const print = async () => {
     if (printing) return
     setPrinting(true)
-    try {
-      await api.post(`/api/v1/orders/${order.id}/print`)
-      toast.success('Sent to the receipt printer', `Receipt ${order.number}`)
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        // No receipt printer on this till: the Windows print window.
-        browserPrintReceipt()
-      } else {
-        toast.error("The receipt didn't print", errText(e, 'Check the printer is on, then try again.'))
-      }
-    } finally {
-      setPrinting(false)
-    }
+    try { await printOnReceiptPrinter(order) } finally { setPrinting(false) }
   }
-
   return (
     <Modal
       open={open}
@@ -108,7 +107,7 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
       size="sm"
       footer={
         <>
-          <Button variant="primary" disabled={printing} onClick={() => void printReceipt()}>
+          <Button variant="primary" disabled={printing} onClick={() => void print()}>
             <Printer size={16} strokeWidth={2.25} aria-hidden />
             {printing ? 'Printing…' : 'Print receipt'}
           </Button>
@@ -118,48 +117,83 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         </>
       }
     >
-      {changeDue > 0 && (
+      <ReceiptView order={order} branding={branding} justPaid={justPaid} />
+    </Modal>
+  )
+}
+
+/** v1.17: the receipt inside another window (the order window), with its
+ *  own Print buttons, so a receipt never opens on top of a window. */
+export function InlineReceipt({ order: given, branding }: { order: Order; branding: Branding }) {
+  const [printing, setPrinting] = useState(false)
+  const order = useFreshOrder(given, true)
+  return (
+    <div className="space-y-3" data-testid="inline-receipt">
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <Button variant="primary" size="sm" disabled={printing} onClick={async () => { setPrinting(true); try { await printOnReceiptPrinter(order) } finally { setPrinting(false) } }}>
+          <Printer size={15} strokeWidth={2.25} aria-hidden />{printing ? 'Printing…' : 'Print receipt'}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={browserPrintReceipt}>Print on another printer</Button>
+      </div>
+      <ReceiptView order={order} branding={branding} />
+    </div>
+  )
+}
+
+/** The on-screen receipt: same title, rows and words as the paper receipt
+ *  and the WhatsApp picture (v1.17). */
+export function ReceiptView({ order, branding, justPaid }: { order: Order; branding: Branding; justPaid?: boolean }) {
+  // Older orders (or a partial payload) may omit items/payments — the
+  // receipt must render, never crash the POS after money has moved.
+  const items = order.items ?? []
+  const store = branding.store_name || 'Store'
+  const sym = branding.currency_symbol || branding.currency_code || 'KES'
+  const cancelled = order.status === 'VOIDED'
+  const pays = (order.payments ?? []).filter((p) => p.status !== 'FAILED')
+  const changeDue = pays.reduce(
+    (sum, p) => sum + (p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents ? (p.tenderedCents ?? 0) - p.amountCents : 0),
+    0,
+  )
+  const owed = cancelled ? 0 : pays.filter((p) => p.method === 'account' && p.status !== 'COMPLETED').reduce((s, p) => s + p.amountCents, 0)
+  const title = cancelled ? 'Cancelled sale' : order.etims?.status === 'signed' ? 'Tax invoice' : order.buyerPin ? 'Invoice' : 'Sales receipt'
+  const units = items.reduce((n, i) => n + i.qtyMilli, 0)
+  const count = items.every((i) => i.qtyMilli % 1000 === 0) ? units / 1000 : items.length
+  const pct = order.taxPercent || branding.tax_percent
+  const incl = order.taxIncluded ?? branding.tax_included
+  return (
+    <>
+      {justPaid && changeDue > 0 && (
         <div className="mb-3 rounded-input border border-paid-text/30 bg-paid-bg px-4 py-3 flex items-baseline justify-between print:hidden" role="status">
           <span className="text-base font-semibold text-paid-text">Change to give</span>
           <span className="text-2xl font-bold tabular text-paid-text">{formatMoney(changeDue)}</span>
         </div>
       )}
-      <div className="mb-3">
-        <WhatsAppSend order={order} store={store} />
-      </div>
+      {!cancelled && (
+        <div className="mb-3">
+          <WhatsAppSend order={order} store={store} />
+        </div>
+      )}
       <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
         <div className="text-center">
+          {branding.brand_logo_url && (
+            <img src={branding.brand_logo_url} alt="" className="mx-auto mb-1 max-h-14 max-w-[60%] object-contain" />
+          )}
           <p className="font-semibold text-base uppercase tracking-wide">{store}</p>
-          {(branding.store_address || branding.store_phone) && (
-            <p className="text-xs text-ink-muted">
-              {[branding.store_address, branding.store_phone].filter(Boolean).join(' · ')}
-            </p>
-          )}
-          {branding.app_name && branding.app_name !== store && !/^(point of sale|ledgerpos)$/i.test(branding.app_name.trim()) && (
-            <p className="text-xs text-ink-muted">{branding.app_name}</p>
-          )}
-          {/* A buyer KRA PIN makes this an INVOICE with both PINs on it, but
-              NOT a tax invoice: only an invoice transmitted to KRA eTIMS
-              (control-unit number + QR) lets the buyer claim input VAT, and
-              LedgerPOS does not transmit yet. Saying "TAX INVOICE" here
-              would mislead the buyer's accountant. */}
-          {order.etims?.status === 'signed' ? (
-            <p className="font-semibold text-xs tracking-widest uppercase mt-1">Tax invoice</p>
-          ) : order.buyerPin && (
-            <>
-              <p className="font-semibold text-xs tracking-widest uppercase mt-1">Invoice</p>
-              <p className="text-xs text-ink-muted">Not a KRA eTIMS tax invoice</p>
-            </>
-          )}
-          {branding.kra_pin && (
-            <p className="text-xs text-ink-muted">KRA PIN: {branding.kra_pin}</p>
-          )}
+          {branding.store_address && <p className="text-xs text-ink-muted">{branding.store_address}</p>}
+          {branding.store_phone && <p className="text-xs text-ink-muted">Tel: {branding.store_phone}</p>}
+          {branding.kra_pin && <p className="text-xs text-ink-muted">KRA PIN: {branding.kra_pin}</p>}
+          <p className="font-semibold text-xs tracking-widest uppercase mt-1" data-testid="receipt-title">{title}</p>
           {order.buyerPin && <p className="text-xs text-ink-muted">Buyer PIN: {order.buyerPin}</p>}
-          <p className="text-xs text-ink-muted mt-0.5">
-            {new Date(order.paidAt || order.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-          </p>
-          <p className="text-xs text-ink-muted">Order {order.number}</p>
+          {/* A buyer PIN alone is NOT a tax invoice: only an invoice signed
+              by KRA eTIMS (control-unit number + QR) is. */}
+          {order.buyerPin && order.etims?.status !== 'signed' && <p className="text-xs text-ink-muted">Not a KRA eTIMS tax invoice</p>}
         </div>
+
+        <div className="border-t border-dashed border-line my-2.5" />
+        <Row label="Receipt no" value={order.number} />
+        <Row label="Date" value={new Date(order.paidAt || order.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} />
+        {order.cashierName && <Row label="Served by" value={order.cashierName} />}
+        {order.customerName && <Row label="Customer" value={order.customerName} />}
 
         <div className="border-t border-dashed border-line my-2.5" />
 
@@ -175,7 +209,10 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
                       : `${fmtQty(i.qtyMilli)} × ${centsToAmount(i.unitPriceCents)}`}
                   </span>
                 </td>
-                <td className="py-0.5 text-right whitespace-nowrap tabular font-semibold">{centsToAmount(i.lineTotalCents)}</td>
+                <td className="py-0.5 text-right whitespace-nowrap tabular font-semibold">
+                  {centsToAmount(i.lineTotalCents)}
+                  {order.etims?.status === 'signed' && <span className="ml-1 text-ink-muted">{i.taxType && i.taxType !== 'X' ? i.taxType : '-'}</span>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -184,13 +221,14 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
         <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
-          <Row label="Subtotal" value={centsToAmount(order.subtotalCents)} />
+          <p className="text-ink-muted">{count === 1 ? '1 item' : `${count} items`}</p>
+          <Row label="Subtotal" value={`${sym} ${centsToAmount(order.subtotalCents ?? order.totalCents)}`} />
           {!!order.discountCents && (
             <Row label={`Discount${order.discountLabel ? ` (${order.discountLabel})` : ''}`} value={`-${centsToAmount(order.discountCents)}`} />
           )}
           {!!order.pointsRedeemed && (
             <Row
-              label={`Points redeemed (${order.pointsRedeemed} pts)`}
+              label={`Points used (${order.pointsRedeemed} pts)`}
               value={`-${centsToAmount(order.pointsRedeemed * (branding.loyalty_point_cents || 100))}`}
             />
           )}
@@ -199,8 +237,8 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
             return (
               <>
                 <Row
-                  label={groups ? 'VAT' : `VAT (${order.taxPercent || branding.tax_percent}%)`}
-                  value={centsToAmount(order.taxCents)}
+                  label={groups ? (incl ? 'VAT (incl.)' : 'VAT') : `VAT (${pct}%${incl ? ', incl.' : ''})`}
+                  value={`${sym} ${centsToAmount(order.taxCents)}`}
                 />
                 {groups?.map((g) => (
                   <div key={g.rate} className="flex justify-between text-xs text-ink-muted pl-2">
@@ -213,42 +251,43 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
           })()}
           <div className="flex justify-between font-bold text-sm border-t border-line mt-1 pt-1">
             <span>TOTAL</span>
-            <span className="tabular">{branding.currency_code} {centsToAmount(order.totalCents)}</span>
+            <span className="tabular">{sym} {centsToAmount(order.totalCents)}</span>
           </div>
         </div>
 
         <div className="border-t border-dashed border-line my-2.5" />
 
         <div className="space-y-0.5">
-          {/* EVERY payment leg prints (split tender cash 300 + M-Pesa 700 must
-              reconcile against the TOTAL) with the method named correctly
-              the old last-leg-only render showed "Paid (M-Pesa) 300.00" and
-              labelled a card charge as M-Pesa. */}
-          {(order.payments ?? []).filter((p) => p.status !== 'FAILED').map((p, i) => (
+          {/* EVERY payment leg shows with its amount, in the same words as
+              paper and the WhatsApp picture. */}
+          {pays.map((p, i) => (
             <div key={p.id ?? i}>
-              <Row label={paymentLabel(p)} value={centsToAmount(p.amountCents)} />
-              {p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents && (
+              <Row label={cancelled ? `${methodName(p.method)} - given back` : paymentLabel(p)} value={centsToAmount(p.amountCents)} />
+              {!cancelled && p.mpesaReceipt && <Row label="M-Pesa code" value={p.mpesaReceipt} />}
+              {!cancelled && p.method === 'cash' && (p.tenderedCents ?? 0) > p.amountCents && (
                 <>
                   <Row label="Cash given" value={centsToAmount(p.tenderedCents ?? 0)} />
                   <Row label="Change" value={centsToAmount((p.tenderedCents ?? 0) - p.amountCents)} />
                 </>
               )}
-              {p.method === 'account' && (
-                <p className="text-center text-sm text-ink-muted">
-                  {order.customerName ? `Added to ${order.customerName}'s account` : 'Added to the customer\'s account'}
-                </p>
-              )}
-              {p.mpesaReceipt && <Row label="M-Pesa receipt" value={p.mpesaReceipt} />}
-              {p.method === 'credit' && <p className="text-center text-sm font-semibold text-ink-muted">Paid from store credit</p>}
             </div>
           ))}
+          {owed > 0 && (
+            <div className="flex justify-between font-bold">
+              <span>Owed</span>
+              <span className="tabular">{sym} {centsToAmount(owed)}</span>
+            </div>
+          )}
+          {!!order.returnedCents && !cancelled && <Row label="Given back on returns" value={`-${centsToAmount(order.returnedCents)}`} />}
           {(order.giftCards ?? []).map((code) => (
-            /* The code IS the value — same rows as paper, image and HTML. */
+            /* The code IS the value — same rows as paper and the picture. */
             <Row key={code} label="Gift card" value={code} />
           ))}
-          {order.customerName && <Row label="Customer" value={order.customerName} />}
-          <Row label="Served by" value={order.cashierName} />
-          {order.status === 'VOIDED' && <p className="text-center font-semibold mt-1">** CANCELLED **</p>}
+          {cancelled && (
+            <p className="text-center font-semibold mt-1">
+              *** CANCELLED ***{order.voidReason ? <><br /><span className="font-normal">Reason: {order.voidReason}</span></> : null}
+            </p>
+          )}
         </div>
 
         {order.etims && (
@@ -260,33 +299,31 @@ export function ReceiptModal({ order: given, branding, open, onClose }: {
 
         <div className="border-t border-dashed border-line my-2.5" />
         <p className="text-center text-xs text-ink-muted leading-snug">
-          {branding.store_name || store}, thank you!
-          <br />
-          {settingFooter(branding)}
+          Thank you for shopping with us!
+          {branding.receipt_footer?.trim() && <><br />{branding.receipt_footer.trim()}</>}
         </p>
       </div>
-    </Modal>
+    </>
   )
 }
 
-function settingFooter(b: Branding): string {
-  // The configured footer now rides the branding payload; fall back to
-  // the generic retention line only when the shop never set one.
-  return b.receipt_footer?.trim() || 'Goods remain the property of the store until fully paid.'
+/** Same words as the paper receipt and the WhatsApp picture
+ *  (models.PaymentLabel in Go). A leg not confirmed never says "Paid". */
+export function paymentLabel(p: { method: string; status: string }): string {
+  const done = p.status === 'COMPLETED'
+  switch (p.method) {
+    case 'cash': return 'Paid by cash'
+    case 'mpesa': return done ? 'Paid by M-Pesa' : 'M-Pesa (not paid yet)'
+    case 'layby': return 'Paid by lay-by instalments'
+    case 'credit': return done ? 'Paid by store credit' : 'Store credit (not paid yet)'
+    case 'account': return done ? 'Pay later (paid since)' : 'Pay later (still owed)'
+    case 'paystack': return done ? 'Paid by card / mobile money' : 'Card / mobile money (not paid yet)'
+    default: return done ? `Paid by ${p.method}` : `${p.method} (not paid yet)`
+  }
 }
 
-/** Human label per payment method — a Paystack CARD charge must never
- *  print as "M-Pesa". */
-function paymentLabel(p: { method: string; status: string }): string {
-  switch (p.method) {
-    case 'cash': return 'Paid (cash)'
-    case 'account': return 'Pay later'
-    case 'credit': return 'Store credit'
-    case 'layby': return 'Paid (lay-by)'
-    case 'paystack': return p.status === 'COMPLETED' ? 'Paid (card/mobile)' : 'Card/mobile'
-    case 'mpesa': return p.status === 'COMPLETED' ? 'Paid (M-Pesa)' : 'M-Pesa'
-    default: return `Paid (${p.method})`
-  }
+function methodName(m: string): string {
+  return ({ cash: 'Cash', mpesa: 'M-Pesa', account: 'Pay later', credit: 'Store credit', layby: 'Lay-by instalments', paystack: 'Card / mobile money' } as Record<string, string>)[m] ?? m
 }
 
 // (v1.5.0) Receipts also go out AUTOMATICALLY to the customer's number

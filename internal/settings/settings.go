@@ -345,6 +345,10 @@ func validValue(k, v string) error {
 		return intIn(1, 168, "Normal hours in a week must be from 1 to 168.")
 	case "timecard_overtime_rate":
 		return floatIn(1, 5, "Overtime pay must be from 1 to 5 times the normal rate.")
+	case "etims_default_tax":
+		if v != "" && (len(v) != 1 || !strings.Contains("ABCDE", v)) {
+			return bad("Pick one of the VAT choices.")
+		}
 	case "vat_off_rate":
 		if v != "" {
 			return floatIn(0, 100, "VAT must be a number from 0 to 100.")
@@ -522,6 +526,12 @@ func (s *Store) Branding() map[string]any {
 		// like the rest of branding so every signed-in role's menu hides
 		// them; it is not a secret and grants nothing.
 		"modules_off": s.GetString("modules_off", ""),
+		// v1.17: VAT per product shows the shop default by name, and the
+		// KRA item class only shows once eTIMS is on.
+		"etims_default_tax": s.GetString("etims_default_tax", ""),
+		"etims_enabled":     s.GetBool("etims_enabled", false),
+		"loyalty_enabled":   s.GetBool("loyalty_enabled", true),
+		"credit_enabled":    s.GetBool("credit_enabled", true),
 	}
 }
 

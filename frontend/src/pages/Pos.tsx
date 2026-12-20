@@ -615,6 +615,7 @@ export function Pos() {
         order={receiptFor!}
         branding={branding}
         onClose={() => setReceiptFor(null)}
+        justPaid
       />
     </div>
   )
