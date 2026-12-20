@@ -423,7 +423,7 @@ func (s *Store) Branding() map[string]any {
 		"store_phone":     s.GetString("store_phone", ""),
 		"receipt_footer":  s.GetString("receipt_footer", ""),
 		"brand_logo_url":  brandLogoURL(s.Get("brand_logo")),
-		"brand_color":     s.GetString("brand_color", "#10B981"),
+		"brand_color":     s.GetString("brand_color", "#0047AB"),
 		"currency_symbol": s.GetString("currency_symbol", "KES"),
 		// Display-only: the on-screen receipt renders the loyalty
 		// redemption as money (points × point-cents) so its rows

@@ -37,7 +37,7 @@ func TestV116CheckoutSendsOnePrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resend: %v", err)
 	}
-	if n := countAudit(t, f, "STK_INITIATED", order.Number); n != 1 {
+	if n := auditCountFor(t, f, "STK_INITIATED", order.Number); n != 1 {
 		t.Fatalf("STK pushes = %d, want 1", n)
 	}
 	pending := 0
@@ -57,7 +57,7 @@ func TestV116CheckoutSendsOnePrompt(t *testing.T) {
 	if _, err := f.s.RetrySTKWithPhone(ctx, order.ID, "0722000111", f.principal()); err != nil {
 		t.Fatalf("resend to new number: %v", err)
 	}
-	if n := countAudit(t, f, "STK_INITIATED", order.Number); n != 2 {
+	if n := auditCountFor(t, f, "STK_INITIATED", order.Number); n != 2 {
 		t.Fatalf("after a new number, pushes = %d, want 2", n)
 	}
 
@@ -68,7 +68,7 @@ func TestV116CheckoutSendsOnePrompt(t *testing.T) {
 	if _, err := f.s.RetrySTKWithPhone(ctx, order.ID, "0722000111", f.principal()); err != nil {
 		t.Fatalf("late resend: %v", err)
 	}
-	if n := countAudit(t, f, "STK_INITIATED", order.Number); n != 3 {
+	if n := auditCountFor(t, f, "STK_INITIATED", order.Number); n != 3 {
 		t.Fatalf("late resend pushes = %d, want 3", n)
 	}
 }
@@ -117,7 +117,7 @@ func TestV116MockSaleIsNotFlagged(t *testing.T) {
 	}
 }
 
-func countAudit(t *testing.T, f *moneyFixture, action, number string) int {
+func auditCountFor(t *testing.T, f *moneyFixture, action, number string) int {
 	t.Helper()
 	var n int
 	if err := f.s.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action = ? AND entity_id = ?`, action, number).Scan(&n); err != nil {

@@ -1,4 +1,5 @@
-# LedgerPOS end-to-end + UI audit.
+# LedgerPOS end-to-end + UI audit. Runs on every pull request to main, so
+# each change keeps the till flows working (v1.16).
 #
 # Builds the real single binary (embedded React build), starts two tills
 # in `serve` mode with the demo seed and mock M-Pesa:
@@ -12,8 +13,10 @@
 name: E2E audit
 
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches: ["e2e/**"]
+    branches: ["e2e/**", "release/**"]
     paths:
       - "e2e/**"
       - ".github/workflows/e2e.yml"
@@ -72,7 +75,6 @@ jobs:
       - name: Run E2E + audit
         working-directory: e2e
         run: npx playwright test
-        continue-on-error: true
 
       - name: Collect
         if: always()
@@ -84,10 +86,21 @@ jobs:
           echo "### findings" >> "$GITHUB_STEP_SUMMARY"
           cat e2e/out/findings.jsonl >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
+      # A flow step that fails records a "bug" finding and carries on, so
+      # Playwright alone can pass with a broken flow. Fail the run on any.
+      - name: Gate on findings
+        if: always()
+        run: |
+          f=e2e/out/findings.jsonl
+          if [ -f "$f" ] && grep -q '"kind":"bug"' "$f"; then
+            echo "::error::E2E flow bugs found:"; grep '"kind":"bug"' "$f"; exit 1
+          fi
+          echo "No flow bugs."
+
       # Artifacts can't be fetched from the review machine, so the results
       # also land on a throwaway branch: e2e-results/<run id>.
       - name: Publish results branch
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: |
           set -e
           dir=$(mktemp -d)

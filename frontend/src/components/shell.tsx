@@ -11,6 +11,7 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { startHeartbeat, flushQueue } from '../offline/heartbeat'
 import { connectWs, disconnectWs, onWsEvent, onWsReconnect } from '../ws/client'
 import { toast } from '../stores/toasts'
+import { isOwnSale } from '../lib/ownSales'
 import { askConfirm, askText } from '../stores/dialogs'
 import { useNet } from '../offline/heartbeat'
 import { backendMode, isDemoSync, getDesktopStatus, api, type DesktopStatus, setToken } from '../lib/api'
@@ -147,8 +148,11 @@ export function AppShell({ current, children }: { current: string; children: Rea
     getDesktopStatus().then((d) => { if (mounted) setDesk(d) }).catch(() => undefined)
     const off = onWsEvent('SETTINGS_UPDATED', () => useBranding.getState().load())
     const offPaid = onWsEvent('ORDER_PAID', (o: any) => {
-      // Another terminal completed a sale — surface it.
-      toast.success(`Order ${o?.number} paid`)
+      // Another terminal completed a sale: surface it. The notice can beat
+      // this screen's own checkout answer, so wait a moment before deciding.
+      window.setTimeout(() => {
+        if (!isOwnSale(o?.number)) toast.success(`Order ${o?.number} paid`)
+      }, 1500)
     })
     const offOffline = onWsEvent('ORDER_CREATED', () => undefined)
     // Socket back after a gap: pages may have missed broadcasts — tell them
@@ -219,12 +223,12 @@ export function AppShell({ current, children }: { current: string; children: Rea
           onClick={() => navigate('/settings')}
           className="bg-pending-bg border-b border-pending-text/30 px-3 py-2 text-sm font-semibold text-pending-text text-center hover:underline"
         >
-          Update {updateNote.latest} is ready, install it in Settings → System
+          Update {updateNote.latest} is ready. Install it in Settings, System.
         </button>
       )}
       {/* Header, 72px, logo left, global search centered, status right */}
       <header className="bg-surface border-b border-line h-[72px] px-2 sm:px-4 flex items-center gap-2 sm:gap-4 shrink-0 overflow-hidden">
-        <div className="flex items-center gap-2.5 min-w-0 w-auto max-w-52 shrink">
+        <div className="flex items-center gap-2.5 min-w-0 w-auto max-w-52 md:max-w-96 shrink">
           {/* Logo, or the LedgerPOS wordmark. On a phone with no logo the
               shop's own name is the more useful thing to show. */}
           <BrandMark className={!branding.brand_logo_url && shopName(branding) ? 'hidden sm:inline' : ''} />

@@ -17,6 +17,7 @@ import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
 import { cartTotals, formatMoney, formatMoneyCompact, normalizePhoneKe, quickCashAmounts, splitRemaining, redeemValueCents } from '../lib/money'
 import { plainError } from '../lib/errors'
+import { markOwnSale } from '../lib/ownSales'
 import { useT, t as tr } from '../lib/i18n'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import { Button, EmptyState, Field, Input, MoneyInput, Spinner, StatusPill, Modal } from './ui'
@@ -209,6 +210,7 @@ export function CheckoutRail({
   // Single funnel for every "this sale is complete" moment — chime + parent
   // reset. The offline queue reports a null order; skip the chime there.
   const handlePaid = (o: Order | null) => {
+    if (o) markOwnSale(o.number)
     if (o) celebrate()
     // customer screen: "Asante" + change, held while the cart resets
     if (o && isVisibleInstance()) {
@@ -535,6 +537,7 @@ export function CheckoutRail({
           return
         }
         setActiveOrder(o)
+        markOwnSale(o.number)
         // Route to the in-rail payment state machine.
         if (o.status === 'PENDING') {
           if (asyncLeg?.method === 'mpesa' || (!asyncLeg && wiredMethod === 'mpesa')) {
@@ -896,7 +899,7 @@ export function CheckoutRail({
 
         {cart.lines.length === 0 ? (
           <div className="shrink-0">
-            <Button variant="primary" size="lg" className="w-full h-[50px] text-base" disabled>
+            <Button variant="primary" size="lg" className="w-full min-h-[50px] text-base! whitespace-nowrap" disabled>
               Charge {formatMoney(totals.total)} →
             </Button>
           </div>
@@ -1052,7 +1055,7 @@ function PaymentForm(props: {
   const chargeLabel = busy
     ? 'Working…'
     : splitMode
-      ? `Charge ${amount} · ${splitLegs.length} payment${splitLegs.length === 1 ? '' : 's'}`
+      ? `Charge ${amount}, ${splitLegs.length} payment${splitLegs.length === 1 ? '' : 's'}`
       : method === 'cash'
         ? t('pay.takeCash', { amount })
         : method === 'tab'
