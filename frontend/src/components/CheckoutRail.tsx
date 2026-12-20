@@ -407,8 +407,15 @@ export function CheckoutRail({
         }, 1400)
       }
     } catch (err: any) {
+      const msg = String(err?.message || '')
+      if (/moments ago|existing ussd session|duplicated msisdn|active m-pesa session/i.test(msg)) {
+        // The first request is still on their phone: keep waiting on it.
+        setStkStage('waiting')
+        toast.info('Request still on their phone', 'Ask the customer to finish or cancel it, then send again.')
+        return
+      }
       setStkStage('failed')
-      setPayError(err?.message ? friendlyCheckoutError(err.message) : 'The payment prompt could not be sent. Check the internet and try again.')
+      setPayError(msg ? friendlyCheckoutError(msg) : 'The M-Pesa request could not be sent. Check the internet and try again.')
     }
   }
 
@@ -1610,8 +1617,12 @@ function PaymentPanel({
   )
 }
 
+// v1.16.1: how long a request stays on the customer's phone before the
+// cashier may send it again (KCB refuses a second one sooner).
+const RESEND_AFTER_S = 75
+
 function StkPanel({
-  stage, step, phone, setPhone, manualOnly, branding, orderNumber, payError, busy, onSend, onRecheck,
+  stage, step, elapsed, phone, setPhone, manualOnly, branding, orderNumber, payError, busy, onSend, onRecheck,
   code, setCode, onManualCode,
 }: {
   stage: StkStage
@@ -1631,6 +1642,18 @@ function StkPanel({
   onManualCode: (code: string) => void
 }) {
   const till = branding.till_number || branding.paybill_number
+  const resendIn = Math.max(0, RESEND_AFTER_S - elapsed)
+  const resendBtn = (
+    <div className="space-y-1">
+      <Button variant="secondary" className="w-full" onClick={onSend} disabled={busy || resendIn > 0}>
+        <RotateCcw size={15} strokeWidth={2.5} aria-hidden />
+        Send the M-Pesa request again
+      </Button>
+      <p className="text-sm text-ink-subtle text-center" aria-live="polite">
+        {resendIn > 0 ? `You can send it again in ${resendIn} seconds, if they didn't get it.` : 'Use this if the customer did not get the request.'}
+      </p>
+    </div>
+  )
 
   // Visible state machine: Initiating → Prompt sent → Enter PIN → Result.
   const steps = ['Sending', 'Prompt sent', 'Enter PIN', 'Done']
@@ -1710,6 +1733,7 @@ function StkPanel({
         <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
           {tr('pay.checkAgain')}
         </Button>
+        {resendBtn}
         <p className="text-sm text-ink-subtle max-w-xs mx-auto leading-relaxed">
           On their phone the prompt shows <strong className="text-ink">7853959-CDC</strong>
           {branding.store_name ? <> for <strong className="text-ink">{branding.store_name}</strong></> : null}
@@ -1757,26 +1781,15 @@ function StkPanel({
           <ul className="text-sm text-ink-muted mt-1 space-y-0.5 list-disc pl-4">
             <li>Ask them to look for the M-Pesa pop-up, or check their SIM toolkit messages.</li>
             <li>They can also pay from their M-Pesa menu, then you type the code below.</li>
-            <li>A prompt is already on their phone. Wait, or ask them to cancel it before you send another.</li>
+            <li>Didn't get it? Tap "Send the M-Pesa request again" below.</li>
             <li>Wrong number? Leave this sale waiting and start it again.</li>
           </ul>
         </div>
         <ManualEntry code={code} setCode={setCode} busy={busy} onSubmit={() => onManualCode(code)} error={payError} plain />
-        <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            className="w-full"
-            onClick={onSend}
-            disabled
-            title="A prompt is already on the customer's phone. It unlocks when they cancel it or the push fails."
-          >
-            <RotateCcw size={15} strokeWidth={2.5} aria-hidden />
-            Prompt on phone…
-          </Button>
-          <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
-            {tr('pay.checkAgain')}
-          </Button>
-        </div>
+        <Button variant="secondary" className="w-full" onClick={onRecheck} disabled={busy}>
+          {tr('pay.checkAgain')}
+        </Button>
+        {resendBtn}
       </div>
     )
   }
