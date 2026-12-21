@@ -154,7 +154,7 @@ func MarshalOwnerCapabilityState() map[string]any {
 
 var _ = json.Marshal // keep import parity with build tags in tests
 
-// OwnerChecks is the Settings → Team "Owner checks" row (v1.17.2): whether
+// OwnerChecks is the Settings → Team "Owner checks" row (v1.18): whether
 // this shop has an owner cloud login, which the cloud needs before it lets
 // anyone add staff, remove tills or change where payments go.
 type OwnerChecks struct {

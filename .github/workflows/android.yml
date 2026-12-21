@@ -53,6 +53,10 @@ jobs:
           npx cap sync android
 
       - name: Build the Go till for arm64-v8a, armeabi-v7a, x86_64 into jniLibs
+        env:
+          LEDGERPOS_RELEASE_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
+          LEDGERPOS_RELEASE_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
+          LEDGERPOS_REQUIRE_RELEASE_CLOUD: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
         run: |
           VER=$(python3 -c "import json; print(json.load(open('downloads/manifest.json'))['version'])")
           scripts/android-build-till.sh "$VER"

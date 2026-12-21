@@ -3,6 +3,55 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
+
+This release follows a full check of the LedgerPOS online service. Every
+shop's data was already kept apart from every other shop's; these fixes
+close the gaps found inside a shop and around it. The online service needs
+the matching update (db/deploy-v1180-backend-fixes.sql); undo with
+db/deploy-v1180-rollback.sql.
+
+- **Owner checks are on again.** Adding staff, approving or removing tills,
+  moving a till to another shop, approving PIN resets, changing where
+  customers pay and connecting eTIMS all need the owner's password again.
+  Before, a cashier's till could make an Owner invite, change the till
+  number and remove the owner's till. A shop with no owner cloud password
+  is asked to set one first, in Settings, Team, Owner checks.
+- **Money settings.** A change to the till number, tax or VAT made on a till
+  that was never confirmed by the owner is kept off the other tills.
+- **Payment and KRA keys are locked away.** KCB, Tuma and Safaricom keys and
+  the KRA device key are kept in the service's locked store instead of plain
+  table columns.
+- **M-Pesa prompts.** If the service has trouble saving a prompt's record,
+  it tries again and still tells the till the prompt was sent, so the
+  cashier waits instead of sending a second prompt the customer might pay.
+  A "paid" answer for a different amount than asked is set aside and never
+  completes a sale. Result checks no longer flood the service.
+- **Removed tills.** Sales made by a till before it was removed stay
+  visible to the rest of the shop.
+- **Sign-up limits.** New shops and new tills are limited per internet
+  address, so a flood of fake sign-ups can't lock real shops out. Tills that
+  signed up but never joined a shop are cleared after 7 days.
+- **Invite codes** come from a secure random source and only a fingerprint
+  of each code is kept.
+- **Product photos** go to file storage instead of the sharing history, once
+  every till in the shop is on 1.18.0. Sharing is much lighter.
+- **Online backups through LedgerPOS online.** Tills can keep encrypted
+  backups online without anyone typing a storage key; Settings, System shows
+  the backup key to keep safe. restore-backup --online brings one back.
+- **Daily tidy-up** runs on the service itself: payment results are kept 30
+  days, prompt records 60 days.
+- **Copies built from source use their own cloud.** The source code no
+  longer contains the LedgerPOS online address or key. A copy built from
+  source works offline and shows how to set up its own Supabase project
+  (README, "Run your own cloud"). Only official installers use LedgerPOS
+  online. Copies built from source don't download updates.
+- **Retired.** The old Paystack server functions now answer "no longer used".
+
+Known limits: tills on 1.17 or older can't do owner-only actions once the
+service is updated, until they update. Physical eTIMS, KCB and printer runs
+still need a real till to prove.
+
 ## v1.17.0 - Printing that works with Windows, and WhatsApp to the customer's chat
 
 - **USB receipt printers on Windows.** A printer installed in Windows (most

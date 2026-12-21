@@ -91,7 +91,7 @@ step-by-step). CI is the supported path; the fallback is for outages.
 ## Cloud operations (ledgerpos-backups)
 
 **Edge functions** (deploy via Management API `POST/PATCH
-/v1/projects/ixxiqrobcwkvyjtxdkvh/functions`, body = the `index.ts`
+/v1/projects/<live project id>/functions`, body = the `index.ts`
 source): `buni-stkpush`, `buni-callback` (public + token),
 `paystack-init`, `paystack-charge`, `paystack-verify`,
 `paystack-webhook` (public + HMAC). Sources are tracked in

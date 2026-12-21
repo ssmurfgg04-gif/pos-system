@@ -192,7 +192,19 @@ def render_portal() -> None:
         die("scripts/assets/portal-page.html missing")
     portal_dir = os.path.join(DIST, "portal")
     os.makedirs(portal_dir, exist_ok=True)
-    shutil.copy2(src, os.path.join(portal_dir, "index.html"))
+    # v1.18: the online service comes from the build's environment (repository
+    # variables), never from the code.
+    url = os.environ.get("LEDGERPOS_RELEASE_CLOUD_URL", "").strip()
+    key = os.environ.get("LEDGERPOS_RELEASE_CLOUD_ANON_KEY", "").strip()
+    if not url or not key:
+        print("note: no cloud settings, the owner page will say it is not set up")
+    if any(c in "'\\\n<" for c in url + key):
+        die("cloud settings contain characters that are not allowed")
+    with open(src, encoding="utf-8") as f:
+        page = f.read()
+    page = page.replace("__LEDGERPOS_CLOUD_URL__", url).replace("__LEDGERPOS_CLOUD_ANON_KEY__", key)
+    with open(os.path.join(portal_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write(page)
     print("portal/index.html rendered")
 
 

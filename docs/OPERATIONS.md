@@ -11,7 +11,7 @@ train), `docs/ACCESS-CONTROL.md` (who can reach what).
 |---|---|---|
 | Live data | Each till's SQLite (`pos.db`), WAL mode | till disk, per-OS user data dir |
 | Local backups | Daily automatic `VACUUM INTO` snapshot, `backup_keep` days retained | till: Settings → System → Backups |
-| Offsite backups | AES-256-GCM encrypted snapshot uploaded daily, `offsite_keep` copies. v1.17.2: approved cloud tills save it through LedgerPOS online (`till-files` function, no key on the till, on by default, `offsite_cloud_enabled`); a till with its own service key keeps the direct mode | LedgerPOS online file storage, or the shop's own bucket |
+| Offsite backups | AES-256-GCM encrypted snapshot uploaded daily, `offsite_keep` copies. v1.18: approved cloud tills save it through LedgerPOS online (`till-files` function, no key on the till, on by default, `offsite_cloud_enabled`); a till with its own service key keeps the direct mode | LedgerPOS online file storage, or the shop's own bucket |
 | Cloud state | sync_events, devices, invites, payment callbacks, OTA manifest keys | Supabase project (RLS on all tables; anon gets reads of the OTA keys only) |
 | Audit trail | Every money-affecting action with actor + details | local `audit_log` per till |
 
@@ -29,7 +29,7 @@ WITH its key makes its own offsite backups unreadable.
    by-till table sums to the day total).
 3. Glance at the audit log after any staff change or oddity.
 
-### Online backups (v1.17.2)
+### Online backups (v1.18)
 
 - Settings → System shows "Off-till backup: last saved <time>".
 - Every copy is locked with the shop's backup key (`offsite_passphrase`).

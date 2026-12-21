@@ -1,5 +1,5 @@
 // Package tillfiles is the till's client for the cloud "till-files" edge
-// function (v1.17.2): product photos go to file storage instead of the sync
+// function (v1.18): product photos go to file storage instead of the sync
 // history, and off-till backups are saved through the cloud with the till's
 // own identity (no service key on the till).
 //

@@ -304,7 +304,7 @@ func (h *H) offsiteWorker(c *gin.Context) *offsite.Worker {
 	return h.Offsite
 }
 
-// OffsiteKey (settings.manage + owner-level) — v1.17.2: shows the backup
+// OffsiteKey (settings.manage + owner-level) — v1.18: shows the backup
 // key that locks every off-till copy, so the owner can keep it somewhere
 // safe. Without it a copy saved online cannot be opened on a new till.
 func (h *H) OffsiteKey(c *gin.Context) {

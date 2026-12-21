@@ -186,7 +186,7 @@ func downscaleForSync(dataURL string, maxDim, targetBytes int) string {
 // a compact `product / image` event and stamps image_synced_at so the
 // backfill never re-emits the same bytes. Best-effort like every Emit.
 //
-// v1.17.2: when every till of the team reads photo addresses, the photo
+// v1.18: when every till of the team reads photo addresses, the photo
 // goes to the cloud's file storage and the event carries only its address
 // ({url, sha256, contentType}) instead of the base64 bytes (91 photos were
 // 7.1 MB of an 8.5 MB sync history). If the upload fails or the cloud is
@@ -231,9 +231,9 @@ func (s *Service) EmitProductImage(productID int64) {
 }
 
 // imageURLMinVersion is the first release whose tills read photo-address
-// events (v1.17.2). Until every approved till of the team reports at least
+// events (v1.18). Until every approved till of the team reports at least
 // this version, photos keep travelling as bytes.
-const imageURLMinVersion = "1.17.2"
+const imageURLMinVersion = "1.18.0"
 
 // teamImageURLKey caches the roster answer (refreshTeamProtocol).
 const teamImageURLKey = "syncstate_team_img_url"
@@ -365,7 +365,7 @@ func (s *Service) applyProductImage(payload json.RawMessage) error {
 		Barcode     string `json:"barcode"`
 		Image       string `json:"image"`
 		UpdatedAt   string `json:"updatedAt"`
-		URL         string `json:"url"`         // v1.17.2: photo in file storage
+		URL         string `json:"url"`         // v1.18: photo in file storage
 		SHA256      string `json:"sha256"`      // of the stored bytes
 		ContentType string `json:"contentType"` // image/jpeg|png|webp
 	}

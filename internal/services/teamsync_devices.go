@@ -157,7 +157,7 @@ func rpcOwnerCallArgs(c *syncClient, fn string, full map[string]any, out *struct
 
 // withOwnerCapability adds the cached owner pass (p_owner_capability) to an
 // owner RPC's arguments when one is cached for this team, and returns the
-// same map. Every owner-gated cloud call goes through it (v1.17.2: invite
+// same map. Every owner-gated cloud call goes through it (v1.18: invite
 // create, PIN-reset approval and the owner login were missing it).
 func withOwnerCapability(c *syncClient, args map[string]any) map[string]any {
 	if tok := ownerCapabilityTokenFor(c); tok != "" {

@@ -1,6 +1,6 @@
 package services
 
-// tillfiles.go — v1.17.2: the till's own client for the cloud "till-files"
+// tillfiles.go — v1.18: the till's own client for the cloud "till-files"
 // function (product photos in file storage, off-till backups through the
 // cloud). Built from the same cloud link the sync uses; only an approved
 // till on the cloud link gets one.

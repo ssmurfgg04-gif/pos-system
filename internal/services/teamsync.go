@@ -818,6 +818,7 @@ func (s *Service) TeamSyncStatus(version string) (*models.TeamSyncStatus, error)
 		Registered:  s.settings.GetBool("sync_registered", false),
 		Approved:    s.settings.GetBool("sync_approved", false),
 		AutoApprove: s.settings.GetBool("sync_auto_approve", true),
+		CloudReady:  cloudBaseURL != "" && cloudAnonKey != "",
 	}
 	var pending int64
 	s.db.QueryRow(`SELECT COUNT(*) FROM sync_outbox WHERE pushed_at = ''`).Scan(&pending)

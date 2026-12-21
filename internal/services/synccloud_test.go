@@ -79,7 +79,7 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 	})
 
 	// GET /rest/v1/sync_stores — the cloud locked this table in v1.9
-	// (anon reads answer "permission denied"). v1.17.2 tills never read it;
+	// (anon reads answer "permission denied"). v1.18 tills never read it;
 	// storesReads lets tests prove that.
 	mux.HandleFunc("/rest/v1/sync_stores", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -706,7 +706,7 @@ func TestMultiStorePendingThenAssigned(t *testing.T) {
 	}
 }
 
-// TestNoLockedShopListRead (v1.17.2) — a fresh till resolves its cloud link
+// TestNoLockedShopListRead (v1.18) — a fresh till resolves its cloud link
 // from the bootstrap row without ever reading the locked sync_stores table
 // (the old code read it first on every start and logged permission denied).
 func TestNoLockedShopListRead(t *testing.T) {

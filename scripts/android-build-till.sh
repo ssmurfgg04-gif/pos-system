@@ -15,6 +15,13 @@ VER="${1:-dev}"
 OUT=frontend/android/app/src/main/jniLibs
 test -f frontend/dist/index.html || { echo "build the SPA first (frontend: npm run build)"; exit 1; }
 LDF="-s -w -X main.version=${VER}"
+# v1.18: official builds get the LedgerPOS online service stamped in; the
+# source has none (a self-built APK works offline or with its own Supabase).
+if [ -n "${LEDGERPOS_RELEASE_CLOUD_URL:-}" ] && [ -n "${LEDGERPOS_RELEASE_CLOUD_ANON_KEY:-}" ]; then
+  LDF="$LDF -X posapp/internal/cloudmeta.stampedURL=${LEDGERPOS_RELEASE_CLOUD_URL} -X posapp/internal/cloudmeta.stampedKey=${LEDGERPOS_RELEASE_CLOUD_ANON_KEY}"
+elif [ "${LEDGERPOS_REQUIRE_RELEASE_CLOUD:-}" = "1" ]; then
+  echo "release build without LEDGERPOS_RELEASE_CLOUD_URL / _ANON_KEY"; exit 1
+fi
 build() { # abi goos goarch [goarm]
   mkdir -p "$OUT/$1"
   echo "==> $1 ($2/$3${4:+ v$4})"

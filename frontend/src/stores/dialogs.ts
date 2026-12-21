@@ -25,7 +25,7 @@ export interface TextOptions {
   initial?: string
 }
 
-/** v1.17.2: the shared "Owner password" dialog (username + password). */
+/** v1.18: the shared "Owner password" dialog (username + password). */
 export interface OwnerLoginOptions {
   title: string
   body?: string

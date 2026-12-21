@@ -161,7 +161,7 @@ export function demoOffline(): boolean {
   try { return localStorage.getItem('pos-demo-offline') === '1' } catch { return false }
 }
 
-// ---- owner pass (v1.17.2) ----
+// ---- owner pass (v1.18) ----
 // The cloud refuses owner-only actions (add staff, remove a till, change
 // where payments go…) unless a short-lived owner pass rides along. The till
 // answers such a refusal with 403 + code "owner_approval_required". The
@@ -670,7 +670,7 @@ export interface CheckoutRequest {
 
 export interface OffsiteStatus {
   enabled: boolean
-  /** v1.17.2: 'online' (through LedgerPOS online), 'own' (own storage key) or '' (off). */
+  /** v1.18: 'online' (through LedgerPOS online), 'own' (own storage key) or '' (off). */
   mode?: '' | 'online' | 'own'
   pending: number
   lastOk: string
@@ -1317,6 +1317,8 @@ export interface TeamSyncStatus {
   /** v1.3.2 outbox reconciliation: committed rows whose sync event failed to be written locally. */
   outboxFailures?: number
   outboxLastError?: string
+  /** v1.18: false in a copy built from source that has no online service set up. */
+  cloudReady?: boolean
 }
 
 export interface PaymentConfig {

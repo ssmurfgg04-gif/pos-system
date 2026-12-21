@@ -64,7 +64,7 @@ func (h *H) TeamOwnerApprovalStatus(c *gin.Context) {
 var _ = http.StatusOK
 
 // OwnerApprovalCode marks an answer the frontend turns into the "Owner
-// password" dialog (v1.17.2): the cloud refused an owner-only action
+// password" dialog (v1.18): the cloud refused an owner-only action
 // because no valid owner pass rode along.
 const OwnerApprovalCode = "owner_approval_required"
 

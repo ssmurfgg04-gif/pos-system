@@ -1,4 +1,4 @@
-// v1.17.2 — Settings → Team "Owner checks" row. The cloud lets only the
+// v1.18 — Settings → Team "Owner checks" row. The cloud lets only the
 // shop owner add staff, remove tills or change where payments go, once the
 // shop has an owner login online. This row says whether that login is set
 // and lets an owner-level user set it with their own sign-in password.

@@ -1,4 +1,4 @@
--- LedgerPOS — deploy v1.4.2 backend hardening (Supabase project ixxiqrobcwkvyjtxdkvh).
+-- LedgerPOS — deploy v1.4.2 backend hardening (Supabase project <live project id>).
 --
 -- Owner directive (Oct 2026): "review whatever else on database needs fixing
 -- ... backend is where it matters". Full audit found the v114/v132 design

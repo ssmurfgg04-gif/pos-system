@@ -1,6 +1,6 @@
 package handlers_test
 
-// v1.17.2 — off-till backups through LedgerPOS online: an approved cloud
+// v1.18 — off-till backups through LedgerPOS online: an approved cloud
 // till with no service key saves its encrypted snapshot through the cloud's
 // till-files function, prunes to offsite_keep, remembers the last good
 // upload across restarts, and the copy can be listed and restored.

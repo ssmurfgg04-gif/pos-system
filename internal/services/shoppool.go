@@ -72,7 +72,7 @@ func (p *ShopPool) Service(shopID string) (*Service, error) {
 	ow := offsite.NewWorker(st, func(action, entity, entityID, details string) {
 		svc.Audit(0, "system", action, entity, entityID, details)
 	})
-	// v1.17.2: approved cloud tills save off-till backups through
+	// v1.18: approved cloud tills save off-till backups through
 	// LedgerPOS online (no service key needed).
 	ow.SetCloudRoute(svc.TillFiles)
 	svc.AttachOffsite(ow)

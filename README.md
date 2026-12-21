@@ -246,6 +246,16 @@ auto-succeeding "mock" provider is tests/demos only, gated behind
 `ALLOW_MOCK_PAYMENTS=true`). Connect Paystack in **Settings → Payments**
 or drop a `.env` file next to the database (see below).
 
+### Run your own cloud (sharing between tills)
+
+A copy built from this source works fully offline on one till, but **has no
+online service set up**, so tills can't share. The official LedgerPOS
+installers use the LedgerPOS online service; copies built from source are
+not allowed on it. To share between your own tills, create your own free
+Supabase project, load the tables and functions, and start LedgerPOS with
+`LEDGERPOS_CLOUD_URL` and `LEDGERPOS_CLOUD_ANON_KEY` pointing at it. Every
+step is in [db/bootstrap/README.md](db/bootstrap/README.md).
+
 ### Environment variables
 
 | Var           | Default    | Purpose                              |
@@ -259,6 +269,8 @@ or drop a `.env` file next to the database (see below).
 | `ALLOW_MOCK_PAYMENTS` | `false` | Opt-in for the auto-succeeding test provider (tests/demos) |
 | `ALLOW_SIGNUP` | `false` | Self-serve owner signup on the login screen |
 | `CORS_EXTRA_ORIGINS` | — | Extra browser origins for appliance deployments (the Android client origin is built in) |
+| `LEDGERPOS_CLOUD_URL` | — | Your own Supabase project URL (copies built from source have none) |
+| `LEDGERPOS_CLOUD_ANON_KEY` | — | That project's anon public key |
 
 (The Paystack env keys retired with that rail in v1.4.4; Buni keys live in
 Supabase Edge Function secrets, never on tills — see docs/ACCESS-CONTROL.md.)

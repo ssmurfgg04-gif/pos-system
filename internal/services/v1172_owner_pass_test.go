@@ -24,7 +24,7 @@ func linkedTestService(t *testing.T, base string) *Service {
 	return s
 }
 
-// TestOwnerPassRidesOnEveryOwnerCall (v1.17.2) — invite create, PIN-reset
+// TestOwnerPassRidesOnEveryOwnerCall (v1.18) — invite create, PIN-reset
 // approval and the owner login save carry the cached owner pass. On the
 // old code these three were sent without it, so the cloud refused them
 // even after the owner typed the password.

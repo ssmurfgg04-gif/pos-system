@@ -601,7 +601,7 @@ export function DialogHost() {
   return <DialogView key={current.id} req={current} />
 }
 
-// v1.17.2: the shared "Owner password" dialog. Plain words, two boxes.
+// v1.18: the shared "Owner password" dialog. Plain words, two boxes.
 function OwnerDialogView({ req }: { req: Extract<DialogRequest, { kind: 'owner' }> }) {
   const [username, setUsername] = useState(req.initialUsername ?? '')
   const [password, setPassword] = useState('')

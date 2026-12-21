@@ -28,7 +28,7 @@ type Worker struct {
 	settings *settings.Store
 	audit    func(action, entity, entityID, details string)
 	// cloud hands out the till-files client while this till is approved
-	// on the LedgerPOS online link (v1.17.2 "online" mode). nil = never.
+	// on the LedgerPOS online link (v1.18 "online" mode). nil = never.
 	cloud CloudRoute
 
 	mu      sync.Mutex
@@ -75,7 +75,7 @@ func (w *Worker) Status() (enabled bool, pending int, lastOk, lastErr, lastAt st
 	return mode != "", len(w.queue), lastOk, w.lastErr, lastAt
 }
 
-// ---- v1.17.2: off-till backups through LedgerPOS online ----
+// ---- v1.18: off-till backups through LedgerPOS online ----
 //
 // No shop ever set the service key the direct mode needs, so no off-till
 // backup had ever been taken. A till approved on the cloud link now saves

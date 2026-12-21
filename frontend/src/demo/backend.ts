@@ -38,7 +38,7 @@ interface DemoInvite {
   usedAt: string
   revoked: boolean
 }
-// v1.17.2 Owner checks (demo memory only, resets on reload).
+// v1.18 Owner checks (demo memory only, resets on reload).
 const demoOwnerChecks: { on: boolean; username: string; setAt: string | null } = { on: false, username: '', setAt: null }
 let demoInvites: DemoInvite[] = []
 
@@ -4005,7 +4005,7 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     persist()
     return { saved: true } as T
   }
-  // v1.17.2: Owner checks row. The demo shop starts with them off; turning
+  // v1.18: Owner checks row. The demo shop starts with them off; turning
   // them on needs the signed-in owner's password (demo: any non-empty).
   // Owner password dialog: the demo never asks (no cloud gate), but the
   // mint endpoint answers like a real till so the dialog can be tried.

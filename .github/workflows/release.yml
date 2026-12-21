@@ -125,6 +125,11 @@ jobs:
       - name: Build all installers from this exact commit
         env:
           LEDGERPOS_DOWNLOAD_DIR: ${{ github.workspace }}/build/dist
+          # v1.18: the LedgerPOS online service lives in repository variables,
+          # not in the code (Settings → Secrets and variables → Actions → Variables).
+          LEDGERPOS_RELEASE_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
+          LEDGERPOS_RELEASE_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
+          LEDGERPOS_REQUIRE_RELEASE_CLOUD: ${{ inputs.dry_run == true && '0' || '1' }}
         run: python3 scripts/package_desktop.py "${{ steps.meta.outputs.version }}"
 
       - name: Build OTA manifest assets JSON (the exact app_config bytes)

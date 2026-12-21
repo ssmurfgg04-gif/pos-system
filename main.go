@@ -60,12 +60,12 @@ const usage = `usage:
                             --endpoint PROJECT-URL --bucket NAME
                             --api-key KEY --passphrase PASS
                             [--key REMOTE-KEY] [--out FILE] [--force] [--list]
-                            or, through LedgerPOS online (v1.17.2):
+                            or, through LedgerPOS online (v1.18):
                             --online [--list] [--device TILL] [--key NAME]
                             [--passphrase BACKUP-KEY] [--db FILE] [--out FILE]`
 
 func main() {
-	// v1.17.2: only release builds (version stamped by the release
+	// v1.18: only release builds (version stamped by the release
 	// workflow) talk to the live cloud; a home-built copy stays off it
 	// unless LEDGERPOS_ALLOW_PROD_CLOUD=1. The guard wraps the default
 	// HTTP transport, so every cloud call is covered.
@@ -195,6 +195,8 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	// reads the environment — OFFSITE_ENDPOINT and friends belong in
 	// the file, not in a settings form. Real env vars always win.
 	config.LoadEnvFileNear(cfg.SQLitePath)
+	cloudmeta.Reload()
+	services.ReloadCloud()
 	cloudmeta.AnnounceIfOff()
 
 	// Staged rollback ("Undo update"): restore pre-update databases and
@@ -374,7 +376,8 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 			// heartbeat: sibling tills reach this machine directly
 			// even on WiFi networks that block multicast.
 			defSvc.SetLanAddr(fmt.Sprintf("%s:%d", mdns.LANIP(), lan.Port))
-		}	}
+		}
+	}
 	if cfg.MDNSEnabled {
 		if desk == nil || runtimeGOOS != "windows" {
 			startLAN()
@@ -396,7 +399,6 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 			}()
 		}
 	}
-
 
 	// Slowloris / slow-reader / idle-connection limits (M3). The write
 	// budget covers big CSV exports on a slow link. The router lifts these
@@ -555,7 +557,7 @@ func runRestoreBackup(args []string) int {
 	out := fs.String("out", "pos-restored.db", "decrypted output file")
 	list := fs.Bool("list", false, "list remote keys and exit")
 	force := fs.Bool("force", false, "overwrite existing --out file")
-	online := fs.Bool("online", false, "v1.17.2: use this till's LedgerPOS online link (no endpoint, bucket or key needed)")
+	online := fs.Bool("online", false, "v1.18: use this till's LedgerPOS online link (no endpoint, bucket or key needed)")
 	device := fs.String("device", "", "with --online: restore that till's newest backup (default: newest of any till)")
 	dbFlag := fs.String("db", "", "with --online: this till's database (default: the desktop data folder)")
 	if err := fs.Parse(args); err != nil {
@@ -646,7 +648,7 @@ func runRestoreBackup(args []string) int {
 }
 
 // runRestoreOnline lists or restores off-till backups saved through
-// LedgerPOS online (v1.17.2). It uses this till's own cloud identity, so it
+// LedgerPOS online (v1.18). It uses this till's own cloud identity, so it
 // must run on a till that is approved in the shop (a replacement till joins
 // with a join link first). The backup key comes from --passphrase, or from
 // this till's own settings when it is the till that made the backup.

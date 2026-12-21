@@ -700,6 +700,9 @@ type TeamMember struct {
 // ---- Team sync (cloud linking) ----
 
 type TeamSyncStatus struct {
+	// CloudReady is false in a copy built from source with no online
+	// service of its own set up (v1.18).
+	CloudReady  bool         `json:"cloudReady"`
 	Enabled     bool         `json:"enabled"`
 	TeamCode    string       `json:"teamCode"`
 	DeviceID    string       `json:"deviceId"`

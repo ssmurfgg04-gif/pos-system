@@ -1,6 +1,6 @@
 -- LedgerPOS cloud schema v1.3.2 (applied live via the Management API;
 -- keep in sync with db/cloud_schema.sql — canonical bodies appended there).
--- Project: ixxiqrobcwkvyjtxdkvh. Every statement is idempotent.
+-- Project: <live project id>. Every statement is idempotent.
 --
 -- Closes four review findings, per the owner's execution directive:
 --

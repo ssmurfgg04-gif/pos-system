@@ -1,4 +1,4 @@
--- LedgerPOS cloud schema (Supabase, project ixxiqrobcwkvyjtxdkvh).
+-- LedgerPOS cloud schema (Supabase, project <live project id>).
 -- Canonical reference for the multi-store sync cloud. Applied live via the
 -- Management API; keep this file in sync with any future changes.
 --

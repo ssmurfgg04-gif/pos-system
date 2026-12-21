@@ -305,6 +305,13 @@ func (s *Service) TeamJoinWithLink(link, name, pin string) (models.TeamJoinInfo,
 // login. Best-effort: offline tills simply publish on the next password
 // save. The plaintext never leaves this machine.
 func (s *Service) PortalPublishCredentials(username, password string) {
+	// v1.18: only the FIRST owner cloud login is set from a sign-in here.
+	// Once the shop has one, changing it needs the owner pass (Settings →
+	// Team → Owner checks), and a fresh hash of the same password would be
+	// refused as a change on every sign-in.
+	if st, err := s.OwnerChecksStatus(); err != nil || !st.Linked || st.On {
+		return
+	}
 	if err := s.portalPublish(username, password); err != nil {
 		if err != errPortalNotLinked {
 			log.Printf("[portal] publish credentials: %v", err)
@@ -317,7 +324,7 @@ func (s *Service) PortalPublishCredentials(username, password string) {
 // errPortalNotLinked: the owner login rides on the cloud link.
 var errPortalNotLinked = errors.New("connect this till to LedgerPOS online first (Settings → Team)")
 
-// PortalPublishCredentialsSync is the waiting version (v1.17.2, Settings →
+// PortalPublishCredentialsSync is the waiting version (v1.18, Settings →
 // Team → Owner checks): it returns the cloud's own error text, so the
 // owner sees why the login was not saved. Changing an EXISTING owner login
 // needs the owner pass (the error then matches OwnerApprovalRequired).

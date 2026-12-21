@@ -27,12 +27,13 @@ import (
 // Public, non-secret constants. The anon key is designed to ship in
 // clients; it grants nothing beyond what RLS policies allow (which is:
 // read the bootstrap row, call the device-authenticated RPCs).
-const (
+// v1.18: both are empty in copies built from source (see cloudmeta).
+var (
 	cloudProjectURL = cloudmeta.ProjectURL
 	cloudAnonKey    = cloudmeta.AnonKey
-
-	bootstrapRefresh = 6 * time.Hour
 )
+
+const bootstrapRefresh = 6 * time.Hour
 
 type cloudBootstrap struct {
 	ProjectURL  string `json:"project_url"`
@@ -91,7 +92,7 @@ func (s *Service) ensureCloudBootstrap() *cloudBootstrap {
 //     store); its sync_register answer then says pending/approved and which
 //     store it really belongs to.
 //
-// v1.17.2: the store registry (/rest/v1/sync_stores) is no longer read. The
+// v1.18: the store registry (/rest/v1/sync_stores) is no longer read. The
 // cloud locked that table in v1.9, so the read failed on every start (35
 // "permission denied" errors a day) and the till fell back to the bootstrap
 // row anyway.
@@ -146,11 +147,9 @@ var cloudBaseURL = cloudmeta.BaseURL
 // themselves against production before this guard existed. Tests that
 // exercise sync must point cloudBaseURL at a fake server.
 //
-// v1.17.2: the same refusal covers home-built copies (version "dev" or
+// v1.18: the same refusal covers home-built copies (version "dev" or
 // empty, not stamped by the release workflow) unless
 // LEDGERPOS_ALLOW_PROD_CLOUD=1, see cloudmeta.Guard.
-const cloudProjectRef = cloudmeta.ProjectRef
-
 func guardProduction(host string) error {
 	return cloudmeta.Guard(host)
 }
@@ -234,4 +233,12 @@ func rpcCall(base, fn string, args map[string]any, out any) error {
 		return nil
 	}
 	return json.Unmarshal(raw, out)
+}
+
+// ReloadCloud picks up the online service after cloudmeta.Reload (a .env
+// next to the database can point a self-built copy at its own Supabase).
+func ReloadCloud() {
+	cloudProjectURL = cloudmeta.ProjectURL
+	cloudAnonKey = cloudmeta.AnonKey
+	cloudBaseURL = cloudmeta.BaseURL
 }

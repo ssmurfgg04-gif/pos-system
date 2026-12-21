@@ -39,7 +39,7 @@ type Service struct {
 	// (tests only — never wired in production).
 	claimBuniEventsForTest func([]string) []buniClaimedEvent
 
-	// v1.17.2 Buni result-check pacing (SweepBuni): when only FAILED legs
+	// v1.18 Buni result-check pacing (SweepBuni): when only FAILED legs
 	// are left, the last time the cloud was asked about them.
 	buniSweepMu      sync.Mutex
 	buniFailedOnlyAt time.Time
@@ -135,7 +135,7 @@ func (s *Service) AttachOffsite(w *offsite.Worker) {
 }
 
 // enqueueOffsite schedules an encrypted push; no-op unless attached and
-// either mode is on (own key, or v1.17.2 online through the cloud link).
+// either mode is on (own key, or v1.18 online through the cloud link).
 func (s *Service) enqueueOffsite(snapshotPath string) {
 	if s.offsite == nil || !s.offsite.Active() {
 		return

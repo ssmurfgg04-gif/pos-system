@@ -1,6 +1,6 @@
 package services
 
-// v1.17.2 — product photos go to file storage instead of the sync history.
+// v1.18 — product photos go to file storage instead of the sync history.
 
 import (
 	"encoding/json"

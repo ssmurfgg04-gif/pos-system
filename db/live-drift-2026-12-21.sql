@@ -1,4 +1,4 @@
--- Live definitions on project ixxiqrobcwkvyjtxdkvh that were NOT in this repo,
+-- Live definitions on project <live project id> that were NOT in this repo,
 -- or differed from the newest copy here, exported with pg_get_functiondef on
 -- 2026-12-21 (backend check, item 14). Apply order for a fresh cloud:
 -- the db/ files in release order, then this file, then deploy-v1180.

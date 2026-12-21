@@ -44,7 +44,12 @@ jobs:
           node-version: "24"
 
       - name: Block production cloud
-        run: echo "0.0.0.0 ixxiqrobcwkvyjtxdkvh.supabase.co" | sudo tee -a /etc/hosts
+        # v1.18: the address lives in a repository variable, not in the code.
+        env:
+          LIVE_CLOUD: ${{ vars.LEDGERPOS_CLOUD_URL }}
+        run: |
+          host=$(printf '%s' "$LIVE_CLOUD" | sed -E 's#^https?://##; s#[/:].*##')
+          if [ -n "$host" ]; then echo "0.0.0.0 $host" | sudo tee -a /etc/hosts >/dev/null; echo "blocked the live cloud"; fi
 
       - name: Build frontend
         working-directory: frontend

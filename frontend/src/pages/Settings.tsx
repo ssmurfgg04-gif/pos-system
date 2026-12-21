@@ -140,7 +140,7 @@ export function Settings() {
     useAuth((s) => s.user?.roleName === 'Admin') &&
     new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').has('infra')
   const [checkingPay, setCheckingPay] = useState(false)
-  // v1.17.2: the key that locks every off-till copy. The owner keeps it
+  // v1.18: the key that locks every off-till copy. The owner keeps it
   // somewhere safe: a copy cannot be opened on a new till without it.
   const showBackupKey = async () => {
     try {
@@ -1282,7 +1282,7 @@ function TeamSyncPanel() {
       .catch((e) => { setPinResets([]); setPinResetsError(errText(e, 'Could not load PIN reset requests')) })
   }
 
-  // v1.17.2: the cloud again answers 'owner approval required' for owner
+  // v1.18: the cloud again answers 'owner approval required' for owner
   // actions. lib/api.ts + lib/ownerApproval.ts handle it for every call
   // (Owner password dialog, then one retry), so the actions here stay
   // plain api calls; errors still surface as toasts.
@@ -1542,6 +1542,19 @@ function TeamSyncPanel() {
 
   return (
     <div className="px-4 pb-4 sm:px-5 space-y-4">
+      {status && status.cloudReady === false && status.source !== 'manual' && (
+        <div className="bg-pending-bg border border-pending-text/30 rounded-input p-3 text-sm text-pending-text" role="status">
+          <p className="flex items-start gap-2">
+            <AlertTriangle size={15} strokeWidth={2.5} className="mt-0.5 shrink-0" aria-hidden />
+            <span>
+              <strong>No online service is set up in this copy.</strong> Selling, stock and reports all
+              work on this till. To share between tills, this copy needs its own Supabase project:
+              follow <em>Run your own cloud</em> in the README that came with the source code, then
+              start LedgerPOS with <code>LEDGERPOS_CLOUD_URL</code> and <code>LEDGERPOS_CLOUD_ANON_KEY</code> set.
+            </span>
+          </p>
+        </div>
+      )}
       <div className="bg-surface-muted border border-line rounded-input p-3 text-sm text-ink-muted">
         <p><strong className="text-ink">Many shops, many tills, one team.</strong> Every till joins the team
         by itself through LedgerPOS online as soon as it has internet. No codes to send,
@@ -1712,7 +1725,7 @@ function TeamSyncPanel() {
               </Table>
             )}
 
-            {/* v1.17.2: owner checks (owner login online on/off). */}
+            {/* v1.18: owner checks (owner login online on/off). */}
             {status.source === 'cloud' && status.approved && (
               <div className="pt-4">
                 <OwnerChecksRow />

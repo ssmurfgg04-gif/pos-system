@@ -1,6 +1,6 @@
 package handlers_test
 
-// v1172_owner_checks_test.go — the owner pass is back (v1.17.2): when the
+// v1172_owner_checks_test.go — the owner pass is back (v1.18): when the
 // cloud refuses an owner-only action without a valid owner pass, the till
 // answers 403 + code "owner_approval_required" (the frontend opens the
 // Owner password dialog, gets the pass, retries once). Owner checks row:

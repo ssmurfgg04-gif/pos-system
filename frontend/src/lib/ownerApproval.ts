@@ -1,4 +1,4 @@
-// v1.17.2 — the shared Owner password flow. When the cloud refuses an
+// v1.18 — the shared Owner password flow. When the cloud refuses an
 // owner-only action (lib/api.ts sees 403 + owner_approval_required), this
 // asks for the owner's username and password, gets the owner pass from the
 // till (POST /team-sync/owner-approval, which keeps it ~30 minutes) and

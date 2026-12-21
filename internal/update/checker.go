@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"posapp/internal/cloudmeta"
 	"posapp/internal/settings"
 )
 
@@ -101,6 +103,17 @@ func (c *Checker) StagedIsCurrent() bool {
 // no manifest or is unreachable.
 func (c *Checker) Refresh(ctx context.Context) {
 	if c.store.Get("update_channel") == "off" {
+		return
+	}
+	// v1.18: a copy built from source updates by being rebuilt. Offering the
+	// official installer would swap it for a build tied to the LedgerPOS
+	// service instead of the builder's own.
+	if cloudmeta.HomeBuilt() && !underGoTest() {
+		c.mu.Lock()
+		c.checkedAt = time.Now().Format(time.RFC3339)
+		c.lastErr = "copies built from source don't check for updates; rebuild from the latest source instead"
+		c.available = false
+		c.mu.Unlock()
 		return
 	}
 	rel, err := c.checkSignedCloudManifest(ctx)
@@ -285,3 +298,5 @@ func (c *Checker) Staged() string {
 	defer c.mu.Unlock()
 	return c.staged
 }
+
+func underGoTest() bool { return flag.Lookup("test.v") != nil }

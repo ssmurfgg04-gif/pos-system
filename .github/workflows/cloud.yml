@@ -1,0 +1,58 @@
+# Cloud checks (v1.18): builds a throwaway copy of the LedgerPOS online
+# service on plain Postgres, applies the release SQL, runs the cloud tests
+# (including that one shop can never read or change another's data), then
+# rolls back and checks v1.17 comes back exactly. Also type-checks every
+# server function. Never touches the live service.
+name: Cloud checks
+
+on:
+  push:
+    paths: ["db/**", "supabase/**", ".github/workflows/cloud.yml"]
+  pull_request:
+    paths: ["db/**", "supabase/**", ".github/workflows/cloud.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generated files match their builders
+        run: |
+          python3 -I db/bootstrap/build.py
+          python3 -I db/bootstrap/build_rollback.py
+          git diff --exit-code -- db/bootstrap/10-functions.sql db/deploy-v1180-rollback.sql
+      - name: Cloud tests, rollback and re-apply
+        run: bash db/test/run.sh
+
+  functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check every server function
+        run: |
+          for f in supabase/functions/*/index.ts; do
+            echo "== $f"; deno check "$f"
+          done
+      - name: Shared tests
+        run: |
+          if ls supabase/functions/_shared/*_test.ts >/dev/null 2>&1; then deno test -A supabase/functions/_shared; fi

@@ -7,7 +7,7 @@ import (
 	"posapp/internal/printer"
 )
 
-// TestSweepBuniPacing (v1.17.2) — the result check stopped running forever:
+// TestSweepBuniPacing (v1.18) — the result check stopped running forever:
 //   - no legs → no cloud call;
 //   - a FAILED leg older than 24 hours is never asked about again;
 //   - only recent FAILED legs → at most one call a minute;

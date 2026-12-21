@@ -324,7 +324,7 @@ func (s *Service) refreshTeamProtocol(c *syncClient, now time.Time) {
 		if d.Approved && !d.Revoked && versionBefore(d.AppVersion, syncProtoMinVersion) {
 			all = "0"
 		}
-		// v1.17.2: photo-address events only once every till reads them.
+		// v1.18: photo-address events only once every till reads them.
 		if d.Approved && !d.Revoked && versionBefore(d.AppVersion, imageURLMinVersion) {
 			img = "0"
 		}

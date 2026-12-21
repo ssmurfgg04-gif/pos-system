@@ -209,7 +209,7 @@ func buniInvoiceRef(orderNumber string) string {
 	return "CDC"
 }
 
-// Buni result-check pacing (v1.17.2). The cloud was asked every 5 s for
+// Buni result-check pacing (v1.18). The cloud was asked every 5 s for
 // every PENDING and FAILED leg with no age limit, so one till made ~720
 // calls an hour all day for prompts that ended days ago.
 var (

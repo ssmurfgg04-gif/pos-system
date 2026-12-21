@@ -166,6 +166,9 @@ jobs:
 
       - name: Build the site (landing + demo + checksums; installers link to Releases)
         working-directory: frontend
+        env:
+          LEDGERPOS_RELEASE_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
+          LEDGERPOS_RELEASE_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
         run: python3 ../scripts/netlify_build.py
 
       - name: Deploy to Netlify

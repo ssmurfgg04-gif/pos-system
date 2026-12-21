@@ -159,8 +159,8 @@
 <script>
 // Public, non-secret constants: the anon key grants nothing beyond the
 // portal_login RPC (bcrypt-verified), exactly like the tills' own RPCs.
-var CLOUD = 'https://ixxiqrobcwkvyjtxdkvh.supabase.co';
-var ANON  = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml4eGlxcm9iY3drdnlqdHhka3ZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk1MTU0MDUsImV4cCI6MjEwNTA5MTQwNX0.hBO1kg4hLSHLUl5m-MCSHGCVFa4a7SRXF2uSioCV9Yk';
+var CLOUD = '__LEDGERPOS_CLOUD_URL__';
+var ANON  = '__LEDGERPOS_CLOUD_ANON_KEY__';
 
 var $ = function (id) { return document.getElementById(id) };
 var fmtMoney = function (cents, cur) {
@@ -179,6 +179,9 @@ function showErr(msg) {
 }
 
 function login(u, p, team) {
+  if (!CLOUD || CLOUD.indexOf('__') === 0 || !ANON || ANON.indexOf('__') === 0) {
+    return Promise.reject(new Error('This page has no online service set up, so it can\'t sign you in.'));
+  }
   return fetch(CLOUD + '/rest/v1/rpc/portal_login', {
     method: 'POST',
     headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + ANON, 'Content-Type': 'application/json' },

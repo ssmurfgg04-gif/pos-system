@@ -1,6 +1,6 @@
 package cloudmeta
 
-// guard.go — who may talk to the live fleet cloud (v1.17.2).
+// guard.go — who may talk to the live fleet cloud (v1.18).
 //
 // A copy built from source (version "dev", not stamped by the release
 // workflow's -ldflags "-X main.version=…") once registered itself in the
@@ -10,6 +10,8 @@ package cloudmeta
 // binary never can. Fakes (tests, e2e) use other hosts and are unaffected.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"log"
@@ -19,8 +21,12 @@ import (
 	"sync"
 )
 
-// ProjectRef identifies the production project in any URL.
-const ProjectRef = "ixxiqrobcwkvyjtxdkvh"
+// prodRefHashes holds the SHA-256 of the live LedgerPOS project's id, so the
+// source can recognise it without naming its address (v1.18).
+var prodRefHashes = []string{"c45c475f67fc4174e415fe8939b50d3896d84970429d20e215566e22da5565ee"}
+
+// ErrNotSetUp is returned when this copy has no online service.
+var ErrNotSetUp = errors.New(NotSetUpMessage)
 
 // AllowProdEnv lets a home-built copy use the live cloud on purpose.
 const AllowProdEnv = "LEDGERPOS_ALLOW_PROD_CLOUD"
@@ -51,9 +57,47 @@ func HomeBuilt() bool {
 
 func underGoTest() bool { return flag.Lookup("test.v") != nil }
 
-// IsProduction reports whether a URL or host points at the live project.
+// IsProduction reports whether a URL or host points at the live project:
+// the stamped release address, or any host whose first label hashes to the
+// live project's id.
 func IsProduction(hostOrURL string) bool {
-	return strings.Contains(strings.ToLower(hostOrURL), ProjectRef)
+	h := strings.ToLower(strings.TrimSpace(hostOrURL))
+	if h == "" {
+		return false
+	}
+	if stampedURL != "" && strings.Contains(h, strings.ToLower(hostOf(stampedURL))) {
+		return true
+	}
+	host := hostOf(h)
+	label := host
+	if i := strings.IndexByte(host, '.'); i >= 0 {
+		label = host[:i]
+	}
+	sum := sha256.Sum256([]byte(label))
+	got := hex.EncodeToString(sum[:])
+	for _, want := range prodRefHashes {
+		if got == want {
+			return true
+		}
+	}
+	return false
+}
+
+func hostOf(hostOrURL string) string {
+	h := hostOrURL
+	if i := strings.Index(h, "://"); i >= 0 {
+		h = h[i+3:]
+	}
+	if i := strings.IndexAny(h, "/?#"); i >= 0 {
+		h = h[:i]
+	}
+	if i := strings.LastIndexByte(h, '@'); i >= 0 {
+		h = h[i+1:]
+	}
+	if i := strings.IndexByte(h, ':'); i >= 0 {
+		h = h[:i]
+	}
+	return h
 }
 
 // ProductionAllowed reports whether this process may contact the live
@@ -75,6 +119,9 @@ func productionAllowed(inTest, homeBuilt bool, override string) bool {
 // Guard refuses a call to the live project from a test binary or a
 // home-built copy. Any other host passes.
 func Guard(hostOrURL string) error {
+	if strings.TrimSpace(hostOrURL) == "" {
+		return ErrNotSetUp
+	}
 	if !IsProduction(hostOrURL) || ProductionAllowed() {
 		return nil
 	}
@@ -137,6 +184,10 @@ func InstallDefaultGuard() {
 // the log file is open), so the owner of that copy knows why nothing
 // reaches the cloud.
 func AnnounceIfOff() {
+	if !Configured() {
+		log.Printf("[cloud] %s", NotSetUpMessage)
+		return
+	}
 	if IsProduction(BaseURL) && !ProductionAllowed() {
 		LogHomeBuiltOnce()
 	}

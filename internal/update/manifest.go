@@ -119,7 +119,7 @@ func FetchCloudManifest(ctx context.Context, baseURL string) (cloudManifest, err
 }
 
 // guardProduction mirrors services' guard (cloudmeta.Guard): tests and
-// home-built copies (v1.17.2) never touch the production cloud; release
+// home-built copies (v1.18) never touch the production cloud; release
 // builds always may.
 func guardProduction(host string) error {
 	return cloudmeta.Guard(host)

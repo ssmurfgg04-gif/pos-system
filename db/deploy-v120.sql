@@ -1,4 +1,4 @@
--- LedgerPOS — deploy v1.2.0 to the live fleet cloud (Supabase project ixxiqrobcwkvyjtxdkvh).
+-- LedgerPOS — deploy v1.2.0 to the live fleet cloud (Supabase project <live project id>).
 --
 -- Run ONCE in the Supabase SQL editor (or via the Management API) — it
 -- (1) applies the owner cloud sign-in RPC (db/cloud_schema_v116.sql) and
