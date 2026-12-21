@@ -1,0 +1,49 @@
+# Live check of the LedgerPOS online service (v1.18). Read-only: it calls the
+# public endpoints with a made-up till and checks each one refuses it the
+# right way. Nothing is created or changed.
+name: Cloud live check
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/cloud-smoke.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Call every public door with a made-up till
+        run: |
+          set -u
+          U=$(sed -n 's/^LEDGERPOS_RELEASE_CLOUD_URL=//p' .github/release-cloud.env)
+          K=$(sed -n 's/^LEDGERPOS_RELEASE_CLOUD_ANON_KEY=//p' .github/release-cloud.env)
+          FAKE='{"p_device_id":"smoke-test-device","p_secret_hash":"0000000000000000000000000000000000000000000000000000000000000000"}'
+          fails=0
+          check() { # name method path body want_status want_text
+            out=$(curl -s -m 30 -o /tmp/b -w '%{http_code}' -X "$2" "$U$3" -H "apikey: $K" -H "Authorization: Bearer $K" -H 'Content-Type: application/json' ${4:+-d "$4"})
+            body=$(head -c 300 /tmp/b)
+            if [ "$out" = "$5" ] && grep -q -- "$6" /tmp/b; then echo "PASS $1 ($out)"; else echo "FAIL $1: got $out $body"; fails=$((fails+1)); fi
+          }
+          check "owner checks, unknown till"  POST /rest/v1/rpc/owner_checks_status "$FAKE" 200 'device not recognized'
+          check "pull, unknown till"          POST /rest/v1/rpc/sync_pull '{"p_device_id":"smoke-test-device","p_secret_hash":"00000000000000000000000000000000","p_since_id":0}' 200 'device not recognized'
+          check "payment settings, unknown"   POST /rest/v1/rpc/payment_profile_get "$FAKE" 200 'device not recognized'
+          check "invite needs a known till"   POST /rest/v1/rpc/sync_create_invite '{"p_device_id":"smoke-test-device","p_secret_hash":"x","p_role_name":"Owner"}' 200 '"ok"'
+          check "Vault closed to the public"  POST /rest/v1/rpc/_secret_get '{"p_id":"00000000-0000-0000-0000-000000000000"}' 404 ''
+          check "payment keys closed"         POST /rest/v1/rpc/stk_route_for_team '{"p_team":"KIAMBU-MAIN"}' 404 ''
+          check "old v1.17 bodies closed"     POST /rest/v1/rpc/_v117_sync_create_invite '{"p_device_id":"a","p_secret_hash":"b","p_role_name":"Owner"}' 404 ''
+          check "tills table closed"          GET  "/rest/v1/sync_devices?select=device_id&limit=1" "" 401 ''
+          check "photos and backups"          POST /functions/v1/till-files "${FAKE%\}},\"action\":\"backup_list\"}" 403 'not approved'
+          check "M-Pesa prompt"               POST /functions/v1/buni-stkpush "$FAKE" 401 'device not recognized'
+          check "M-Pesa result, no token"     POST /functions/v1/buni-callback '{}' 401 'invalid token'
+          check "eTIMS"                       POST /functions/v1/etims "${FAKE%\}},\"action\":\"status\"}" 401 'device not recognized'
+          check "M-Pesa code check"           POST /functions/v1/mpesa-code-check "${FAKE%\}},\"action\":\"ask\"}" 401 'device not recognized'
+          for f in paystack-init paystack-charge paystack-verify paystack-webhook; do
+            check "retired $f"                POST /functions/v1/$f '{}' 410 'no longer used'
+          done
+          check "public settings still read"  GET "/rest/v1/app_config?select=key&key=eq.update_manifest_tag" "" 200 'update_manifest_tag'
+          echo "failures: $fails"
+          [ "$fails" = 0 ]
