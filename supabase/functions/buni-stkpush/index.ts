@@ -85,18 +85,29 @@ type StkRoute = {
   tuma_api_key?: string;
 };
 
+// Saves the push record (checkout id -> shop) that routes the payment
+// result back. Retried: once the customer has the prompt on their phone, a
+// failed save must not make the till ask them to pay a second time.
 async function saveMapping(row: Record<string, unknown>): Promise<boolean> {
-  const ins = await fetch(`${SB_URL}/rest/v1/buni_pushes`, {
-    method: "POST",
-    headers: {
-      apikey: SB_KEY,
-      Authorization: `Bearer ${SB_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal",
-    },
-    body: JSON.stringify(row),
-  });
-  return ins.ok;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const ins = await fetch(`${SB_URL}/rest/v1/buni_pushes`, {
+        method: "POST",
+        headers: {
+          apikey: SB_KEY,
+          Authorization: `Bearer ${SB_KEY}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify(row),
+      });
+      if (ins.ok) return true;
+    } catch {
+      // network hiccup inside the platform: try again
+    }
+    await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+  }
+  return false;
 }
 
 async function routeFor(team: string): Promise<StkRoute | null> {
@@ -191,9 +202,13 @@ Deno.serve(async (req) => {
       amount_cents: Math.round(cents),
       provider: "tuma",
     });
-    if (!saved) return json({ ok: false, error: "push mapping unavailable" }, 503);
+    // The prompt is already on the customer's phone: report it as sent even
+    // if the record could not be saved, so the till waits instead of asking
+    // the customer to pay again. The result is matched by its checkout id.
+    if (!saved) console.error(`tuma push ${res.checkoutRequestId}: mapping not saved`);
     return json({
       ok: true,
+      mapping_saved: saved,
       merchant_request_id: res.merchantRequestId,
       checkout_request_id: res.checkoutRequestId,
       customer_message: res.customerMessage,
@@ -283,12 +298,15 @@ Deno.serve(async (req) => {
     // on a project that has not run the v1.15 Tuma SQL yet
   });
   if (!saved) {
-    // Without the mapping the event can't be claimed — fail loudly so the
-    // till marks the leg FAILED and the cashier re-pushes.
-    return json({ ok: false, error: "push mapping unavailable" }, 503);
+    // v1.18: the prompt is already on the customer's phone. Answering
+    // "failed" here made the cashier push again and the customer could pay
+    // twice. Report it as sent; the result is stored by checkout id and can
+    // be matched when the record is saved on a later push or by hand.
+    console.error(`buni push ${checkoutID}: mapping not saved after retries`);
   }
   return json({
     ok: true,
+    mapping_saved: saved,
     merchant_request_id: String(pj.response.MerchantRequestID ?? ""),
     checkout_request_id: checkoutID,
     customer_message: String(pj.response.CustomerMessage ?? "").slice(0, 120),

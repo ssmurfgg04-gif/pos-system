@@ -38,14 +38,17 @@ async function deviceTeam(deviceId: string, secretHash: string): Promise<string>
 }
 
 async function keysFor(team: string): Promise<DarajaKeys | null> {
-  const r = await fetch(
-    `${SB_URL}/rest/v1/store_daraja_keys?team_code=eq.${encodeURIComponent(team)}&enabled=eq.true&select=*&limit=1`,
-    { headers: sbHeaders },
-  );
+  // v1.18: the shop's keys live in Supabase Vault; this service-only RPC
+  // hands them over decrypted.
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/daraja_keys_for_team`, {
+    method: "POST",
+    headers: sbHeaders,
+    body: JSON.stringify({ p_team: team }),
+  });
   if (!r.ok) return null;
-  const rows = await r.json().catch(() => null);
-  const k = Array.isArray(rows) ? rows[0] : null;
-  if (!k || !k.consumer_key || !k.consumer_secret || !k.initiator || !k.security_credential || !k.shortcode) return null;
+  const k = await r.json().catch(() => null);
+  if (!k || typeof k !== "object" || !k.enabled) return null;
+  if (!k.consumer_key || !k.consumer_secret || !k.initiator || !k.security_credential || !k.shortcode) return null;
   return k as DarajaKeys;
 }
 

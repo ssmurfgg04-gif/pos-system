@@ -78,7 +78,15 @@ type Device = {
 
 async function deviceFor(team: string): Promise<Device | null> {
   const r = await rows<Device>(`etims_devices?team_code=eq.${encodeURIComponent(team)}&select=*`);
-  return r[0] ?? null;
+  const d = r[0] ?? null;
+  if (!d) return null;
+  // v1.18: KRA's device key is kept in Supabase Vault; the table only holds
+  // the word "vault". Swap in the real key for this call only.
+  if (d.cmc_key === "vault") {
+    const k = await rpc<string>("etims_cmc_key_get", { p_team: team });
+    d.cmc_key = typeof k === "string" ? k : "";
+  }
+  return d;
 }
 
 function publicDevice(d: Device | null) {
@@ -111,12 +119,15 @@ async function kra(env: Env, path: string, body: unknown, d?: Pick<Device, "tin"
   }
 }
 
-async function ownerAllowed(team: string, capability: string): Promise<boolean> {
+// v1.18: connecting eTIMS always needs the owner's cloud password. Before,
+// a shop with no owner cloud login let any till connect (or swap) the KRA
+// device, which signs invoices in the owner's tax name.
+async function ownerCheck(team: string, capability: string): Promise<string> {
   const owners = await rows(`portal_accounts?team_code=eq.${encodeURIComponent(team)}&select=team_code&limit=1`);
-  if (owners.length === 0) return true; // no cloud owner yet: the till's admin gate decides (same rule as payments)
-  if (!capability) return false;
+  if (owners.length === 0) return "owner approval required: set the owner cloud password first (Settings → Team)";
+  if (!capability) return "owner approval required, confirm with the owner password";
   const ok = await rpc("owner_capability_check", { p_capability: capability, p_action: "etims_connect", p_team: team });
-  return ok !== null && ok !== false;
+  return ok !== null && ok !== false ? "" : "owner approval required, confirm with the owner password";
 }
 
 // ---- actions ---------------------------------------------------------------
@@ -129,8 +140,9 @@ async function connect(team: string, b: any) {
   if (!/^[A-Z]\d{9}[A-Z]$/.test(tin)) return json({ ok: false, error: "KRA PIN looks wrong (e.g. P051234567X)" }, 400);
   if (!/^\d{2}$/.test(bhfId)) return json({ ok: false, error: "branch ID is two digits, usually 00" }, 400);
   if (!serial) return json({ ok: false, error: "enter the OSCU device serial number from the eTIMS portal" }, 400);
-  if (!(await ownerAllowed(team, String(b.ownerCapability ?? "")))) {
-    return json({ ok: false, error: "confirm with the owner username and password to connect eTIMS" }, 403);
+  const refused = await ownerCheck(team, String(b.ownerCapability ?? ""));
+  if (refused) {
+    return json({ ok: false, error: refused, code: "owner_approval_required", ownerSetupNeeded: refused.includes("set the owner") }, 403);
   }
   const prev = await deviceFor(team);
   const r = await kra(env, "/selectInitOsdcInfo", { tin, bhfId, dvcSrlNo: serial });
@@ -147,7 +159,7 @@ async function connect(team: string, b: any) {
   const lastInvc = Math.max(0, Math.floor(Number(b.lastInvcNo ?? 0)));
   const next = Math.max(sameDevice ? prev!.next_invc_no : 1, lastInvc + 1);
   const row = {
-    team_code: team, env, tin, bhf_id: bhfId, dvc_srl_no: serial, cmc_key: String(info.cmcKey),
+    team_code: team, env, tin, bhf_id: bhfId, dvc_srl_no: serial, cmc_key: "vault",
     trade_nm: String(info.tradeNm ?? ""), bhf_nm: String(info.bhfNm ?? ""), sdc_id: String(info.sdcId ?? ""),
     mrc_no: String(info.mrcNo ?? ""), next_invc_no: next, active: true, updated_at: new Date().toISOString(),
   };
@@ -155,6 +167,13 @@ async function connect(team: string, b: any) {
     method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row),
   });
   if (!w.ok) return json({ ok: false, error: "could not save the eTIMS device" }, 503);
+  const put = await rpc("etims_cmc_key_put", { p_team: team, p_key: String(info.cmcKey) });
+  if (put !== true) {
+    await db(`etims_devices?team_code=eq.${encodeURIComponent(team)}`, {
+      method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ active: false }),
+    });
+    return json({ ok: false, error: "could not store the eTIMS key safely, try again" }, 503);
+  }
   return json({ ok: true, device: publicDevice({ ...(prev ?? {}), ...row } as Device) });
 }
 
