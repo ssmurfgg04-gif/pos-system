@@ -38,6 +38,8 @@ interface DemoInvite {
   usedAt: string
   revoked: boolean
 }
+// v1.17.2 Owner checks (demo memory only, resets on reload).
+const demoOwnerChecks: { on: boolean; username: string; setAt: string | null } = { on: false, username: '', setAt: null }
 let demoInvites: DemoInvite[] = []
 
 // ---- Retail expansion (v8/v9 server parity) ----
@@ -4002,6 +4004,37 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     audit(user.id, user.username, 'TEAM_DEVICE_APPROVED', 'settings', '', req.deviceId)
     persist()
     return { saved: true } as T
+  }
+  // v1.17.2: Owner checks row. The demo shop starts with them off; turning
+  // them on needs the signed-in owner's password (demo: any non-empty).
+  // Owner password dialog: the demo never asks (no cloud gate), but the
+  // mint endpoint answers like a real till so the dialog can be tried.
+  if (m === 'GET' && p === '/team-sync/owner-checks') {
+    requirePerm(perms, 'settings.manage')
+    const canSet = perms.includes('settings.manage') && perms.includes('users.manage')
+    return { linked: true, on: demoOwnerChecks.on, username: demoOwnerChecks.username, setAt: demoOwnerChecks.setAt, canSet } as T
+  }
+  if (m === 'POST' && p === '/team-sync/owner-checks') {
+    requirePerm(perms, 'settings.manage')
+    if (!(perms.includes('settings.manage') && perms.includes('users.manage'))) throw new ApiError(403, 'Only the shop owner can turn on owner checks.')
+    const pw = String((body as { password?: string })?.password || '')
+    if (!pw) throw new ApiError(400, 'Enter your password.')
+    demoOwnerChecks.on = true
+    demoOwnerChecks.username = user.username
+    demoOwnerChecks.setAt = nowIso()
+    audit(user.id, user.username, 'OWNER_CHECKS_ON', 'settings', '', 'owner login saved online for ' + user.username)
+    persist()
+    return { linked: true, on: true, username: user.username, setAt: demoOwnerChecks.setAt, canSet: true } as T
+  }
+  if (m === 'POST' && p === '/team-sync/owner-approval') {
+    requirePerm(perms, 'settings.manage')
+    const req = body as { username?: string; password?: string }
+    if (!req?.username || !req?.password) throw new ApiError(400, 'owner username and password are required')
+    return { owner: req.username, expiresAt: new Date(Date.now() + 30 * 60e3).toISOString(), expiresInS: 1800 } as T
+  }
+  if (m === 'GET' && p === '/team-sync/owner-approval') {
+    requirePerm(perms, 'settings.manage')
+    return { state: null } as T
   }
   if (m === 'POST' && p === '/team-sync/now') {
     requirePerm(perms, 'settings.manage')

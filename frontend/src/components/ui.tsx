@@ -597,10 +597,85 @@ export function Keypad({ onDigit, onBack, onClear }: { onDigit: (d: string) => v
 export function DialogHost() {
   const current = useDialogs((s) => s.current)
   if (!current) return null
+  if (current.kind === 'owner') return <OwnerDialogView key={current.id} req={current} />
   return <DialogView key={current.id} req={current} />
 }
 
-function DialogView({ req }: { req: DialogRequest }) {
+// v1.17.2: the shared "Owner password" dialog. Plain words, two boxes.
+function OwnerDialogView({ req }: { req: Extract<DialogRequest, { kind: 'owner' }> }) {
+  const [username, setUsername] = useState(req.initialUsername ?? '')
+  const [password, setPassword] = useState('')
+  const done = useRef(false)
+  const formId = useId()
+  const blocked = username.trim() === '' || password === ''
+  const finish = (ok: boolean) => {
+    if (done.current) return
+    done.current = true
+    useDialogs.getState().close(req.id)
+    req.resolve(ok ? { username: username.trim(), password } : null)
+  }
+  return (
+    <div
+      className="relative z-[55]"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          finish(false)
+        }
+      }}
+    >
+      <Modal
+        open
+        size="sm"
+        onClose={() => finish(false)}
+        title={req.title}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => finish(false)}>
+              {req.cancelLabel || 'Cancel'}
+            </Button>
+            <Button type="submit" form={formId} variant="primary" disabled={blocked}>
+              {req.confirmLabel || 'Continue'}
+            </Button>
+          </>
+        }
+      >
+        {req.body && <p className="text-base text-ink-muted whitespace-pre-line">{req.body}</p>}
+        {req.error && (
+          <p role="alert" className="mt-2 text-sm font-semibold text-danger-text">{req.error}</p>
+        )}
+        <form
+          id={formId}
+          className="mt-3 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!blocked) finish(true)
+          }}
+        >
+          <Field label="Owner's username">
+            <Input
+              autoFocus={!req.initialUsername}
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </Field>
+          <Field label="Owner's password">
+            <Input
+              autoFocus={!!req.initialUsername}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+        </form>
+      </Modal>
+    </div>
+  )
+}
+
+function DialogView({ req }: { req: Exclude<DialogRequest, { kind: 'owner' }> }) {
   const [value, setValue] = useState(req.kind === 'text' ? req.initial ?? '' : '')
   const done = useRef(false)
   const formId = useId()

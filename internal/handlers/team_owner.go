@@ -70,7 +70,7 @@ const OwnerApprovalCode = "owner_approval_required"
 
 const (
 	ownerApprovalPlain = "Only the shop owner can do this. Enter the owner's username and password."
-	ownerSetupPlain    = "Only the shop owner can do this. Turn on owner checks first: Settings → Team → Owner checks."
+	ownerSetupPlain    = "Only the shop owner can do this. Turn on owner checks first, in Settings → Team."
 )
 
 // ownerApprovalFailure answers 403 + code when err is the cloud's owner

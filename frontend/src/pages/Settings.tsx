@@ -34,6 +34,7 @@ import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
 import { SafaricomCheckPanel } from '../components/SafaricomCheckPanel'
 import { AddonsPanel } from '../components/AddonsPanel'
+import { OwnerChecksRow } from '../components/OwnerChecks'
 import { PrinterPanel } from '../components/PrinterPanel'
 import { centsToAmount } from '../lib/money'
 import { DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
@@ -1246,9 +1247,10 @@ function TeamSyncPanel() {
       .catch((e) => { setPinResets([]); setPinResetsError(errText(e, 'Could not load PIN reset requests')) })
   }
 
-  // ownerGuard is retired with the challenge: the cloud no longer answers
-  // 'owner approval required', device identity is the gate. Kept as a
-  // no-op-friendly helper is pointless — errors surface as toasts.
+  // v1.17.2: the cloud again answers 'owner approval required' for owner
+  // actions. lib/api.ts + lib/ownerApproval.ts handle it for every call
+  // (Owner password dialog, then one retry), so the actions here stay
+  // plain api calls; errors still surface as toasts.
   useEffect(() => {
     load()
     api.get<Role[]>('/api/v1/roles').then((rs) => {
@@ -1673,6 +1675,13 @@ function TeamSyncPanel() {
                   </tr>
                 ))}
               </Table>
+            )}
+
+            {/* v1.17.2: owner checks (owner login online on/off). */}
+            {status.source === 'cloud' && status.approved && (
+              <div className="pt-4">
+                <OwnerChecksRow />
+              </div>
             )}
 
             {/* Stores under this owner's cloud project (multi-store view). */}
