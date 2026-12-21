@@ -18,6 +18,7 @@ package services
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -66,14 +67,14 @@ func (s *Service) TeamCreateInvite(roleName string, perms []string, note string)
 		RoleName  string `json:"role_name"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	if err := rpcCall(c.base, "sync_create_invite", map[string]any{
+	if err := rpcCall(c.base, "sync_create_invite", withOwnerCapability(c, map[string]any{
 		"p_device_id":   c.device,
 		"p_secret_hash": c.secretHash,
 		"p_role_name":   roleName,
 		"p_permissions": json.RawMessage(permsJSON),
 		"p_note":        note,
 		"p_days":        7,
-	}, &res); err != nil {
+	}), &res); err != nil {
 		return out, err
 	}
 	if !res.OK {
@@ -304,26 +305,55 @@ func (s *Service) TeamJoinWithLink(link, name, pin string) (models.TeamJoinInfo,
 // login. Best-effort: offline tills simply publish on the next password
 // save. The plaintext never leaves this machine.
 func (s *Service) PortalPublishCredentials(username, password string) {
+	if err := s.portalPublish(username, password); err != nil {
+		if err != errPortalNotLinked {
+			log.Printf("[portal] publish credentials: %v", err)
+		}
+		return
+	}
+	log.Printf("[portal] owner credentials published, the website portal is live for %s", s.settings.Get("sync_team_code"))
+}
+
+// errPortalNotLinked: the owner login rides on the cloud link.
+var errPortalNotLinked = errors.New("connect this till to LedgerPOS online first (Settings → Team)")
+
+// PortalPublishCredentialsSync is the waiting version (v1.17.2, Settings →
+// Team → Owner checks): it returns the cloud's own error text, so the
+// owner sees why the login was not saved. Changing an EXISTING owner login
+// needs the owner pass (the error then matches OwnerApprovalRequired).
+func (s *Service) PortalPublishCredentialsSync(username, password string) error {
+	return s.portalPublish(username, password)
+}
+
+func (s *Service) portalPublish(username, password string) error {
 	c, ok := s.syncConfig()
 	if !ok || c.mode != "rpc" || !s.settings.GetBool("sync_approved", false) {
-		return // portal rides on the cloud link; nothing to do offline
+		return errPortalNotLinked // portal rides on the cloud link; nothing to do offline
+	}
+	if strings.TrimSpace(username) == "" || password == "" {
+		return errors.New("the owner username and password are required")
 	}
 	bh, err := hash.Password(password)
 	if err != nil {
-		return
+		return err
 	}
 	var out struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
 	}
-	if err := rpcCall(c.base, "portal_set_credentials", map[string]any{
+	if err := rpcCall(c.base, "portal_set_credentials", withOwnerCapability(c, map[string]any{
 		"p_device_id":     c.device,
 		"p_secret_hash":   c.secretHash,
 		"p_username":      username,
 		"p_password_hash": bh,
-	}, &out); err != nil || !out.OK {
-		log.Printf("[portal] publish credentials: %v", err)
-		return
+	}), &out); err != nil {
+		return fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
-	log.Printf("[portal] owner credentials published, the website portal is live for %s", s.settings.Get("sync_team_code"))
+	if !out.OK {
+		if out.Error == "" {
+			return errors.New("LedgerPOS online did not save the owner login")
+		}
+		return errors.New(out.Error)
+	}
+	return nil
 }

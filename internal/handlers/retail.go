@@ -557,7 +557,7 @@ func (h *H) TeamDeviceApprove(c *gin.Context) {
 		return
 	}
 	if err := h.svc(c).TeamApproveDevice(body.DeviceID); err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "TEAM_DEVICE_APPROVED", "settings", "",
@@ -580,7 +580,7 @@ func (h *H) TeamInviteCreate(c *gin.Context) {
 	}
 	inv, err := h.svc(c).TeamCreateInvite(body.RoleName, body.Permissions, body.Note)
 	if err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "TEAM_INVITE_CREATED", "settings", "",
@@ -601,7 +601,7 @@ func (h *H) TeamInviteRevoke(c *gin.Context) {
 		return
 	}
 	if err := h.svc(c).TeamRevokeInvite(body.ID); err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "TEAM_INVITE_REVOKED", "settings", "",
@@ -636,7 +636,7 @@ func (h *H) TeamStoreCreate(c *gin.Context) {
 	}
 	st, err := h.svc(c).TeamCreateStore(body.Name, body.Slug)
 	if err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "TEAM_STORE_CREATED", "settings", "",
@@ -657,7 +657,7 @@ func (h *H) TeamDeviceAssign(c *gin.Context) {
 		return
 	}
 	if err := h.svc(c).TeamAssignDevice(body.DeviceID, body.TeamCode); err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "TEAM_DEVICE_ASSIGNED", "settings", "",
@@ -678,7 +678,7 @@ func (h *H) TeamDeviceRemove(c *gin.Context) {
 		return
 	}
 	if err := h.svc(c).TeamRemoveDevice(body.DeviceID); err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "TEAM_DEVICE_REVOKED", "settings", "",

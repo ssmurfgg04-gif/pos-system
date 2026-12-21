@@ -499,6 +499,10 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// (v1.3.2 — cloud owner RPCs verify a HUMAN, not just a device).
 	ts.POST("/team-sync/owner-approval", h.TeamOwnerApproval)
 	ts.GET("/team-sync/owner-approval", h.TeamOwnerApprovalStatus)
+	// v1.17.2: "Owner checks" row (owner cloud login on/off; setting it
+	// also needs the owner-level check inside the handler).
+	ts.GET("/team-sync/owner-checks", h.OwnerChecksGet)
+	ts.POST("/team-sync/owner-checks", h.OwnerChecksSet)
 
 	// Stocktake + gift cards (count sessions, code redemption).
 	ct := authd.Group("", perm("suppliers.manage"))
