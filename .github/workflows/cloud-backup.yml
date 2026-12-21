@@ -1,0 +1,135 @@
+# Nightly copy of the LedgerPOS online service's data (v1.18).
+#
+# The service runs on Supabase's free plan, which keeps no backups. Every
+# night this job copies the shop data (the public schema), locks the copy
+# with a passphrase (AES-256), keeps it for 30 days as a run artifact, and
+# then proves the copy can be put back by restoring it into a scratch
+# database and counting the rows.
+#
+# One-time setup (repository owner): Settings → Secrets and variables →
+# Actions → New repository secret, twice:
+#   SUPABASE_DB_URL    the project's connection string (Supabase dashboard →
+#                      Connect → Session pooler), password included
+#   BACKUP_PASSPHRASE  a long passphrase; keep it somewhere safe as well,
+#                      a backup can't be opened without it
+# Until both exist the job fails with a message saying so.
+#
+# To open a backup: download the artifact, then
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in ledgerpos-cloud.dump.enc -out ledgerpos-cloud.dump
+#   pg_restore --no-owner --no-privileges -d <database> ledgerpos-cloud.dump
+# Payment and KRA keys live in Supabase Vault, which is locked with the
+# project's own key: they are not in this copy and would be entered again.
+name: Nightly cloud backup
+
+on:
+  schedule:
+    - cron: "30 22 * * *" # 01:30 in Nairobi
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the two secrets are set
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
+            echo "::error::SUPABASE_DB_URL and BACKUP_PASSPHRASE are not both set, so no backup was taken. See the top of this file."
+            exit 1
+          fi
+          if [ "${#PASS}" -lt 16 ]; then
+            echo "::error::BACKUP_PASSPHRASE is shorter than 16 characters. Use a longer one."
+            exit 1
+          fi
+
+      - name: Install the Postgres 17 tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Copy the shop data
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir -p out
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --compress=9 \
+            --schema=public --no-owner --no-privileges --file=out/ledgerpos-cloud.dump
+          ls -l out/ledgerpos-cloud.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list out/ledgerpos-cloud.dump | grep -c "TABLE DATA" | xargs echo "tables with data:"
+
+      - name: Lock the copy with the passphrase
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE \
+            -in out/ledgerpos-cloud.dump -out out/ledgerpos-cloud.dump.enc
+          sha256sum out/ledgerpos-cloud.dump.enc | tee out/SHA256SUMS
+          rm out/ledgerpos-cloud.dump
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ledgerpos-cloud-${{ github.run_id }}
+          path: out/
+          retention-days: 30
+          if-no-files-found: error
+
+  restore-test:
+    needs: backup
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ledgerpos-cloud-${{ github.run_id }}
+          path: in
+      - name: Open the copy
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          cd in && sha256sum -c SHA256SUMS
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE \
+            -in ledgerpos-cloud.dump.enc -out ledgerpos-cloud.dump
+      - name: Put it back into a scratch database
+        run: |
+          psql -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          create database restore_test;
+          SQL
+          psql -v ON_ERROR_STOP=1 -d restore_test <<'SQL'
+          create role anon nologin; create role authenticated nologin; create role service_role nologin;
+          drop schema public cascade;
+          create schema extensions; create extension pgcrypto with schema extensions;
+          create schema vault;
+          SQL
+          pg_restore --no-owner --no-privileges --exit-on-error -d restore_test in/ledgerpos-cloud.dump
+      - name: Count what came back
+        run: |
+          psql -v ON_ERROR_STOP=1 -d restore_test -Atc "
+            select 'shops', count(*) from public.sync_stores
+            union all select 'tills', count(*) from public.sync_devices
+            union all select 'shared changes', count(*) from public.sync_events" | tee counts.txt
+          awk -F'|' '$1=="shops" && $2<1 {print "::error::no shops in the restored copy"; bad=1} END {exit bad}' counts.txt
