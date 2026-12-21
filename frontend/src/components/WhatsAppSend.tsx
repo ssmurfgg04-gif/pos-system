@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Check, MessageCircle, Pencil } from 'lucide-react'
-import { Order } from '../lib/api'
+import { api, Order } from '../lib/api'
 import { isAndroidApp } from '../lib/androidTill'
 import { openChatInBrowser, receiptCaption, receiptPhoneDigits, shareReceiptWhatsapp } from '../lib/receipt-share'
 import { waDigits, waDisplay, waValid } from '../lib/whatsapp'
@@ -22,8 +22,16 @@ import { Button, Input } from './ui'
 
 type Stage = 'idle' | 'working' | 'done' | 'error'
 
-export function WhatsAppSend({ order, store, compact = false }: { order: Order; store: string; compact?: boolean }) {
-  const known = useMemo(() => receiptPhoneDigits(order), [order])
+// hint: a number typed for this customer earlier in the same sale (the
+// M-Pesa number or the customer details at checkout), used when the sale
+// itself carries none yet. v1.17.1: the cashier never types it twice.
+export function WhatsAppSend({ order, store, compact = false, hint = '' }: { order: Order; store: string; compact?: boolean; hint?: string }) {
+  const known = useMemo(() => {
+    const own = receiptPhoneDigits(order)
+    if (waValid(own)) return own
+    const h = waDigits(hint)
+    return waValid(h) ? h : own
+  }, [order, hint])
   const [typed, setTyped] = useState(known ? waDisplay(known) : '')
   const [editing, setEditing] = useState(!known)
   const [stage, setStage] = useState<Stage>('idle')
@@ -53,6 +61,11 @@ export function WhatsAppSend({ order, store, compact = false }: { order: Order; 
       }
       setSentTo(digits)
       setStage('done')
+      // Remember the number on the sale, so reopening this receipt (here or
+      // on another till) fills it in. Best effort: the send already worked.
+      if (order.id > 0 && digits !== receiptPhoneDigits(order)) {
+        void api.post(`/api/v1/orders/${order.id}/receipt-phone`, { phone: digits }).catch(() => {})
+      }
       if (android || r.kind === 'shared') {
         setNote('The receipt picture is in the chat. Tap Send in WhatsApp.')
       } else if (r.clipboardOk) {

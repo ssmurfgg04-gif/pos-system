@@ -34,10 +34,13 @@ function safeEqual(a: string, b: string): boolean {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
   const want = (Deno.env.get("BUNI_CALLBACK_TOKEN") ?? "").trim();
+  // v1.18: while the secret word is being changed, the previous one keeps
+  // working so results of prompts sent just before the change still land.
+  const prev = (Deno.env.get("BUNI_CALLBACK_TOKEN_PREV") ?? "").trim();
   if (!want || !SB_URL || !SB_KEY) return json({ ok: false, error: "not configured" }, 503);
   const u = new URL(req.url);
   const got = (u.searchParams.get("token") ?? req.headers.get("x-buni-callback-token") ?? "").trim();
-  if (!got || !safeEqual(got, want)) {
+  if (!got || !(safeEqual(got, want) || (prev !== "" && safeEqual(got, prev)))) {
     return json({ ok: false, error: "invalid token" }, 401);
   }
 
@@ -61,9 +64,10 @@ Deno.serve(async (req) => {
   // a fast 200 either way; claims simply never match them.
   let reference = "";
   let teamCode = "";
+  let pushedCents = -1;
   const q =
     `${SB_URL}/rest/v1/buni_pushes?checkout_request_id=eq.${encodeURIComponent(checkoutID)}` +
-    `&select=reference,team_code&limit=1`;
+    `&select=reference,team_code,amount_cents&limit=1`;
   const pr = await fetch(q, {
     headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
   });
@@ -72,6 +76,21 @@ Deno.serve(async (req) => {
     if (Array.isArray(rows) && rows[0]) {
       reference = String(rows[0].reference ?? "");
       teamCode = String(rows[0].team_code ?? "");
+      pushedCents = Number(rows[0].amount_cents ?? -1);
+    }
+  }
+
+  // v1.18: a "paid" result whose amount is not what was asked for is kept
+  // for the record but can never be claimed by a till (no shop, marked).
+  let eventType = "stk.result";
+  if (resultCode === 0 && pushedCents > 0) {
+    const items = ((cb?.CallbackMetadata as Record<string, unknown> | undefined)?.Item ?? []) as
+      Array<Record<string, unknown>>;
+    const amt = Array.isArray(items) ? items.find((i) => String(i?.Name ?? "") === "Amount") : undefined;
+    const paidCents = amt ? Math.round(Number(amt.Value) * 100) : NaN;
+    if (Number.isFinite(paidCents) && paidCents !== pushedCents) {
+      eventType = "stk.result.mismatch";
+      teamCode = "";
     }
   }
 
@@ -84,7 +103,7 @@ Deno.serve(async (req) => {
       Prefer: "return=minimal",
     },
     body: JSON.stringify({
-      event_type: "stk.result",
+      event_type: eventType,
       checkout_request_id: checkoutID,
       reference,
       team_code: teamCode,

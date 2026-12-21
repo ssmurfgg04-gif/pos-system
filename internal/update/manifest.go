@@ -14,7 +14,6 @@ package update
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -119,20 +118,9 @@ func FetchCloudManifest(ctx context.Context, baseURL string) (cloudManifest, err
 	return m, nil
 }
 
-// isGoTest reports whether we are running under `go test`.
-func isGoTest() bool { return flag.Lookup("test.v") != nil }
-
-// guardProduction mirrors services' test-safety guard: tests must never
-// touch the production cloud. Defined here (not imported) to avoid a
-// services → update dependency direction reversal.
+// guardProduction mirrors services' guard (cloudmeta.Guard): tests and
+// home-built copies (v1.18) never touch the production cloud; release
+// builds always may.
 func guardProduction(host string) error {
-	if strings.Contains(host, "ixxiqrobcwkvyjtxdkvh") && strings.Contains(host, "supabase") {
-		// Always allowed from the real binary; tests set cloudmeta.BaseURL
-		// to a fake server, so reaching the production host from a test
-		// binary means somebody forgot to stub — refuse.
-		if isGoTest() {
-			return fmt.Errorf("test refused to touch the production cloud, point cloudmeta.BaseURL at a fake server")
-		}
-	}
-	return nil
+	return cloudmeta.Guard(host)
 }

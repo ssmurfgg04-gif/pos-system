@@ -47,7 +47,7 @@ func (h *H) PaymentProfileSet(c *gin.Context) {
 	}
 	out, err := h.svc(c).PaymentProfileSet(body)
 	if err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "PAYMENT_PROFILE_SAVED", "settings", "", out.STKMode)
@@ -71,7 +71,7 @@ func (h *H) SafaricomCheckSet(c *gin.Context) {
 	}
 	out, err := h.svc(c).SafaricomCheckSet(body)
 	if err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	what := "off"

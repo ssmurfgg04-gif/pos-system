@@ -223,6 +223,24 @@ def find_go():
     )
 
 
+def cloud_ldflags():
+    """v1.18: official builds get the LedgerPOS online service stamped in.
+    The source holds no address or key; without these two variables the
+    build works offline only, which is right for anyone building it
+    themselves (they point it at their own Supabase, see README)."""
+    url = os.environ.get("LEDGERPOS_RELEASE_CLOUD_URL", "").strip()
+    key = os.environ.get("LEDGERPOS_RELEASE_CLOUD_ANON_KEY", "").strip()
+    if not url or not key:
+        if os.environ.get("LEDGERPOS_REQUIRE_RELEASE_CLOUD") == "1":
+            raise SystemExit("release build without LEDGERPOS_RELEASE_CLOUD_URL / _ANON_KEY")
+        print("note: no release cloud set, this build has no online service (offline only)")
+        return ""
+    if any(c.isspace() or c in "'\"" for c in url + key):
+        raise SystemExit("release cloud settings contain spaces or quotes")
+    return (f"-X posapp/internal/cloudmeta.stampedURL={url} "
+            f"-X posapp/internal/cloudmeta.stampedKey={key}")
+
+
 def build_exe():
     """Build the version-stamped Windows exe (picks up resource_*.syso)."""
     go = find_go()
@@ -233,7 +251,7 @@ def build_exe():
     env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
     cmd = [
         go, "build", "-trimpath",
-        "-ldflags", f"-s -w -X main.version={VERSION} -H=windowsgui",
+        "-ldflags", " ".join(x for x in (f"-s -w -X main.version={VERSION}", cloud_ldflags(), "-H=windowsgui") if x),
         "-o", os.path.abspath(EXE), ".",
     ]
     print("$ " + " ".join(cmd))

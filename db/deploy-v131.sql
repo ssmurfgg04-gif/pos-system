@@ -1,4 +1,4 @@
--- LedgerPOS — deploy v1.3.1 cloud fixes (Supabase project ixxiqrobcwkvyjtxdkvh).
+-- LedgerPOS — deploy v1.3.1 cloud fixes (Supabase project <live project id>).
 --
 -- Two targeted repairs, both idempotent (safe to re-run):
 --

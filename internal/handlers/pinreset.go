@@ -108,7 +108,7 @@ func (h *H) PinResetApprove(c *gin.Context) {
 	}
 	out, err := h.svc(c).ApprovePinReset(body.RequestID, body.NewPin)
 	if err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.ok(c, out)

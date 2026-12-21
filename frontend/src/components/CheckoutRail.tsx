@@ -718,6 +718,7 @@ export function CheckoutRail({
           branding={branding}
           onClose={() => setReceiptOpen(false)}
           justPaid
+          phoneHint={normalizedPhone || phone}
         />
       </>
     )
@@ -1557,7 +1558,7 @@ function PaymentPanel({
             </div>
           </div>
         )}
-        {paid && <WhatsAppSend order={order} store={branding.store_name || 'Store'} compact />}
+        {paid && <WhatsAppSend order={order} store={branding.store_name || 'Store'} compact hint={localPhone} />}
 
         {/* Void (pending orders only) */}
         {!paid && voiding && (

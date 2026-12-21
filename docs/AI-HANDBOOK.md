@@ -27,7 +27,7 @@ note in README).
    quotes, held sales… Users and PINs are LOCAL ONLY, they never sync.
    Anything that must "appear on the other till" is a sync event, not a
    table you forgot.
-2. **Cloud sync fabric** (Supabase Postgres, project ixxiqrobcwkvyjtxdkvh):
+2. **Cloud sync fabric** (Supabase Postgres, project <live project id>):
    `sync_events` partitioned by team_code. Identity is (device_id,
    secret_hash) validated by SECURITY DEFINER RPCs on EVERY call. Anon
    reads only sync_stores + sync_bootstrap + app_config (OTA manifest).

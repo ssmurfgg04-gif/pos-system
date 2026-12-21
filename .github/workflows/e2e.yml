@@ -44,7 +44,10 @@ jobs:
           node-version: "24"
 
       - name: Block production cloud
-        run: echo "0.0.0.0 ixxiqrobcwkvyjtxdkvh.supabase.co" | sudo tee -a /etc/hosts
+        # v1.18: the address comes from .github/release-cloud.env, not the code.
+        run: |
+          host=$(sed -n 's/^LEDGERPOS_RELEASE_CLOUD_URL=//p' .github/release-cloud.env | sed -E 's#^https?://##; s#[/:].*##')
+          if [ -n "$host" ]; then echo "0.0.0.0 $host" | sudo tee -a /etc/hosts >/dev/null; echo "blocked the live cloud"; fi
 
       - name: Build frontend
         working-directory: frontend

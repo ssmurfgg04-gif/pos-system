@@ -23,7 +23,7 @@ func (h *H) EtimsConnect(c *gin.Context) {
 	}
 	dev, err := h.svc(c).EtimsConnect(in)
 	if err != nil {
-		h.fail(c, 422, err.Error())
+		h.failOwnerAware(c, 422, err)
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "ETIMS_CONNECTED", "settings", "", in.Env+" "+in.Tin+"/"+in.BhfID)

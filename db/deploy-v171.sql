@@ -1,5 +1,5 @@
 -- LedgerPOS — deploy v1.7.1 internal-helper lockdown
--- (Supabase project ixxiqrobcwkvyjtxdkvh). Applied live 2026-11-14 as
+-- (Supabase project <live project id>). Applied live 2026-11-14 as
 -- migration `v171_lock_internal_helpers`; this file keeps the repo in step
 -- so a rebuild from db/ reproduces the same grants.
 --

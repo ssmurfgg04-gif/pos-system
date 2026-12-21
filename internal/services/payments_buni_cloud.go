@@ -209,10 +209,32 @@ func buniInvoiceRef(orderNumber string) string {
 	return "CDC"
 }
 
+// Buni result-check pacing (v1.18). The cloud was asked every 5 s for
+// every PENDING and FAILED leg with no age limit, so one till made ~720
+// calls an hour all day for prompts that ended days ago.
+var (
+	// buniFailedRecoveryWindow: a FAILED leg is still asked about for this
+	// long (a late PIN can still land money after the till gave up).
+	buniFailedRecoveryWindow = 24 * time.Hour
+	// buniFailedOnlyInterval: when only recent FAILED legs remain (nothing
+	// PENDING), the cloud is asked at most this often.
+	buniFailedOnlyInterval = 60 * time.Second
+)
+
 // SweepBuni claims verified Buni callback events for this till's pending
 // AND recently-failed Buni legs (late-PIN recovery), then times out pushes
 // whose callback never arrived. Called from the Sweeper tick.
+//
+// Pacing: the cloud is called every tick only while a PENDING leg exists.
+// FAILED legs count only when created in the last 24 hours, and when they
+// are all that is left the cloud is called at most once a minute. No legs,
+// no call. Ages are decided in Go (parseStamp/normTime), never by comparing
+// time strings in SQL (mixed formats, see hasUnfinishedWorkAt).
 func (s *Service) SweepBuni() {
+	s.sweepBuniAt(time.Now())
+}
+
+func (s *Service) sweepBuniAt(now time.Time) {
 	if !s.buniUsable() {
 		return
 	}
@@ -221,28 +243,60 @@ func (s *Service) SweepBuni() {
 		checkoutID string
 		created    string
 	}
-	rows, err := s.db.Query(`SELECT id, checkout_request_id, created_at FROM payments
+	scan := func(status string) []leg {
+		rows, err := s.db.Query(s.db.Rebind(`SELECT id, checkout_request_id, COALESCE(created_at,'') FROM payments
                 WHERE method = 'mpesa' AND checkout_request_id LIKE ?
-                  AND status IN ('PENDING','FAILED')
-                ORDER BY id DESC LIMIT 100`, mpesa.BuniCheckoutPrefix+"%")
-	if err != nil {
-		return
+                  AND status = ?
+                ORDER BY id DESC LIMIT 100`), mpesa.BuniCheckoutPrefix+"%", status)
+		if err != nil {
+			return nil
+		}
+		defer rows.Close()
+		var out []leg
+		for rows.Next() {
+			var l leg
+			if err := rows.Scan(&l.id, &l.checkoutID, &l.created); err == nil {
+				out = append(out, l)
+			}
+		}
+		return out
 	}
-	var legs []leg
-	for rows.Next() {
-		var l leg
-		if err := rows.Scan(&l.id, &l.checkoutID, &l.created); err == nil {
-			legs = append(legs, l)
+	pendingLegs := scan("PENDING")
+	var recentFailed []leg
+	for _, l := range scan("FAILED") {
+		t, err := time.Parse(time.RFC3339, normTime(l.created))
+		if err != nil {
+			continue // unreadable age: never asked about forever
+		}
+		if now.Sub(t) < buniFailedRecoveryWindow && t.Sub(now) < time.Hour { // clock skew guard
+			recentFailed = append(recentFailed, l)
 		}
 	}
-	rows.Close()
-	if len(legs) == 0 {
-		return
+	if len(pendingLegs) == 0 {
+		if len(recentFailed) == 0 {
+			return
+		}
+		s.buniSweepMu.Lock()
+		due := s.buniFailedOnlyAt.IsZero() || now.Sub(s.buniFailedOnlyAt) >= buniFailedOnlyInterval || now.Before(s.buniFailedOnlyAt)
+		if due {
+			s.buniFailedOnlyAt = now
+		}
+		s.buniSweepMu.Unlock()
+		if !due {
+			return
+		}
+	} else {
+		// A live prompt resets the slow lane, so the minute starts again
+		// once it settles.
+		s.buniSweepMu.Lock()
+		s.buniFailedOnlyAt = time.Time{}
+		s.buniSweepMu.Unlock()
 	}
+	legs := append(pendingLegs, recentFailed...)
 
 	// Late-money timeout backstop: a push older than 3 minutes with no
 	// callback fails (the order stays PENDING for manual receipt / retry).
-	for _, l := range legs {
+	for _, l := range pendingLegs {
 		if t, ok := parseStamp(l.created); ok && s.stkLegExpired(t) {
 			s.db.Exec(s.db.Rebind(`UPDATE payments SET status = 'FAILED', result_desc = 'STK timeout (no Buni callback)' WHERE id = ? AND status = 'PENDING'`), l.id)
 		}

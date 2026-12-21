@@ -23,15 +23,16 @@ import (
 )
 
 type fakeSupabase struct {
-	mu       sync.Mutex
-	srv      *httptest.Server
-	selfURL  string
-	device   map[string]string // device_id -> secret_hash (registered)
-	approved map[string]bool
-	events   []map[string]any
-	nextID   int64
-	stores   []map[string]any  // multi-store registry (nil = legacy single-store)
-	assigned map[string]string // device_id -> team_code ("sync_register" answer)
+	mu          sync.Mutex
+	srv         *httptest.Server
+	selfURL     string
+	device      map[string]string // device_id -> secret_hash (registered)
+	approved    map[string]bool
+	events      []map[string]any
+	nextID      int64
+	stores      []map[string]any  // multi-store cloud (nil = single store): sync_register answers pending until assigned
+	storesReads int               // reads of the locked sync_stores table (must stay 0)
+	assigned    map[string]string // device_id -> team_code ("sync_register" answer)
 
 	// v1.3.4 regression surface: team joins, portal credentials, owner
 	// capability, device approve (un-revoke) and the roster.
@@ -77,21 +78,15 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 		}})
 	})
 
-	// GET /rest/v1/sync_stores — multi-store registry (404 when absent,
-	// which exercises the legacy bootstrap fallback path).
+	// GET /rest/v1/sync_stores — the cloud locked this table in v1.9
+	// (anon reads answer "permission denied"). v1.18 tills never read it;
+	// storesReads lets tests prove that.
 	mux.HandleFunc("/rest/v1/sync_stores", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		defer f.mu.Unlock()
-		if r.Header.Get("apikey") == "" {
-			w.WriteHeader(401)
-			return
-		}
-		if f.stores == nil {
-			w.WriteHeader(404)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(f.stores)
+		f.storesReads++
+		f.mu.Unlock()
+		w.WriteHeader(401)
+		w.Write([]byte(`{"code":"42501","message":"permission denied for table sync_stores"}`))
 	})
 
 	// POST /rest/v1/rpc/sync_register
@@ -652,9 +647,9 @@ func TestMultiStorePendingThenAssigned(t *testing.T) {
 	cloudBaseURL = fake.srv.URL
 	t.Cleanup(func() { cloudBaseURL = oldURL })
 
-	// The cloud registry answers with TWO stores: a fresh till must NOT
-	// guess. It registers as pending and sync stays inert until the
-	// owner assigns it to a store.
+	// The cloud has TWO stores: a fresh till must NOT guess. It starts
+	// from the bootstrap row, the cloud's register answer says pending,
+	// and sync stays inert until the owner assigns it to a store.
 	fake.mu.Lock()
 	fake.stores = []map[string]any{
 		map[string]any{"slug": "main", "name": "Main Store", "team_code": "TEST-TEAM", "auto_approve": true},
@@ -666,9 +661,6 @@ func TestMultiStorePendingThenAssigned(t *testing.T) {
 	c, ok := s.syncConfig()
 	if !ok {
 		t.Fatal("multi-store cloud should still resolve a client (for registration)")
-	}
-	if c.team != "" {
-		t.Fatalf("fresh till in multi-store cloud must have no team yet, got %q", c.team)
 	}
 	if err := c.heartbeat(s, "test"); err == nil {
 		t.Fatal("pending registration should report waiting-for-assignment")
@@ -705,5 +697,33 @@ func TestMultiStorePendingThenAssigned(t *testing.T) {
 	pushed, err := c.push(s)
 	if err != nil || pushed != 1 {
 		t.Fatalf("push after assignment: %d %v", pushed, err)
+	}
+	fake.mu.Lock()
+	reads := fake.storesReads
+	fake.mu.Unlock()
+	if reads != 0 {
+		t.Fatalf("the locked shop list was read %d time(s), want 0", reads)
+	}
+}
+
+// TestNoLockedShopListRead (v1.18) — a fresh till resolves its cloud link
+// from the bootstrap row without ever reading the locked sync_stores table
+// (the old code read it first on every start and logged permission denied).
+func TestNoLockedShopListRead(t *testing.T) {
+	fake := newFakeSupabase(t)
+	oldURL := cloudBaseURL
+	cloudBaseURL = fake.srv.URL
+	t.Cleanup(func() { cloudBaseURL = oldURL })
+
+	s := newSyncTestService(t)
+	bs := s.resolveCloudStore()
+	if bs == nil || bs.TeamCode != "TEST-TEAM" {
+		t.Fatalf("fresh till must start from the bootstrap row: %+v", bs)
+	}
+	fake.mu.Lock()
+	reads := fake.storesReads
+	fake.mu.Unlock()
+	if reads != 0 {
+		t.Fatalf("sync_stores read %d time(s), want 0", reads)
 	}
 }

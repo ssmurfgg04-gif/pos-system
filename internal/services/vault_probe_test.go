@@ -105,11 +105,6 @@ func newVaultCloud(t *testing.T) *vaultCloud {
 		json.NewEncoder(w).Encode(rows)
 	})
 
-	// GET /rest/v1/sync_stores — 404: legacy single-store deployments.
-	mux.HandleFunc("/rest/v1/sync_stores", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(404)
-	})
-
 	// GET /rest/v1/sync_bootstrap — single active store.
 	mux.HandleFunc("/rest/v1/sync_bootstrap", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("apikey") == "" {
@@ -1316,7 +1311,8 @@ func TestVaultProbeMalformedResponses(t *testing.T) {
 
 // Guard: the fake cloud must never accidentally hit the production host.
 func TestAgent3GuardProductionStillArmed(t *testing.T) {
-	if err := guardProduction(cloudmeta.ProjectURL); err == nil {
+	t.Cleanup(cloudmeta.MarkProductionForTest("zzlivelikeprojectzz"))
+	if err := guardProduction("https://zzlivelikeprojectzz.supabase.co"); err == nil {
 		t.Fatal("guardProduction must refuse the production ref under go test")
 	}
 	if err := guardProduction("http://127.0.0.1:1"); err != nil {

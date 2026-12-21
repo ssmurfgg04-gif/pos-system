@@ -327,6 +327,7 @@ const DEMO_SETTINGS: Record<string, string> = {
   offsite_secret_key: '',
   offsite_prefix: '',
   offsite_keep: '14',
+  offsite_cloud_enabled: 'true',
   offsite_passphrase: '',
   onboarding_done: 'true',
   update_channel: 'stable',

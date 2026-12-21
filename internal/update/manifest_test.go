@@ -107,7 +107,8 @@ func TestCheckCloudManifestServerError(t *testing.T) {
 }
 
 func TestCheckCloudManifestRefusesProductionInTests(t *testing.T) {
-	if _, err := CheckCloudManifest(context.Background(), cloudmeta.ProjectURL); err == nil {
+	t.Cleanup(cloudmeta.MarkProductionForTest("zzlivelikeprojectzz"))
+	if _, err := CheckCloudManifest(context.Background(), "https://zzlivelikeprojectzz.supabase.co"); err == nil {
 		t.Fatalf("tests must never fetch the production manifest")
 	}
 }

@@ -83,12 +83,39 @@ def find_go_winres():
     return os.path.join(gobin, _name)
 
 
+def cloud_ldflags():
+    """v1.18: official builds get the LedgerPOS online service stamped in.
+    The source holds no address or key; without these two variables the
+    build works offline only, which is right for anyone building it
+    themselves (they point it at their own Supabase, see README)."""
+    url = os.environ.get("LEDGERPOS_RELEASE_CLOUD_URL", "").strip()
+    key = os.environ.get("LEDGERPOS_RELEASE_CLOUD_ANON_KEY", "").strip()
+    if not url or not key:
+        if os.environ.get("LEDGERPOS_REQUIRE_RELEASE_CLOUD") == "1":
+            raise SystemExit("release build without LEDGERPOS_RELEASE_CLOUD_URL / _ANON_KEY")
+        print("note: no release cloud set, this build has no online service (offline only)")
+        return ""
+    if any(c.isspace() or c in "'\"" for c in url + key):
+        raise SystemExit("release cloud settings contain spaces or quotes")
+    return (f"-X posapp/internal/cloudmeta.stampedURL={url} "
+            f"-X posapp/internal/cloudmeta.stampedKey={key}")
+
+
 def go_build(goos, goarch, out, extra_ldflags=""):
     ld = f"-s -w -X main.version={VERSION}"
+    cl = cloud_ldflags()
+    if cl:
+        ld += " " + cl
     if extra_ldflags:
         ld += " " + extra_ldflags
     env = dict(GOENV, GOOS=goos, GOARCH=goarch, CGO_ENABLED="0")
     run(["go", "build", "-trimpath", "-ldflags", ld, "-o", out, "."], env=env)
+    if cl:
+        # v1.18: prove the online service really went into this build.
+        url = os.environ["LEDGERPOS_RELEASE_CLOUD_URL"].strip().encode()
+        with open(out, "rb") as f:
+            if url not in f.read():
+                raise SystemExit(f"{out}: the release cloud address is missing from the build")
 
 
 def zip_dir(src_dir, arc_root, dest):

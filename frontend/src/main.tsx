@@ -5,6 +5,8 @@ import { App } from './App'
 import { ToastHost, DialogHost, ErrorBoundary } from './components/ui'
 import { CustomerDisplay } from './pages/CustomerDisplay'
 import { stripBase } from './lib/router'
+// v1.18: registers the Owner password dialog for owner-only actions.
+import './lib/ownerApproval'
 
 // The customer-facing screen is a standalone surface: no login, no API, no
 // app shell. It only renders what the till window broadcasts to it.

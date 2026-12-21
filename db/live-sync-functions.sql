@@ -1,4 +1,4 @@
--- Live definitions of the sync RPCs on project ixxiqrobcwkvyjtxdkvh, as
+-- Live definitions of the sync RPCs on project <live project id>, as
 -- returned by pg_get_functiondef on 2026-12-07 (before v1.13.1).
 -- Versioned here so later changes can be diffed against what is deployed.
 -- Grants (live): EXECUTE to postgres, anon, authenticated, service_role.

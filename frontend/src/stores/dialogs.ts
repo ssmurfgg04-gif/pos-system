@@ -25,9 +25,26 @@ export interface TextOptions {
   initial?: string
 }
 
+/** v1.18: the shared "Owner password" dialog (username + password). */
+export interface OwnerLoginOptions {
+  title: string
+  body?: string
+  /** Shown in red above the fields (e.g. the cloud's "not recognized"). */
+  error?: string
+  initialUsername?: string
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+export interface OwnerLogin {
+  username: string
+  password: string
+}
+
 export type DialogRequest =
   | ({ kind: 'confirm'; id: number; resolve: (ok: boolean) => void } & ConfirmOptions)
   | ({ kind: 'text'; id: number; resolve: (value: string | null) => void } & TextOptions)
+  | ({ kind: 'owner'; id: number; resolve: (value: OwnerLogin | null) => void } & OwnerLoginOptions)
 
 interface DialogState {
   current: DialogRequest | null
@@ -63,5 +80,12 @@ export function askConfirm(opts: ConfirmOptions): Promise<boolean> {
 export function askText(opts: TextOptions): Promise<string | null> {
   return new Promise((resolve) => {
     useDialogs.getState().open({ ...opts, kind: 'text', id: seq++, resolve })
+  })
+}
+
+/** Ask for the owner's username and password (null = cancelled). */
+export function askOwnerLogin(opts: OwnerLoginOptions): Promise<OwnerLogin | null> {
+  return new Promise((resolve) => {
+    useDialogs.getState().open({ ...opts, kind: 'owner', id: seq++, resolve })
   })
 }

@@ -319,13 +319,18 @@ func (s *Service) refreshTeamProtocol(c *syncClient, now time.Time) {
 		return // keep the last answer
 	}
 	s.rosterCheckedAt = now
-	all := "1"
+	all, img := "1", "1"
 	for _, d := range devs {
 		if d.Approved && !d.Revoked && versionBefore(d.AppVersion, syncProtoMinVersion) {
 			all = "0"
 		}
+		// v1.18: photo-address events only once every till reads them.
+		if d.Approved && !d.Revoked && versionBefore(d.AppVersion, imageURLMinVersion) {
+			img = "0"
+		}
 	}
 	s.settings.Set(teamV34Key, all)
+	s.settings.Set(teamImageURLKey, img)
 }
 
 // versionBefore compares dotted release versions ("v1.12.2" < "1.13.0").

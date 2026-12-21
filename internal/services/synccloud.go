@@ -14,7 +14,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,24 +27,16 @@ import (
 // Public, non-secret constants. The anon key is designed to ship in
 // clients; it grants nothing beyond what RLS policies allow (which is:
 // read the bootstrap row, call the device-authenticated RPCs).
-const (
+// v1.18: both are empty in copies built from source (see cloudmeta).
+var (
 	cloudProjectURL = cloudmeta.ProjectURL
 	cloudAnonKey    = cloudmeta.AnonKey
-
-	bootstrapRefresh = 6 * time.Hour
 )
+
+const bootstrapRefresh = 6 * time.Hour
 
 type cloudBootstrap struct {
 	ProjectURL  string `json:"project_url"`
-	TeamCode    string `json:"team_code"`
-	AutoApprove bool   `json:"auto_approve"`
-}
-
-// cloudStore is one row of the sync_stores registry — the multi-store
-// umbrella. Each store owns exactly one team_code (the sync partition).
-type cloudStore struct {
-	Slug        string `json:"slug"`
-	Name        string `json:"name"`
 	TeamCode    string `json:"team_code"`
 	AutoApprove bool   `json:"auto_approve"`
 }
@@ -93,25 +84,24 @@ func (s *Service) ensureCloudBootstrap() *cloudBootstrap {
 	return bs
 }
 
-// resolveCloudStore decides which team this till belongs to, from the
-// cloud's own registry (never from the client):
-//   - exactly one active store → join it (zero-config, unchanged behaviour);
-//   - several stores → the till's previously assigned team still wins (if
-//     the registry still contains it); a fresh till gets TeamCode ""
-//     (pending) and learns its fate from sync_register;
-//   - registry unreachable → legacy sync_bootstrap row 1 (single-store
-//     deployments predating the registry, and offline tolerance upstream).
+// resolveCloudStore decides which team this till belongs to. Membership is
+// the cloud's decision (sync_devices, returned by sync_register), never the
+// client's:
+//   - a till the cloud approved into a team keeps that team;
+//   - any other till starts from the sync_bootstrap row (the founding
+//     store); its sync_register answer then says pending/approved and which
+//     store it really belongs to.
 //
-// The project URL always comes from the cloud's own answer (the bootstrap
-// row carries its project_url; the registry is read from the constant) so
-// tests can point the client at a fake cloud.
+// v1.18: the store registry (/rest/v1/sync_stores) is no longer read. The
+// cloud locked that table in v1.9, so the read failed on every start (35
+// "permission denied" errors a day) and the till fell back to the bootstrap
+// row anyway.
+//
+// The project URL comes from the bootstrap row's own answer, so tests can
+// point the client at a fake cloud.
 func (s *Service) resolveCloudStore() *cloudBootstrap {
-	// v1.9: membership is the cloud's decision (sync_devices, returned by
-	// sync_register), never the registry's. A till the cloud has approved
-	// into a team keeps that team on every refresh — otherwise a till of a
-	// second business would be flipped back to the founding store's team
-	// by the legacy single-store fallback below.
-	if team := s.settings.Get("sync_team_code"); team != "" && s.settings.GetBool("sync_approved", false) {
+	team := s.settings.Get("sync_team_code")
+	if team != "" && s.settings.GetBool("sync_approved", false) {
 		projectURL := strings.TrimRight(cloudBaseURL, "/")
 		if bs, err := fetchBootstrap(); err == nil && bs.ProjectURL != "" {
 			projectURL = strings.TrimRight(bs.ProjectURL, "/")
@@ -119,34 +109,15 @@ func (s *Service) resolveCloudStore() *cloudBootstrap {
 		return &cloudBootstrap{ProjectURL: projectURL, TeamCode: team,
 			AutoApprove: s.settings.GetBool("sync_auto_approve", false)}
 	}
-	stores, serr := fetchStores()
-	// cloudBaseURL is the host the registry was read from (the constant in
-	// production, the fake server in tests) — never point the sync client
-	// anywhere else when the registry answered.
-	projectURL := strings.TrimRight(cloudBaseURL, "/")
-	if serr != nil || len(stores) == 0 {
-		if bs, err2 := fetchBootstrap(); err2 == nil {
-			projectURL = bs.ProjectURL
-			stores = []cloudStore{{Slug: "main", Name: "Main Store",
-				TeamCode: bs.TeamCode, AutoApprove: bs.AutoApprove}}
-		}
-	}
-	if len(stores) == 0 {
+	bs, err := fetchBootstrap()
+	if err != nil || bs == nil {
 		return nil
 	}
-	if len(stores) == 1 {
-		return &cloudBootstrap{ProjectURL: projectURL,
-			TeamCode: stores[0].TeamCode, AutoApprove: stores[0].AutoApprove}
+	projectURL := strings.TrimRight(bs.ProjectURL, "/")
+	if projectURL == "" {
+		projectURL = strings.TrimRight(cloudBaseURL, "/")
 	}
-	// Several stores: a previously assigned till keeps its team; everyone
-	// else registers pending and is assigned by the owner.
-	team := s.settings.Get("sync_team_code")
-	for _, st := range stores {
-		if team != "" && st.TeamCode == team {
-			return &cloudBootstrap{ProjectURL: projectURL, TeamCode: team, AutoApprove: st.AutoApprove}
-		}
-	}
-	return &cloudBootstrap{ProjectURL: projectURL, TeamCode: "", AutoApprove: false}
+	return &cloudBootstrap{ProjectURL: projectURL, TeamCode: bs.TeamCode, AutoApprove: bs.AutoApprove}
 }
 
 func (s *Service) cachedBootstrap() *cloudBootstrap {
@@ -175,17 +146,12 @@ var cloudBaseURL = cloudmeta.BaseURL
 // ShopPool starts a REAL sync loop — 28 test devices once registered
 // themselves against production before this guard existed. Tests that
 // exercise sync must point cloudBaseURL at a fake server.
-const cloudProjectRef = "ixxiqrobcwkvyjtxdkvh"
-
-func underGoTest() bool {
-	return flag.Lookup("test.v") != nil
-}
-
+//
+// v1.18: the same refusal covers home-built copies (version "dev" or
+// empty, not stamped by the release workflow) unless
+// LEDGERPOS_ALLOW_PROD_CLOUD=1, see cloudmeta.Guard.
 func guardProduction(host string) error {
-	if underGoTest() && strings.Contains(host, cloudProjectRef) {
-		return fmt.Errorf("test refused to touch the production cloud, point cloudBaseURL at a fake server")
-	}
-	return nil
+	return cloudmeta.Guard(host)
 }
 
 func fetchBootstrap() (*cloudBootstrap, error) {
@@ -220,40 +186,6 @@ func fetchBootstrap() (*cloudBootstrap, error) {
 		return nil, fmt.Errorf("bootstrap: no row")
 	}
 	return &rows[0], nil
-}
-
-// fetchStores reads the cloud's active store registry with the public anon
-// key (RLS exposes exactly the active rows — no secrets, no device data).
-func fetchStores() ([]cloudStore, error) {
-	if err := guardProduction(cloudBaseURL); err != nil {
-		return nil, err
-	}
-	q := url.Values{}
-	q.Set("active", "eq.true")
-	q.Set("select", "slug,name,team_code,auto_approve")
-	q.Set("order", "id")
-	base := strings.TrimRight(cloudBaseURL, "/")
-	req, err := http.NewRequest("GET", base+"/rest/v1/sync_stores?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("apikey", cloudAnonKey)
-	req.Header.Set("Authorization", "Bearer "+cloudAnonKey)
-	hc := &http.Client{Timeout: syncHTTPTimeout}
-	resp, err := hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		io.Copy(io.Discard, resp.Body)
-		return nil, fmt.Errorf("stores: status %d", resp.StatusCode)
-	}
-	var rows []cloudStore
-	if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
-		return nil, err
-	}
-	return rows, nil
 }
 
 // deviceSecret returns this till's stable random secret (generated once,
@@ -301,4 +233,12 @@ func rpcCall(base, fn string, args map[string]any, out any) error {
 		return nil
 	}
 	return json.Unmarshal(raw, out)
+}
+
+// ReloadCloud picks up the online service after cloudmeta.Reload (a .env
+// next to the database can point a self-built copy at its own Supabase).
+func ReloadCloud() {
+	cloudProjectURL = cloudmeta.ProjectURL
+	cloudAnonKey = cloudmeta.AnonKey
+	cloudBaseURL = cloudmeta.BaseURL
 }

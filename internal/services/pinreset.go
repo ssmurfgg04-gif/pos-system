@@ -214,12 +214,12 @@ func (s *Service) ApprovePinReset(requestID int64, newPin string) (PinResetAppro
 		LANAddr       string `json:"lanAddr"`
 		ExpiresMinute int    `json:"expiresMinutes"`
 	}
-	if err := rpcCall(c.base, "sync_approve_pin_reset", map[string]any{
+	if err := rpcCall(c.base, "sync_approve_pin_reset", withOwnerCapability(c, map[string]any{
 		"p_device_id":   c.device,
 		"p_secret_hash": c.secretHash,
 		"p_request_id":  requestID,
 		"p_new_pin":     newPin,
-	}, &res); err != nil {
+	}), &res); err != nil {
 		return out, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
 	}
 	if !res.OK {

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"posapp/internal/cloudmeta"
 )
 
 // BuniCloud is the KCB Buni M-Pesa Express provider, fronted by the
@@ -112,6 +114,9 @@ func (b *BuniCloud) InitiateSTK(ctx context.Context, req STKRequest) (STKRespons
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
+		return STKResponse{}, err
+	}
+	if err := cloudmeta.Guard(b.EdgeFunctionBase); err != nil {
 		return STKResponse{}, err
 	}
 	url := b.EdgeFunctionBase + "/functions/v1/buni-stkpush"

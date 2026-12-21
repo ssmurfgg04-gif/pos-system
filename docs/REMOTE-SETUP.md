@@ -6,7 +6,7 @@ starts syncing. No join codes, no keys to type, nothing to copy-paste.
 
 ## One-time cloud facts (already deployed)
 
-- Project: `https://ixxiqrobcwkvyjtxdkvh.supabase.co` (ledgerpos-backups)
+- Project: `<the LedgerPOS live project URL>` (ledgerpos-backups)
 - Team code: `KIAMBU-MAIN`
 - Bootstrap row `sync_bootstrap#1` is public-read: project URL + team code +
   auto-approve. That is ALL a new till needs.

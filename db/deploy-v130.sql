@@ -1,4 +1,4 @@
--- LedgerPOS — deploy v1.3.0 to the live fleet cloud (Supabase project ixxiqrobcwkvyjtxdkvh).
+-- LedgerPOS — deploy v1.3.0 to the live fleet cloud (Supabase project <live project id>).
 --
 -- Run ONCE in the Supabase SQL editor (or via the Management API) — it
 -- (1) applies the v1.3.0 cloud RPCs (db/cloud_schema_v117.sql): the
@@ -391,7 +391,7 @@ select public.upsert_app_config('update_manifest_assets', '[
 -- Verify (run these AFTER the deploy):
 --   select key, left(value, 80) from app_config where key like 'update_manifest_%';
 --   -- the EXACT read tills perform (anon PostgREST):
---   --   curl "https://ixxiqrobcwkvyjtxdkvh.supabase.co/rest/v1/app_config?select=key,value&key=update_manifest_tag" -H "apikey: <anon>"
+--   --   curl "<the LedgerPOS live project URL>/rest/v1/app_config?select=key,value&key=update_manifest_tag" -H "apikey: <anon>"
 --   -- expect: update_manifest_tag = v1.3.0
 --   -- paystack secret must stay hidden from the same anon read.
 -- =====================================================================

@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"posapp/internal/offsite"
 	"posapp/internal/services"
 )
 
@@ -280,12 +281,41 @@ func (h *H) AutoApplyTick(ctx context.Context) {
 
 // OffsiteStatus (settings.manage) — encrypted-upload worker state.
 func (h *H) OffsiteStatus(c *gin.Context) {
-	if h.Offsite == nil {
-		h.ok(c, gin.H{"enabled": false, "pending": 0, "lastOk": "", "lastError": "", "lastAt": ""})
+	w := h.offsiteWorker(c)
+	if w == nil {
+		h.ok(c, gin.H{"enabled": false, "mode": "", "pending": 0, "lastOk": "", "lastError": "", "lastAt": "", "hasKey": false})
 		return
 	}
-	enabled, pending, lastOk, lastErr, lastAt := h.Offsite.Status()
-	h.ok(c, gin.H{"enabled": enabled, "pending": pending, "lastOk": lastOk, "lastError": lastErr, "lastAt": lastAt})
+	enabled, pending, lastOk, lastErr, lastAt := w.Status()
+	h.ok(c, gin.H{"enabled": enabled, "mode": w.Mode(), "pending": pending, "lastOk": lastOk, "lastError": lastErr, "lastAt": lastAt,
+		"hasKey": h.settings(c).Get(offsite.PassphraseKey) != ""})
+}
+
+// offsiteWorker is this request's shop uploader (falls back to the
+// default shop's worker wired at start).
+func (h *H) offsiteWorker(c *gin.Context) *offsite.Worker {
+	if h.Shops != nil {
+		if sid := h.shopID(c); sid != "" {
+			if w, err := h.Shops.Uploader(sid); err == nil && w != nil {
+				return w
+			}
+		}
+	}
+	return h.Offsite
+}
+
+// OffsiteKey (settings.manage + owner-level) — v1.18: shows the backup
+// key that locks every off-till copy, so the owner can keep it somewhere
+// safe. Without it a copy saved online cannot be opened on a new till.
+func (h *H) OffsiteKey(c *gin.Context) {
+	p := h.principal(c)
+	if _, isOwner := userIsOwnerLevel(h.db(c), p.ID); !isOwner {
+		h.fail(c, 403, "Only the shop owner can see the backup key.")
+		return
+	}
+	key := h.settings(c).Get(offsite.PassphraseKey)
+	h.svc(c).Audit(p.ID, p.Username, "BACKUP_KEY_SHOWN", "settings", "", "")
+	h.ok(c, gin.H{"key": key})
 }
 
 // ---- Desktop (single-machine) mode ----

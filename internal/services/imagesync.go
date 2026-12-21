@@ -2,8 +2,11 @@ package services
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -11,11 +14,15 @@ import (
 	_ "image/gif" // register decoders for image.Decode
 	"image/jpeg"
 	_ "image/png" // register decoders for image.Decode
+	"io"
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	xdraw "golang.org/x/image/draw"
+
+	"posapp/internal/tillfiles"
 )
 
 // imagesync.go — product photos and the brand logo follow the team like
@@ -178,6 +185,12 @@ func downscaleForSync(dataURL string, maxDim, targetBytes int) string {
 // EmitProductImage queues the product's CURRENT photo (or its clearing) as
 // a compact `product / image` event and stamps image_synced_at so the
 // backfill never re-emits the same bytes. Best-effort like every Emit.
+//
+// v1.18: when every till of the team reads photo addresses, the photo
+// goes to the cloud's file storage and the event carries only its address
+// ({url, sha256, contentType}) instead of the base64 bytes (91 photos were
+// 7.1 MB of an 8.5 MB sync history). If the upload fails or the cloud is
+// out of reach, the event carries the bytes as before, so nothing is lost.
 func (s *Service) EmitProductImage(productID int64) {
 	var sku, barcode, img string
 	err := s.db.QueryRow(s.db.Rebind(
@@ -201,9 +214,113 @@ func (s *Service) EmitProductImage(productID int64) {
 			return
 		}
 		payload["image"] = small
+		if mime, raw, ok := decodeDataURL(small); ok {
+			if url, sum, ok := s.uploadProductImage(raw, mime); ok {
+				// "image" holds the address too (not a data URL): a till
+				// too old to read "url" refuses the event instead of
+				// taking it as "photo removed".
+				payload["image"] = url
+				payload["url"] = url
+				payload["sha256"] = sum
+				payload["contentType"] = mime
+			}
+		}
 	}
 	s.Emit("product", "image", payload)
 	s.markImageSynced(productID)
+}
+
+// imageURLMinVersion is the first release whose tills read photo-address
+// events (v1.18). Until every approved till of the team reports at least
+// this version, photos keep travelling as bytes.
+const imageURLMinVersion = "1.18.0"
+
+// teamImageURLKey caches the roster answer (refreshTeamProtocol).
+const teamImageURLKey = "syncstate_team_img_url"
+
+// imageURLCachePrefix remembers photos already in file storage, by the
+// sha256 of their bytes (content-addressed: the same photo on any product
+// or till is uploaded once).
+const imageURLCachePrefix = "syncstate_imgurl_"
+
+// teamReadsImageURLs reports whether photo-address events are safe to send.
+func (s *Service) teamReadsImageURLs() bool { return s.settings.Get(teamImageURLKey) == "1" }
+
+// imageUploadTimeout bounds the upload on the product-save path.
+var imageUploadTimeout = 20 * time.Second
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// uploadProductImage puts the photo bytes in the cloud's file storage and
+// returns their public address. ok=false (send the bytes instead) when the
+// team is not ready, the format is not one the storage takes, the till is
+// not on the cloud link, or anything fails.
+func (s *Service) uploadProductImage(raw []byte, mime string) (url, sum string, ok bool) {
+	if !s.teamReadsImageURLs() {
+		return "", "", false
+	}
+	if mime != "image/jpeg" && mime != "image/png" && mime != "image/webp" {
+		return "", "", false
+	}
+	if len(raw) == 0 || len(raw) > tillfiles.MaxImageBytes {
+		return "", "", false
+	}
+	sum = sha256Hex(raw)
+	if cached := s.settings.Get(imageURLCachePrefix + sum); cached != "" {
+		return cached, sum, true
+	}
+	tf, linked := s.TillFiles()
+	if !linked {
+		return "", "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), imageUploadTimeout)
+	defer cancel()
+	exists, up, pub, err := tf.ImageUpload(ctx, sum, mime, len(raw))
+	if err != nil {
+		log.Printf("[sync] photo upload: %v (sending the photo in the change instead)", err)
+		return "", "", false
+	}
+	if !exists {
+		if err := tf.Put(ctx, up, mime, bytes.NewReader(raw), int64(len(raw))); err != nil {
+			log.Printf("[sync] photo upload: %v (sending the photo in the change instead)", err)
+			return "", "", false
+		}
+	}
+	_ = s.settings.Set(imageURLCachePrefix+sum, pub)
+	return pub, sum, true
+}
+
+// downloadProductImage fetches a photo-address event's bytes (HTTPS on the
+// cloud's own host only, at most 2 MB) and checks they are exactly the
+// bytes the sender uploaded.
+func (s *Service) downloadProductImage(url, wantSum string) ([]byte, error) {
+	wantSum = strings.ToLower(strings.TrimSpace(wantSum))
+	if len(wantSum) != 64 {
+		return nil, fmt.Errorf("product image event has no valid sha256")
+	}
+	tf, linked := s.TillFiles()
+	if !linked {
+		return nil, fmt.Errorf("product photo cannot be downloaded yet (this till is not connected to LedgerPOS online)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	rc, err := tf.Get(ctx, url, tillfiles.MaxImageBytes)
+	if err != nil {
+		return nil, fmt.Errorf("product photo download: %w", err)
+	}
+	defer rc.Close()
+	raw, err := io.ReadAll(rc)
+	if err != nil {
+		return nil, fmt.Errorf("product photo download: %w", err)
+	}
+	if sha256Hex(raw) != wantSum {
+		return nil, fmt.Errorf("product photo download: the file does not match its fingerprint")
+	}
+	_ = s.settings.Set(imageURLCachePrefix+wantSum, url)
+	return raw, nil
 }
 
 // markImageSynced records that this row's current image bytes are in the
@@ -244,10 +361,13 @@ func (s *Service) backfillProductImages() {
 // device's backfill won't echo it back to the team.
 func (s *Service) applyProductImage(payload json.RawMessage) error {
 	var pr struct {
-		SKU       string `json:"sku"`
-		Barcode   string `json:"barcode"`
-		Image     string `json:"image"`
-		UpdatedAt string `json:"updatedAt"`
+		SKU         string `json:"sku"`
+		Barcode     string `json:"barcode"`
+		Image       string `json:"image"`
+		UpdatedAt   string `json:"updatedAt"`
+		URL         string `json:"url"`         // v1.18: photo in file storage
+		SHA256      string `json:"sha256"`      // of the stored bytes
+		ContentType string `json:"contentType"` // image/jpeg|png|webp
 	}
 	if err := json.Unmarshal(payload, &pr); err != nil {
 		return err
@@ -255,7 +375,9 @@ func (s *Service) applyProductImage(payload json.RawMessage) error {
 	if pr.SKU == "" && pr.Barcode == "" {
 		return fmt.Errorf("product image event has no sku/barcode")
 	}
-	if pr.Image != "" {
+	if pr.URL != "" {
+		pr.Image = "" // the address event: bytes come from file storage below
+	} else if pr.Image != "" {
 		// Defence in depth: a poisoned/malformed payload must not smuggle
 		// non-image bytes into a row that an <img> tag will render.
 		// SVG is blocked by PREFIX only — a plain strings.Contains("svg")
@@ -294,6 +416,19 @@ func (s *Service) applyProductImage(payload json.RawMessage) error {
 	}
 	if pr.UpdatedAt != "" && localUpdated != "" && pr.UpdatedAt < localUpdated {
 		return nil // stale — a newer local image/edition wins
+	}
+	if pr.URL != "" {
+		// Download only once we know the photo is wanted. A failure is
+		// retryable (quarantined, tried again next cycle).
+		raw, err := s.downloadProductImage(pr.URL, pr.SHA256)
+		if err != nil {
+			return err
+		}
+		mime := sniffImageMime(raw)
+		if mime == "" {
+			return fmt.Errorf("product image event payload is not a recognised image")
+		}
+		pr.Image = encodeDataURL(mime, raw)
 	}
 	if _, err := s.db.Exec(s.db.Rebind(
 		`UPDATE products SET image_url = ?, updated_at = COALESCE(NULLIF(?,''), updated_at), image_synced_at = ? WHERE id = ?`),

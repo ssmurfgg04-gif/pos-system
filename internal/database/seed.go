@@ -107,6 +107,9 @@ var DefaultSettings = map[string]string{
 	"offsite_prefix":     "",                       // defaults to OS hostname
 	"offsite_keep":       "14",                     // remote copies retained (free tier is 500MB)
 	"offsite_passphrase": "",                       // SECRET — encrypts snapshots; owner keeps a copy
+	// v1.18: approved cloud tills save the encrypted copy through
+	// LedgerPOS online (no key needed). "false" switches that off.
+	"offsite_cloud_enabled": "true",
 	// Loyalty program: earn 1 point per loyalty_earn_per_cents of paid
 	// sales; a point is worth loyalty_point_cents when redeemed as
 	// payment; redemption can cover at most loyalty_max_percent of an
