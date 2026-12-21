@@ -41,11 +41,18 @@ db/deploy-v1180-rollback.sql.
   the backup key to keep safe. restore-backup --online brings one back.
 - **Daily tidy-up** runs on the service itself: payment results are kept 30
   days, prompt records 60 days.
-- **Copies built from source use their own cloud.** The source code no
-  longer contains the LedgerPOS online address or key. A copy built from
-  source works offline and shows how to set up its own Supabase project
-  (README, "Run your own cloud"). Only official installers use LedgerPOS
-  online. Copies built from source don't download updates.
+- **Copies built from source use their own cloud.** The app's code no
+  longer contains the LedgerPOS online address or key; only the official
+  release builds have them added. A copy built from source works offline,
+  is kept off LedgerPOS online, and shows how to set up its own Supabase
+  project (README, "Run your own cloud"). Copies built from source don't
+  download updates.
+- **The customer's WhatsApp number is never typed twice.** A number typed
+  for the customer at checkout (Customer phone, or the M-Pesa number) is
+  kept on the sale, so the receipt's WhatsApp box already shows it and the
+  cashier only taps Send. A number typed on the receipt is remembered, and a
+  corrected M-Pesa number is followed. A saved customer's own number still
+  comes first. Database v54 adds one column to sales; nothing is removed.
 - **Retired.** The old Paystack server functions now answer "no longer used".
 
 Known limits: tills on 1.17 or older can't do owner-only actions once the

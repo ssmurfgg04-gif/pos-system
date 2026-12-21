@@ -36,6 +36,7 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -86,6 +87,14 @@ func (s *Service) customerPhone(o *models.Order) string {
 					return norm
 				}
 			}
+		}
+	}
+	// v1.17.1: the number typed at the till for this sale (checkout's
+	// customer details, or the last receipt sent), so the cashier never
+	// types it twice.
+	if rp := strings.TrimSpace(o.ReceiptPhone); rp != "" {
+		if norm, err := receiptPhone(rp); err == nil {
+			return norm
 		}
 	}
 	// CRM record missing/phoneless: fall back to the payer leg.
@@ -509,4 +518,48 @@ func (w *WhatsappWorker) Run(ctx context.Context) {
 			}()
 		}
 	}
+}
+
+// SetReceiptPhone remembers the WhatsApp number a receipt was sent to, on
+// the sale itself, so opening the receipt again (on any screen) fills it in.
+// Only a whole Kenyan mobile number is kept; anything else is refused.
+func (s *Service) SetReceiptPhone(orderID int64, phone string) (string, error) {
+	norm, err := receiptPhone(phone)
+	if err != nil {
+		return "", err
+	}
+	res, err := s.db.Exec(s.db.Rebind(`UPDATE orders SET receipt_phone = ? WHERE id = ?`), norm, orderID)
+	if err != nil {
+		return "", err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return "", ErrNotFound
+	}
+	return norm, nil
+}
+
+var (
+	wholeKenyanMobile = regexp.MustCompile(`^254[17][0-9]{8}$`)
+	intlNumber        = regexp.MustCompile(`^[1-9][0-9]{7,14}$`)
+)
+
+// receiptPhone turns what the cashier typed into the digits WhatsApp opens
+// a chat with: a whole Kenyan mobile (2547XXXXXXXX / 2541XXXXXXXX), or
+// another country's number in international form (8 to 15 digits), the
+// same rule the till's WhatsApp box uses. Anything else is refused.
+func receiptPhone(in string) (string, error) {
+	if norm, err := normalizeWhatsappPhone(in); err == nil && wholeKenyanMobile.MatchString(norm) {
+		return norm, nil
+	}
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, in)
+	digits = strings.TrimPrefix(digits, "00")
+	if !strings.HasPrefix(digits, "254") && intlNumber.MatchString(digits) {
+		return digits, nil
+	}
+	return "", fmt.Errorf("invalid phone number (need a whole mobile number): %s", in)
 }

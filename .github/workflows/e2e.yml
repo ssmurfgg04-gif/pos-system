@@ -44,11 +44,9 @@ jobs:
           node-version: "24"
 
       - name: Block production cloud
-        # v1.18: the address lives in a repository variable, not in the code.
-        env:
-          LIVE_CLOUD: ${{ vars.LEDGERPOS_CLOUD_URL }}
+        # v1.18: the address comes from .github/release-cloud.env, not the code.
         run: |
-          host=$(printf '%s' "$LIVE_CLOUD" | sed -E 's#^https?://##; s#[/:].*##')
+          host=$(sed -n 's/^LEDGERPOS_RELEASE_CLOUD_URL=//p' .github/release-cloud.env | sed -E 's#^https?://##; s#[/:].*##')
           if [ -n "$host" ]; then echo "0.0.0.0 $host" | sudo tee -a /etc/hosts >/dev/null; echo "blocked the live cloud"; fi
 
       - name: Build frontend

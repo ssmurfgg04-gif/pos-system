@@ -122,14 +122,18 @@ jobs:
           go test ./... -count=1 -timeout 40m
           (cd frontend && npx tsc --noEmit -p . && npm test)
 
+      - name: Load the release cloud settings
+        env:
+          VAR_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
+          VAR_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
+        run: bash .github/load-release-cloud.sh
+
       - name: Build all installers from this exact commit
         env:
           LEDGERPOS_DOWNLOAD_DIR: ${{ github.workspace }}/build/dist
-          # v1.18: the LedgerPOS online service lives in repository variables,
-          # not in the code (Settings → Secrets and variables → Actions → Variables).
-          LEDGERPOS_RELEASE_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
-          LEDGERPOS_RELEASE_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
-          LEDGERPOS_REQUIRE_RELEASE_CLOUD: ${{ inputs.dry_run == true && '0' || '1' }}
+          # v1.18: official installers get the LedgerPOS online service from
+          # .github/release-cloud.env (loaded above); the app's code has none.
+          LEDGERPOS_REQUIRE_RELEASE_CLOUD: "1"
         run: python3 scripts/package_desktop.py "${{ steps.meta.outputs.version }}"
 
       - name: Build OTA manifest assets JSON (the exact app_config bytes)

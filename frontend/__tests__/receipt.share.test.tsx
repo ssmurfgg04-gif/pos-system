@@ -143,6 +143,43 @@ describe('Receipt share via WhatsApp', () => {
       sendBtn()!.click()
     })
     expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', expect.objectContaining({ phone: '254711222333' }))
+    // v1.17.1: the typed number is kept on the sale, so it is never typed twice.
+    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/orders/42/receipt-phone', { phone: '254711222333' })
+    downloadSpy.mockRestore()
+  })
+
+  test('v1.17.1: a number typed earlier in the sale fills the box, nothing to retype', async () => {
+    apiPostMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/whatsapp-open')) return { opened: true }
+      if (path.endsWith('/receipt-phone')) return { phone: '254711222333' }
+      throw new Error('unexpected: ' + path)
+    })
+    const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount(React.createElement(ReceiptModal, {
+      order: order({ payments: [{ id: 1, method: 'cash', status: 'COMPLETED', amountCents: 55000 }] }),
+      branding, open: true, onClose: () => {}, justPaid: true, phoneHint: '0711 222 333',
+    }))
+    expect(phoneInput()).toBeNull()
+    expect(container.textContent).toContain('To 0711 222 333')
+    expect(sendBtn()!.disabled).toBe(false)
+    await act(async () => {
+      sendBtn()!.click()
+    })
+    expect(apiPostMock).toHaveBeenCalledWith('/api/v1/whatsapp-open', expect.objectContaining({ phone: '254711222333' }))
+    downloadSpy.mockRestore()
+  })
+
+  test('v1.17.1: a number already on the sale is not saved again', async () => {
+    apiPostMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/whatsapp-open')) return { opened: true }
+      throw new Error('unexpected: ' + path)
+    })
+    const downloadSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount(React.createElement(ReceiptModal, { order: order({ customerPhone: '254722123456' }), branding, open: true, onClose: () => {} }))
+    await act(async () => {
+      sendBtn()!.click()
+    })
+    expect(apiPostMock.mock.calls.some((c) => String(c[0]).endsWith('/receipt-phone'))).toBe(false)
     downloadSpy.mockRestore()
   })
 

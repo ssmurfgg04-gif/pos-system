@@ -47,7 +47,7 @@ async function waitFor(cond: () => boolean, ms = 15000) {
   return cond()
 }
 
-async function cashSale(page: Page) {
+async function cashSale(page: Page, customerPhone = '') {
   await page.goto('/')
   await page.waitForLoadState('networkidle').catch(() => undefined)
   const s = page.getByPlaceholder(/Scan barcode/)
@@ -55,6 +55,10 @@ async function cashSale(page: Page) {
   await page.getByRole('button', { name: /^Charge/ }).first().click()
   await page.waitForTimeout(400)
   await page.locator('button[aria-pressed]').filter({ hasText: 'Cash' }).first().click()
+  if (customerPhone) {
+    await page.getByRole('button', { name: /^More \(name/ }).click()
+    await page.getByLabel(/^Customer phone/).fill(customerPhone)
+  }
   await page.getByLabel('Cash received').fill('1000')
   await page.getByRole('button', { name: /^Take cash/ }).click()
   await expect(page.getByText(/^Receipt ORD/).first()).toBeVisible({ timeout: 15000 })
@@ -149,4 +153,51 @@ test('paid screen offers WhatsApp with the customer number', async ({ page }) =>
   await page.waitForTimeout(400)
   await shot(page, 'v117-paid-screen-whatsapp')
   await api(token, 'PUT', '/api/v1/settings', { values: { auto_print_receipts: 'true' } })
+})
+
+// v1.17.1, Jack: "having Cashier have to retype customers phone number when
+// sending the receipt on whats app". A number typed at checkout fills the
+// WhatsApp box by itself, and a number typed on the receipt is remembered
+// on the sale for the next time it opens.
+test('the customer number typed at checkout is already in the WhatsApp box', async ({ page }) => {
+  const w = watch(page, 'whatsapp-prefill')
+  const { token } = await loginToken(CREDS.admin.username, CREDS.admin.password)
+  await api(token, 'PUT', '/api/v1/settings', { values: { auto_print_receipts: 'false' } })
+  await signIn(page, 'admin')
+  await cashSale(page, '0723 456 789')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('To 0723 456 789')).toBeVisible()
+  await expect(dialog.getByPlaceholder('0712 345 678')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Send receipt on WhatsApp' })).toBeEnabled()
+  await shot(page, 'v1171-whatsapp-number-filled')
+  await api(token, 'PUT', '/api/v1/settings', { values: { auto_print_receipts: 'true' } })
+  w.flush()
+})
+
+test('a number typed on the receipt is remembered on the sale', async ({ page }) => {
+  const w = watch(page, 'whatsapp-remember')
+  const { token } = await loginToken(CREDS.admin.username, CREDS.admin.password)
+  await api(token, 'PUT', '/api/v1/settings', { values: { auto_print_receipts: 'false' } })
+  await signIn(page, 'admin')
+  await cashSale(page)
+  const dialog = page.getByRole('dialog')
+  const number = await page.getByText(/^Receipt ORD/).first().textContent()
+  await dialog.getByPlaceholder('0712 345 678').fill('0734 567 890')
+  await dialog.getByRole('button', { name: 'Send receipt on WhatsApp' }).click()
+  await expect(page.getByText('WhatsApp is open on 0734 567 890')).toBeVisible({ timeout: 15000 })
+  const orderNo = (number || '').replace(/^Receipt\s+/, '').trim()
+  let phone = ''
+  for (let i = 0; i < 20 && phone !== '254734567890'; i++) {
+    const list = await api(token, 'GET', `/api/v1/orders?search=${encodeURIComponent(orderNo)}`)
+    const rows = (Array.isArray(list.body) ? list.body : []) as Array<{ id: number; number: string }>
+    const row = rows.find((r) => r.number === orderNo)
+    if (row) {
+      const one = await api(token, 'GET', `/api/v1/orders/${row.id}`)
+      phone = one.body?.customerPhone ?? ''
+    }
+    if (phone !== '254734567890') await page.waitForTimeout(250)
+  }
+  expect(phone).toBe('254734567890')
+  await api(token, 'PUT', '/api/v1/settings', { values: { auto_print_receipts: 'true' } })
+  w.flush()
 })

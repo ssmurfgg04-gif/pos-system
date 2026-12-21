@@ -300,16 +300,20 @@ type Order struct {
 	// v1.11.1: the number a receipt goes to (customer record, else the
 	// payer leg), 2547… form; "" when the sale has none.
 	CustomerPhone string `json:"customerPhone"`
-	CashierName   string `json:"cashierName"`
-	CustomerName  string `json:"customerName"`
-	CustomerID    int64  `json:"customerId"`
-	Note          string `json:"note"`
-	ClientUUID    string `json:"clientUuid"`
-	Discrepancy   bool   `json:"discrepancy"`
-	CreatedAt     string `json:"createdAt"`
-	PaidAt        string `json:"paidAt"`
-	VoidedAt      string `json:"voidedAt"`
-	VoidReason    string `json:"voidReason"`
+	// v1.17.1: the WhatsApp number typed at the till for this sale
+	// (checkout's customer details, or when the receipt was last sent).
+	// Feeds CustomerPhone; not sent on its own.
+	ReceiptPhone string `json:"-"`
+	CashierName  string `json:"cashierName"`
+	CustomerName string `json:"customerName"`
+	CustomerID   int64  `json:"customerId"`
+	Note         string `json:"note"`
+	ClientUUID   string `json:"clientUuid"`
+	Discrepancy  bool   `json:"discrepancy"`
+	CreatedAt    string `json:"createdAt"`
+	PaidAt       string `json:"paidAt"`
+	VoidedAt     string `json:"voidedAt"`
+	VoidReason   string `json:"voidReason"`
 	// Originating till (v19). '' on pre-v19 rows; visibility is
 	// scoped on cashier_id + orders.view.all, never on this alone.
 	DeviceID string      `json:"deviceId"`

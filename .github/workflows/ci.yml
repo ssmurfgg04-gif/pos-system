@@ -164,11 +164,14 @@ jobs:
           # node line everywhere (jsdom+undici need 24 for the vitest suite).
           node-version: "24"
 
+      - name: Load the release cloud settings
+        env:
+          VAR_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
+          VAR_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
+        run: bash .github/load-release-cloud.sh
+
       - name: Build the site (landing + demo + checksums; installers link to Releases)
         working-directory: frontend
-        env:
-          LEDGERPOS_RELEASE_CLOUD_URL: ${{ vars.LEDGERPOS_CLOUD_URL }}
-          LEDGERPOS_RELEASE_CLOUD_ANON_KEY: ${{ vars.LEDGERPOS_CLOUD_ANON_KEY }}
         run: python3 ../scripts/netlify_build.py
 
       - name: Deploy to Netlify
