@@ -1,0 +1,15 @@
+2026/12/21 05:30:06 adopted /home/runner/work/_temp/main/pos.db as default shop sh-e66e8f03
+2026/12/21 05:30:06 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/21 05:30:06 [update] cloud manifest: Get "https://ixxiqrobcwkvyjtxdkvh.supabase.co/rest/v1/app_config?select=key,value&key=in.(\"update_manifest_tag\",\"update_manifest_notes\",\"update_manifest_assets\",\"update_manifest_sig\")": dial tcp 0.0.0.0:443: connect: connection refused, falling back to GitHub
+2026/12/21 05:30:06 Point of Sale listening on [::]:3000 (db=sqlite, mpesa=manual)
+2026/12/21 05:30:06 [backup] auto-backup written: pos-backup-20261221-053006.db (802816 bytes)
+2026/12/21 05:34:58 whatsapp open: user admin till app 254712345678 (opened=false)
+2026/12/21 05:35:00 [printer] job 2 attempt 1 failed: The printer is out of paper.
+2026/12/21 05:35:09 whatsapp open: user admin till app 254734567890 (opened=false)
+2026/12/21 05:35:13 [printer] job 6 attempt 1 failed: dial tcp 10.1.1.30:9100: connect: connection refused
+2026/12/21 05:35:13 [printer] job 6 attempt 2 failed: dial tcp 10.1.1.30:9100: connect: connection refused
+2026/12/21 05:35:14 [printer] job 6 attempt 3 failed: dial tcp 10.1.1.30:9100: connect: connection refused
+2026/12/21 05:35:16 [printer] job 6 attempt 4 failed: dial tcp 10.1.1.30:9100: connect: connection refused
+2026/12/21 05:35:18 [printer] job 6 attempt 5 failed: dial tcp 10.1.1.30:9100: connect: connection refused
+2026/12/21 05:35:28 [printer] job 7 attempt 1 failed: dial tcp 10.1.1.30:9100: connect: connection refused
+2026/12/21 05:35:30 [printer] job 7 attempt 2 failed: dial tcp 10.1.1.30:9100: connect: connection refused
