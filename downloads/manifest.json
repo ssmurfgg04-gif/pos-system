@@ -1,25 +1,25 @@
 {
-  "version": "1.17.0",
+  "version": "1.18.0",
   "assets": [
     {
       "name": "ledgerpos-setup-windows-x64.exe",
-      "size": 9560047,
-      "sha256": "9889bdabdf4843299d88a3b2924490187e16e3973280dee66d2dc73e6bd3ab6a"
+      "size": 9587030,
+      "sha256": "a6a476525522f98698d90e2d0250ea26995795a7df5cc90ca90eee1a87240b06"
     },
     {
       "name": "ledgerpos-macos-apple-silicon.zip",
-      "size": 11371544,
-      "sha256": "007dc42ea17b238d874df310bd8a36ad16ba066716be763555adfc71166783a9"
+      "size": 11403495,
+      "sha256": "c9ff83ba61e83b2ed3cfe8b8ffc50c57362dc15e2f3d31d00d6d91a388bf6089"
     },
     {
       "name": "ledgerpos-macos-intel.zip",
-      "size": 12301482,
-      "sha256": "e607df60c714cebe57e8828e13344180fb27308c887a1155359e85265667ab0b"
+      "size": 12336457,
+      "sha256": "43ea6fe577f5361b09fef942f1013a036209bbdc47f2bb8d82ea3455bf2fcb6f"
     },
     {
       "name": "ledgerpos-linux-x64.tar.xz",
-      "size": 9086724,
-      "sha256": "5285cf774bc150de448c3b653d7195081b664a6b8b5ae978808b87ff134df362"
+      "size": 9114204,
+      "sha256": "5f6ad3975fe91d9daeae07fb52171493fb6fe32f7d3403339d9e144a1cc28683"
     }
   ]
 }
