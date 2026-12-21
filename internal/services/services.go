@@ -39,6 +39,11 @@ type Service struct {
 	// (tests only — never wired in production).
 	claimBuniEventsForTest func([]string) []buniClaimedEvent
 
+	// v1.17.2 Buni result-check pacing (SweepBuni): when only FAILED legs
+	// are left, the last time the cloud was asked about them.
+	buniSweepMu      sync.Mutex
+	buniFailedOnlyAt time.Time
+
 	appVersion string
 
 	// lanAddr is this till's LAN delivery address (host:port of the

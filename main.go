@@ -20,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"posapp/internal/cloudmeta"
 	"posapp/internal/config"
 	"posapp/internal/database"
 	"posapp/internal/handlers"
@@ -61,6 +62,12 @@ const usage = `usage:
                             [--key REMOTE-KEY] [--out FILE] [--force] [--list]`
 
 func main() {
+	// v1.17.2: only release builds (version stamped by the release
+	// workflow) talk to the live cloud; a home-built copy stays off it
+	// unless LEDGERPOS_ALLOW_PROD_CLOUD=1. The guard wraps the default
+	// HTTP transport, so every cloud call is covered.
+	cloudmeta.SetBuildVersion(version)
+	cloudmeta.InstallDefaultGuard()
 	args := os.Args[1:]
 	if len(args) == 0 {
 		os.Exit(runDesktop())
@@ -185,6 +192,7 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	// reads the environment — OFFSITE_ENDPOINT and friends belong in
 	// the file, not in a settings form. Real env vars always win.
 	config.LoadEnvFileNear(cfg.SQLitePath)
+	cloudmeta.AnnounceIfOff()
 
 	// Staged rollback ("Undo update"): restore pre-update databases and
 	// registry BEFORE anything opens them.
