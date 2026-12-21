@@ -110,6 +110,12 @@ def go_build(goos, goarch, out, extra_ldflags=""):
         ld += " " + extra_ldflags
     env = dict(GOENV, GOOS=goos, GOARCH=goarch, CGO_ENABLED="0")
     run(["go", "build", "-trimpath", "-ldflags", ld, "-o", out, "."], env=env)
+    if cl:
+        # v1.18: prove the online service really went into this build.
+        url = os.environ["LEDGERPOS_RELEASE_CLOUD_URL"].strip().encode()
+        with open(out, "rb") as f:
+            if url not in f.read():
+                raise SystemExit(f"{out}: the release cloud address is missing from the build")
 
 
 def zip_dir(src_dir, arc_root, dest):
