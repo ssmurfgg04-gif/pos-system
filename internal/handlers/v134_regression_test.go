@@ -147,6 +147,7 @@ func newFakeCloudRPC(t *testing.T, mintBody map[string]any) *fakeCloudRPC {
 	}
 	handle("portal_set_credentials", func(in map[string]any) { f.portal = append(f.portal, in) })
 	handle("owner_mint_capability", func(in map[string]any) { f.mints = append(f.mints, in) })
+	handle("owner_checks_status", func(map[string]any) {}) // no owner login yet: the first sign-in sets it
 	srv := httptest.NewServer(mux)
 	f.srv = srv
 	t.Cleanup(srv.Close)

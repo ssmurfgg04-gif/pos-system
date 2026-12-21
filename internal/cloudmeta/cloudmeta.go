@@ -15,6 +15,7 @@ package cloudmeta
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -33,7 +34,28 @@ const (
 // ProjectURL and AnonKey are this copy's online service, or empty when it
 // has none. The anon key is public by design (it ships in every client and
 // only allows the till-authenticated calls).
-var ProjectURL, AnonKey = resolve(os.Getenv(URLEnv), os.Getenv(KeyEnv), stampedURL, stampedKey)
+var ProjectURL, AnonKey = current()
+
+// Test binaries get a harmless stand-in so the many fake-cloud tests run
+// as before; they point BaseURL at their fakes and can never reach the
+// live project (see Guard).
+const (
+	testURL = "https://cloud.test.invalid"
+	testKey = "test-anon-key"
+)
+
+func current() (string, string) {
+	u, k := resolve(os.Getenv(URLEnv), os.Getenv(KeyEnv), stampedURL, stampedKey)
+	if u == "" && isTestBinary() {
+		return testURL, testKey
+	}
+	return u, k
+}
+
+func isTestBinary() bool {
+	b := strings.ToLower(filepath.Base(os.Args[0]))
+	return strings.HasSuffix(b, ".test") || strings.HasSuffix(b, ".test.exe")
+}
 
 // BaseURL is where calls go (tests point it at fakes).
 var BaseURL = ProjectURL
@@ -64,6 +86,6 @@ const NotSetUpMessage = "This copy of LedgerPOS has no online service set up, so
 // Reload reads LEDGERPOS_CLOUD_URL / LEDGERPOS_CLOUD_ANON_KEY again, after a
 // .env file next to the database has been loaded.
 func Reload() {
-	ProjectURL, AnonKey = resolve(os.Getenv(URLEnv), os.Getenv(KeyEnv), stampedURL, stampedKey)
+	ProjectURL, AnonKey = current()
 	BaseURL = ProjectURL
 }
