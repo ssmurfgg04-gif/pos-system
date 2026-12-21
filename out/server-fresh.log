@@ -1,0 +1,6 @@
+2026/12/21 05:56:52 [cloud] cloud sharing is off for home-built copies (version "dev"). Release builds share normally; set LEDGERPOS_ALLOW_PROD_CLOUD=1 to allow this copy.
+2026/12/21 05:56:53 adopted /home/runner/work/_temp/fresh/pos.db as default shop sh-8c2bdfe8
+2026/12/21 05:56:53 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/21 05:56:53 [update] cloud manifest: cloud sharing is off for home-built copies (set LEDGERPOS_ALLOW_PROD_CLOUD=1 to allow), falling back to GitHub
+2026/12/21 05:56:53 Point of Sale listening on [::]:3001 (db=sqlite, mpesa=manual)
+2026/12/21 05:56:53 [backup] auto-backup written: pos-backup-20261221-055653.db (802816 bytes)
