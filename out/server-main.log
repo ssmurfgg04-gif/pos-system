@@ -1,0 +1,11 @@
+2026/12/21 05:49:32 [cloud] cloud sharing is off for home-built copies (version "dev"). Release builds share normally; set LEDGERPOS_ALLOW_PROD_CLOUD=1 to allow this copy.
+2026/12/21 05:49:32 adopted /home/runner/work/_temp/main/pos.db as default shop sh-0b51313c
+2026/12/21 05:49:32 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/21 05:49:32 Point of Sale listening on [::]:3000 (db=sqlite, mpesa=manual)
+2026/12/21 05:49:32 [update] cloud manifest: cloud sharing is off for home-built copies (set LEDGERPOS_ALLOW_PROD_CLOUD=1 to allow), falling back to GitHub
+2026/12/21 05:49:32 [backup] auto-backup written: pos-backup-20261221-054932.db (802816 bytes)
+2026/12/21 05:49:32 [update] check failed: releases API: status 403
+2026/12/21 05:54:31 whatsapp open: user admin till app 254712345678 (opened=false)
+2026/12/21 05:54:32 [printer] job 2 attempt 1 failed: The printer is out of paper.
+2026/12/21 05:54:59 [printer] job 5 attempt 1 failed: dial tcp 172.17.0.1:9100: connect: connection refused
+2026/12/21 05:54:59 [printer] job 5 attempt 2 failed: dial tcp 172.17.0.1:9100: connect: connection refused
