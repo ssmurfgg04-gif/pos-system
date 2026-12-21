@@ -1,8 +1,6 @@
 package cloudmeta
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,12 +10,7 @@ import (
 // recognised list for the test, since the source no longer names the real one.
 const liveLike = "https://zzlivelikeprojectzz.supabase.co"
 
-func pretendLive(t *testing.T) {
-	sum := sha256.Sum256([]byte("zzlivelikeprojectzz"))
-	old := prodRefHashes
-	prodRefHashes = append(append([]string{}, old...), hex.EncodeToString(sum[:]))
-	t.Cleanup(func() { prodRefHashes = old })
-}
+func pretendLive(t *testing.T) { t.Cleanup(MarkProductionForTest("zzlivelikeprojectzz")) }
 
 func TestHomeBuiltDecision(t *testing.T) {
 	t.Cleanup(func() { SetBuildVersion("") })

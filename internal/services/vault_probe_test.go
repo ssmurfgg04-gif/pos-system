@@ -1311,7 +1311,8 @@ func TestVaultProbeMalformedResponses(t *testing.T) {
 
 // Guard: the fake cloud must never accidentally hit the production host.
 func TestAgent3GuardProductionStillArmed(t *testing.T) {
-	if err := guardProduction(cloudmeta.ProjectURL); err == nil {
+	t.Cleanup(cloudmeta.MarkProductionForTest("zzlivelikeprojectzz"))
+	if err := guardProduction("https://zzlivelikeprojectzz.supabase.co"); err == nil {
 		t.Fatal("guardProduction must refuse the production ref under go test")
 	}
 	if err := guardProduction("http://127.0.0.1:1"); err != nil {

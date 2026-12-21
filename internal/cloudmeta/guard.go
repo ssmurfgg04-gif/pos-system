@@ -192,3 +192,17 @@ func AnnounceIfOff() {
 		LogHomeBuiltOnce()
 	}
 }
+
+// MarkProductionForTest makes a stand-in project id count as the live one,
+// so tests in other packages can check the guard without the source naming
+// the real project. It does nothing outside a test binary. Call the
+// returned function to undo it.
+func MarkProductionForTest(id string) (undo func()) {
+	if !isTestBinary() {
+		return func() {}
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(id)))
+	old := prodRefHashes
+	prodRefHashes = append(append([]string{}, old...), hex.EncodeToString(sum[:]))
+	return func() { prodRefHashes = old }
+}
