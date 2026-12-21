@@ -20,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"posapp/internal/cloudmeta"
 	"posapp/internal/config"
 	"posapp/internal/database"
 	"posapp/internal/handlers"
@@ -58,9 +59,18 @@ const usage = `usage:
   ledgerpos restore-backup  download + decrypt an off-site snapshot:
                             --endpoint PROJECT-URL --bucket NAME
                             --api-key KEY --passphrase PASS
-                            [--key REMOTE-KEY] [--out FILE] [--force] [--list]`
+                            [--key REMOTE-KEY] [--out FILE] [--force] [--list]
+                            or, through LedgerPOS online (v1.17.2):
+                            --online [--list] [--device TILL] [--key NAME]
+                            [--passphrase BACKUP-KEY] [--db FILE] [--out FILE]`
 
 func main() {
+	// v1.17.2: only release builds (version stamped by the release
+	// workflow) talk to the live cloud; a home-built copy stays off it
+	// unless LEDGERPOS_ALLOW_PROD_CLOUD=1. The guard wraps the default
+	// HTTP transport, so every cloud call is covered.
+	cloudmeta.SetBuildVersion(version)
+	cloudmeta.InstallDefaultGuard()
 	args := os.Args[1:]
 	if len(args) == 0 {
 		os.Exit(runDesktop())
@@ -185,6 +195,7 @@ func startApp(cfg *config.Config, addr string, desk *desktopMeta, onQuit chan st
 	// reads the environment — OFFSITE_ENDPOINT and friends belong in
 	// the file, not in a settings form. Real env vars always win.
 	config.LoadEnvFileNear(cfg.SQLitePath)
+	cloudmeta.AnnounceIfOff()
 
 	// Staged rollback ("Undo update"): restore pre-update databases and
 	// registry BEFORE anything opens them.
@@ -544,9 +555,15 @@ func runRestoreBackup(args []string) int {
 	out := fs.String("out", "pos-restored.db", "decrypted output file")
 	list := fs.Bool("list", false, "list remote keys and exit")
 	force := fs.Bool("force", false, "overwrite existing --out file")
+	online := fs.Bool("online", false, "v1.17.2: use this till's LedgerPOS online link (no endpoint, bucket or key needed)")
+	device := fs.String("device", "", "with --online: restore that till's newest backup (default: newest of any till)")
+	dbFlag := fs.String("db", "", "with --online: this till's database (default: the desktop data folder)")
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
+	}
+	if *online {
+		return runRestoreOnline(*dbFlag, *device, *key, *pass, *out, *list, *force)
 	}
 	if *apikey == "" {
 		*apikey = os.Getenv("OFFSITE_API_KEY")
@@ -625,6 +642,78 @@ func runRestoreBackup(args []string) int {
 	}
 	os.Remove(tmpName)
 	fmt.Printf("restored %s -> %s\n", *key, *out)
+	return 0
+}
+
+// runRestoreOnline lists or restores off-till backups saved through
+// LedgerPOS online (v1.17.2). It uses this till's own cloud identity, so it
+// must run on a till that is approved in the shop (a replacement till joins
+// with a join link first). The backup key comes from --passphrase, or from
+// this till's own settings when it is the till that made the backup.
+func runRestoreOnline(dbPath, device, name, pass, out string, list, force bool) int {
+	if dbPath == "" {
+		dir, err := userDataDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "restore-backup:", err)
+			return 1
+		}
+		dbPath = filepath.Join(dir, "pos.db")
+	}
+	if !fileExists(dbPath) {
+		fmt.Fprintf(os.Stderr, "restore-backup: no database found at %s, run this on a till that is connected to the shop\n", dbPath)
+		return 1
+	}
+	db, err := database.Open("sqlite", dbPath, "")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "restore-backup:", err)
+		return 1
+	}
+	defer db.Close()
+	if err := db.Migrate(); err != nil {
+		fmt.Fprintln(os.Stderr, "restore-backup:", err)
+		return 1
+	}
+	st, err := settings.New(db)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "restore-backup:", err)
+		return 1
+	}
+	svc := services.New(db, st, nil, nil)
+	tf, ok := svc.TillFiles()
+	if !ok {
+		fmt.Fprintln(os.Stderr, "restore-backup: this till is not connected to LedgerPOS online (Settings → Team)")
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	if list {
+		files, err := offsite.CloudList(ctx, tf)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "list:", err)
+			return 1
+		}
+		for _, f := range files {
+			fmt.Printf("%s  %-36s  %s  %d bytes\n", f.CreatedAt, f.Device, f.Name, f.Size)
+		}
+		return 0
+	}
+	if pass == "" {
+		pass = st.Get(offsite.PassphraseKey)
+	}
+	if pass == "" {
+		fmt.Fprintln(os.Stderr, "restore-backup: the backup key is required (--passphrase; the owner sees it in Settings → System)")
+		return 2
+	}
+	if _, err := os.Stat(out); err == nil && !force {
+		fmt.Fprintf(os.Stderr, "restore-backup: %s exists (use --force)\n", out)
+		return 1
+	}
+	f, err := offsite.CloudRestore(ctx, tf, device, name, pass, out)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "restore-backup:", err)
+		return 1
+	}
+	fmt.Printf("restored %s (till %s) -> %s\n", f.Name, f.Device, out)
 	return 0
 }
 

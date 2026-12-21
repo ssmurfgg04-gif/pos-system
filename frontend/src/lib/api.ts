@@ -161,7 +161,29 @@ export function demoOffline(): boolean {
   try { return localStorage.getItem('pos-demo-offline') === '1' } catch { return false }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+// ---- owner pass (v1.17.2) ----
+// The cloud refuses owner-only actions (add staff, remove a till, change
+// where payments go…) unless a short-lived owner pass rides along. The till
+// answers such a refusal with 403 + code "owner_approval_required". The
+// handler (lib/ownerApproval.ts) shows the Owner password dialog and gets
+// the pass; the request is then tried ONCE more. Registered, not imported,
+// so this module stays free of UI imports.
+export const OWNER_APPROVAL_CODE = 'owner_approval_required'
+export const OWNER_SETUP_TEXT = 'Only the shop owner can do this. Turn on owner checks first, in Settings → Team.'
+export const OWNER_CANCELLED_TEXT = 'Only the shop owner can do this.'
+const OWNER_APPROVAL_PATH = '/api/v1/team-sync/owner-approval'
+type OwnerApprovalHandler = (body: any) => Promise<boolean>
+let ownerApprovalHandler: OwnerApprovalHandler | null = null
+export function setOwnerApprovalHandler(fn: OwnerApprovalHandler | null): void {
+  ownerApprovalHandler = fn
+}
+
+/** True for the till's "the owner must approve this" answer. */
+export function isOwnerApprovalBody(status: number, body: any): boolean {
+  return status === 403 && body?.code === OWNER_APPROVAL_CODE
+}
+
+async function request<T>(method: string, path: string, body?: unknown, ownerRetried = false): Promise<T> {
   const mode = await backendMode()
   if (mode === 'demo') {
     if (demoOffline() && !path.includes('/health')) throw new TypeError('Failed to fetch')
@@ -191,6 +213,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/pin')) {
         location.href = '/login'
       }
+    }
+    if (isOwnerApprovalBody(res.status, json) && !ownerRetried && path !== OWNER_APPROVAL_PATH) {
+      if (json?.ownerSetupNeeded) throw new ApiError(403, OWNER_SETUP_TEXT, json)
+      const approved = ownerApprovalHandler ? await ownerApprovalHandler(json) : false
+      if (approved) return request<T>(method, path, body, true)
+      throw new ApiError(403, OWNER_CANCELLED_TEXT, json)
     }
     throw new ApiError(res.status, json?.error || `Request failed (${res.status})`, json)
   }
@@ -642,10 +670,14 @@ export interface CheckoutRequest {
 
 export interface OffsiteStatus {
   enabled: boolean
+  /** v1.17.2: 'online' (through LedgerPOS online), 'own' (own storage key) or '' (off). */
+  mode?: '' | 'online' | 'own'
   pending: number
   lastOk: string
   lastError: string
   lastAt: string
+  /** A backup key exists (owner can show it). */
+  hasKey?: boolean
 }
 
 export interface UpdateStatus {

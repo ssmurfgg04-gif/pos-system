@@ -11,7 +11,7 @@ train), `docs/ACCESS-CONTROL.md` (who can reach what).
 |---|---|---|
 | Live data | Each till's SQLite (`pos.db`), WAL mode | till disk, per-OS user data dir |
 | Local backups | Daily automatic `VACUUM INTO` snapshot, `backup_keep` days retained | till: Settings → System → Backups |
-| Offsite backups | AES-256-GCM encrypted snapshot uploaded to Supabase Storage daily, `offsite_keep` days | cloud bucket (per-shop keys, enforced unique per shop) |
+| Offsite backups | AES-256-GCM encrypted snapshot uploaded daily, `offsite_keep` copies. v1.17.2: approved cloud tills save it through LedgerPOS online (`till-files` function, no key on the till, on by default, `offsite_cloud_enabled`); a till with its own service key keeps the direct mode | LedgerPOS online file storage, or the shop's own bucket |
 | Cloud state | sync_events, devices, invites, payment callbacks, OTA manifest keys | Supabase project (RLS on all tables; anon gets reads of the OTA keys only) |
 | Audit trail | Every money-affecting action with actor + details | local `audit_log` per till |
 
@@ -28,6 +28,20 @@ WITH its key makes its own offsite backups unreadable.
 2. Reports → daily reconciles (sales == tenders in the same window; the
    by-till table sums to the day total).
 3. Glance at the audit log after any staff change or oddity.
+
+### Online backups (v1.17.2)
+
+- Settings → System shows "Off-till backup: last saved <time>".
+- Every copy is locked with the shop's backup key (`offsite_passphrase`).
+  If the shop had none, the till makes one with the first online copy.
+  The owner sees it with **Show backup key** in Settings → System and
+  keeps it somewhere safe: without it a copy cannot be opened on a new till.
+- List the shop's copies (run on an approved till of the shop):
+  `ledgerpos restore-backup --online --list`
+- Restore the newest copy (or `--device TILL --key pos-YYYYMMDD-HHMMSS.db.enc`):
+  `ledgerpos restore-backup --online --passphrase BACKUP-KEY --out pos-restored.db`
+  On the till that made the copy the key is read from its own settings.
+  A replacement till joins the shop with a join link first.
 
 ## Restore (single till lost / disk replaced)
 

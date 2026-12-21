@@ -153,3 +153,45 @@ func MarshalOwnerCapabilityState() map[string]any {
 }
 
 var _ = json.Marshal // keep import parity with build tags in tests
+
+// OwnerChecks is the Settings → Team "Owner checks" row (v1.17.2): whether
+// this shop has an owner cloud login, which the cloud needs before it lets
+// anyone add staff, remove tills or change where payments go.
+type OwnerChecks struct {
+	Linked   bool   `json:"linked"`
+	On       bool   `json:"on"`
+	Username string `json:"username"`
+	SetAt    string `json:"setAt"`
+}
+
+// OwnerChecksStatus asks the cloud (owner_checks_status). A till that is
+// not on the cloud link answers Linked=false without a call.
+func (s *Service) OwnerChecksStatus() (OwnerChecks, error) {
+	c, ok := s.syncConfig()
+	if !ok || c.mode != "rpc" || !s.settings.GetBool("sync_approved", false) {
+		return OwnerChecks{}, nil
+	}
+	var out struct {
+		OK       bool    `json:"ok"`
+		Error    string  `json:"error"`
+		On       bool    `json:"on"`
+		Username string  `json:"username"`
+		SetAt    *string `json:"set_at"`
+	}
+	if err := rpcCall(c.base, "owner_checks_status", map[string]any{
+		"p_device_id": c.device, "p_secret_hash": c.secretHash,
+	}, &out); err != nil {
+		return OwnerChecks{Linked: true}, fmt.Errorf("could not reach LedgerPOS online. Check the internet and try again")
+	}
+	if !out.OK {
+		if out.Error == "" {
+			out.Error = "LedgerPOS online could not say whether owner checks are on"
+		}
+		return OwnerChecks{Linked: true}, fmt.Errorf("%s", out.Error)
+	}
+	res := OwnerChecks{Linked: true, On: out.On, Username: out.Username}
+	if out.SetAt != nil {
+		res.SetAt = *out.SetAt
+	}
+	return res, nil
+}

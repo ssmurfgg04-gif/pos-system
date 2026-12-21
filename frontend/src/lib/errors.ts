@@ -37,6 +37,8 @@ const RULES: Rule[] = [
   { test: /no open shift/i, say: 'There is no open shift. Open one first.' },
   { test: /shift already closed/i, say: 'This shift is already closed.' },
   // People and access
+  { test: /owner approval required: set the owner cloud password first/i, say: 'Only the shop owner can do this. Turn on owner checks first, in Settings → Team.' },
+  { test: /owner approval required/i, say: "Only the shop owner can do this. Enter the owner's username and password." },
   { test: /missing permission|permission denied|no [\w.]+ permission|forbidden/i, say: "Your role doesn't allow this. Ask the shop owner or a manager." },
   { test: /a supervisor needs to approve/i, say: 'A manager needs to approve this.' },
   { test: /username.*(taken|exists)|unique constraint.*username/i, say: 'That username is already in use. Pick another one.' },

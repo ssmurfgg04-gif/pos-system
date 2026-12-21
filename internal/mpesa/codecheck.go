@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"posapp/internal/cloudmeta"
 )
 
 // ErrCodeCheckOff: the shop has no Safaricom keys saved in the cloud.
@@ -55,6 +57,9 @@ func NewCloudCodeChecker(base, key, deviceID, secretHash string) *CloudCodeCheck
 func (c *CloudCodeChecker) call(ctx context.Context, payload map[string]any, out any) (int, error) {
 	if c.Base == "" || c.Key == "" || c.DeviceID == "" || c.SecretHash == "" {
 		return 0, fmt.Errorf("cloud link is not configured")
+	}
+	if err := cloudmeta.Guard(c.Base); err != nil {
+		return 0, err
 	}
 	payload["p_device_id"] = c.DeviceID
 	payload["p_secret_hash"] = c.SecretHash

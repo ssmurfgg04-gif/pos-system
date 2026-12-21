@@ -449,6 +449,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/system/backups", perm("settings.manage"), h.ListBackups)
 	authd.GET("/system/health", perm("settings.manage"), h.SystemHealth)
 	authd.GET("/system/offsite", perm("settings.manage"), h.OffsiteStatus)
+	authd.GET("/system/offsite/key", perm("settings.manage"), h.OffsiteKey) // v1.17.2, owner-level only
 	authd.GET("/system/update", perm("settings.manage"), h.UpdateStatus)
 	authd.POST("/system/update/refresh", perm("settings.manage"), h.UpdateRefresh)
 	authd.POST("/system/update/download", perm("settings.manage"), h.UpdateDownload)
@@ -499,6 +500,10 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	// (v1.3.2 — cloud owner RPCs verify a HUMAN, not just a device).
 	ts.POST("/team-sync/owner-approval", h.TeamOwnerApproval)
 	ts.GET("/team-sync/owner-approval", h.TeamOwnerApprovalStatus)
+	// v1.17.2: "Owner checks" row (owner cloud login on/off; setting it
+	// also needs the owner-level check inside the handler).
+	ts.GET("/team-sync/owner-checks", h.OwnerChecksGet)
+	ts.POST("/team-sync/owner-checks", h.OwnerChecksSet)
 
 	// Stocktake + gift cards (count sessions, code redemption).
 	ct := authd.Group("", perm("suppliers.manage"))

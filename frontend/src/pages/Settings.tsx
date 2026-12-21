@@ -34,6 +34,7 @@ import { EtimsPanel } from '../components/EtimsPanel'
 import { PaymentProfilePanel } from '../components/PaymentProfilePanel'
 import { SafaricomCheckPanel } from '../components/SafaricomCheckPanel'
 import { AddonsPanel } from '../components/AddonsPanel'
+import { OwnerChecksRow } from '../components/OwnerChecks'
 import { PrinterPanel } from '../components/PrinterPanel'
 import { centsToAmount } from '../lib/money'
 import { DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
@@ -139,6 +140,21 @@ export function Settings() {
     useAuth((s) => s.user?.roleName === 'Admin') &&
     new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').has('infra')
   const [checkingPay, setCheckingPay] = useState(false)
+  // v1.17.2: the key that locks every off-till copy. The owner keeps it
+  // somewhere safe: a copy cannot be opened on a new till without it.
+  const showBackupKey = async () => {
+    try {
+      const r = await api.get<{ key: string }>('/api/v1/system/offsite/key')
+      await askConfirm({
+        title: 'Backup key',
+        body: `${r.key}\n\nWrite this down and keep it somewhere safe. You need it to open a backup on a new till.`,
+        confirmLabel: 'Done',
+        cancelLabel: 'Close',
+      })
+    } catch (e: any) {
+      toast.error('Could not show the backup key', errText(e))
+    }
+  }
   const [audit, setAudit] = useState<AuditEntry[] | null>(null)
   const [backups, setBackups] = useState<BackupResult[] | null>(null)
   const [health, setHealth] = useState<SystemHealth | null>(null)
@@ -667,9 +683,15 @@ export function Settings() {
                 {infraUnlocked
                   ? <> Configure the destination below. Use one project per shop, so a leaked key only ever opens that shop.
                      <strong className="text-danger-text"> Keep the passphrase somewhere safe: without it the copies cannot be opened.</strong></>
-                  : <> LedgerPOS sets up where the copies go. Nothing for staff to enter.</>}
+                  : <> A locked copy is saved online through LedgerPOS after every backup. Nothing for staff to enter.</>}
               </p>
             </div>
+            <Field label="Save a locked copy online" hint="Uses this till's LedgerPOS online link. No keys to type.">
+              <Select value={values.offsite_cloud_enabled ?? 'true'} onChange={(e) => set('offsite_cloud_enabled', e.target.value)}>
+                <option value="true">On (recommended)</option>
+                <option value="false">Off</option>
+              </Select>
+            </Field>
             {infraUnlocked ? (
               <>
                 <Field label="Off-site backup">
@@ -703,14 +725,28 @@ export function Settings() {
               {!offsite ? (
                 <div className="py-4 flex justify-center"><Spinner /></div>
               ) : !offsite.enabled ? (
-                <p className="text-sm text-ink-muted">{infraUnlocked ? 'Off-site is off. Turn it on above and save.' : 'Not set up for this shop. LedgerPOS support can turn it on for you.'}</p>
+                <p className="text-sm text-ink-muted">{infraUnlocked ? 'Off-site is off. Turn it on above and save.' : 'Off-till backup is off. It turns on by itself once this till is connected to LedgerPOS online (Settings → Team), unless it is switched off above.'}</p>
               ) : (
                 <div className="text-sm space-y-1">
+                  {offsite.mode === 'online' && (
+                    <p className={offsite.lastAt ? 'text-paid-text font-semibold' : 'text-ink-muted'} data-testid="offsite-line">
+                      {offsite.lastAt
+                        ? <>Off-till backup: last saved {fmtDateTime(offsite.lastAt)}</>
+                        : <>Off-till backup: nothing saved yet. The first copy goes online after the next backup.</>}
+                    </p>
+                  )}
                   {offsite.pending > 0 && <p className="font-semibold text-pending-text">{offsite.pending} upload(s) queued, retrying automatically.</p>}
-                  {offsite.lastOk && <p className="text-paid-text">Last upload: <span className="font-mono text-xs">{offsite.lastOk}</span> ({offsite.lastAt ? fmtDateTime(offsite.lastAt) : ''})</p>}
+                  {offsite.mode !== 'online' && offsite.lastOk && <p className="text-paid-text">Last upload: <span className="font-mono text-xs">{offsite.lastOk}</span> ({offsite.lastAt ? fmtDateTime(offsite.lastAt) : ''})</p>}
                   {offsite.lastError && <p className="text-danger-text font-semibold">Last problem: {plainError(offsite.lastError)}</p>}
                   {!offsite.lastOk && !offsite.lastError && offsite.pending === 0 && <p className="text-ink-muted">No uploads yet, take a backup above.</p>}
-                  <Button size="sm" variant="ghost" onClick={() => api.get<OffsiteStatus>('/api/v1/system/offsite').then(setOffsite).catch(() => undefined)}>Refresh status</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => api.get<OffsiteStatus>('/api/v1/system/offsite').then(setOffsite).catch(() => undefined)}>Refresh status</Button>
+                    {offsite.hasKey && (
+                      <Button size="sm" variant="ghost" onClick={showBackupKey}>
+                        <KeyRound size={14} strokeWidth={2.5} aria-hidden /> Show backup key
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -1246,9 +1282,10 @@ function TeamSyncPanel() {
       .catch((e) => { setPinResets([]); setPinResetsError(errText(e, 'Could not load PIN reset requests')) })
   }
 
-  // ownerGuard is retired with the challenge: the cloud no longer answers
-  // 'owner approval required', device identity is the gate. Kept as a
-  // no-op-friendly helper is pointless — errors surface as toasts.
+  // v1.17.2: the cloud again answers 'owner approval required' for owner
+  // actions. lib/api.ts + lib/ownerApproval.ts handle it for every call
+  // (Owner password dialog, then one retry), so the actions here stay
+  // plain api calls; errors still surface as toasts.
   useEffect(() => {
     load()
     api.get<Role[]>('/api/v1/roles').then((rs) => {
@@ -1673,6 +1710,13 @@ function TeamSyncPanel() {
                   </tr>
                 ))}
               </Table>
+            )}
+
+            {/* v1.17.2: owner checks (owner login online on/off). */}
+            {status.source === 'cloud' && status.approved && (
+              <div className="pt-4">
+                <OwnerChecksRow />
+              </div>
             )}
 
             {/* Stores under this owner's cloud project (multi-store view). */}
