@@ -1,0 +1,5 @@
+2026/12/21 06:22:52 [cloud] This copy of LedgerPOS has no online service set up, so tills can't share. Everything else works offline. To share, set up your own Supabase project (see "Run your own cloud" in the README).
+2026/12/21 06:22:53 adopted /home/runner/work/_temp/fresh/pos.db as default shop sh-e092bcaf
+2026/12/21 06:22:53 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/21 06:22:53 Point of Sale listening on [::]:3001 (db=sqlite, mpesa=manual)
+2026/12/21 06:22:53 [backup] auto-backup written: pos-backup-20261221-062253.db (802816 bytes)
