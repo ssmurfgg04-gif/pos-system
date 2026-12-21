@@ -134,9 +134,10 @@ func (s *Service) AttachOffsite(w *offsite.Worker) {
 	s.offsite = w
 }
 
-// enqueueOffsite schedules an encrypted push; no-op unless enabled + attached.
+// enqueueOffsite schedules an encrypted push; no-op unless attached and
+// either mode is on (own key, or v1.17.2 online through the cloud link).
 func (s *Service) enqueueOffsite(snapshotPath string) {
-	if s.offsite == nil || !s.settings.GetBool("offsite_enabled", false) {
+	if s.offsite == nil || !s.offsite.Active() {
 		return
 	}
 	s.offsite.Enqueue(snapshotPath)

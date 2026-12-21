@@ -811,7 +811,7 @@ const ALLOWED_KEYS = new Set([
   'auto_print_receipts', 'receipt_logo', 'drawer_on_cash', 'printer_auto_find', 'printer_qr_mode', 'low_stock_threshold', 'backup_auto', 'backup_keep',
   'offsite_enabled', 'offsite_endpoint', 'offsite_bucket', 'offsite_region',
   'offsite_access_key', 'offsite_secret_key', 'offsite_prefix', 'offsite_keep',
-  'offsite_passphrase', 'onboarding_done', 'update_channel', 'update_api_base',
+  'offsite_passphrase', 'offsite_cloud_enabled', 'onboarding_done', 'update_channel', 'update_api_base',
   'credit_enabled', 'loyalty_enabled', 'loyalty_point_cents', 'loyalty_max_percent', 'loyalty_earn_per_cents',
   // v1.15 limits (server: DefaultSettings)
   'cashup_variance_limit_cents', 'discount_cap_pct', 'writeoff_cap_cents', 'offline_tab_cap_cents',
@@ -4073,7 +4073,11 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
   if (m === 'GET' && p === '/system/offsite') {
     requirePerm(perms, 'settings.manage')
-    return { enabled: false, pending: 0, lastOk: '', lastError: '', lastAt: '' } as T
+    return { enabled: false, mode: '', pending: 0, lastOk: '', lastError: '', lastAt: '', hasKey: false } as T
+  }
+  if (m === 'GET' && p === '/system/offsite/key') {
+    requirePerm(perms, 'settings.manage')
+    throw new ApiError(501, 'Off-till backups work on a real till, not in the demo.')
   }
   if (m === 'GET' && p === '/system/update') {
     requirePerm(perms, 'settings.manage')

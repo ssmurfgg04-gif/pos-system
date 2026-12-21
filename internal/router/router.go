@@ -449,6 +449,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.GET("/system/backups", perm("settings.manage"), h.ListBackups)
 	authd.GET("/system/health", perm("settings.manage"), h.SystemHealth)
 	authd.GET("/system/offsite", perm("settings.manage"), h.OffsiteStatus)
+	authd.GET("/system/offsite/key", perm("settings.manage"), h.OffsiteKey) // v1.17.2, owner-level only
 	authd.GET("/system/update", perm("settings.manage"), h.UpdateStatus)
 	authd.POST("/system/update/refresh", perm("settings.manage"), h.UpdateRefresh)
 	authd.POST("/system/update/download", perm("settings.manage"), h.UpdateDownload)

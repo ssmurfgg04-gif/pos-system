@@ -670,10 +670,14 @@ export interface CheckoutRequest {
 
 export interface OffsiteStatus {
   enabled: boolean
+  /** v1.17.2: 'online' (through LedgerPOS online), 'own' (own storage key) or '' (off). */
+  mode?: '' | 'online' | 'own'
   pending: number
   lastOk: string
   lastError: string
   lastAt: string
+  /** A backup key exists (owner can show it). */
+  hasKey?: boolean
 }
 
 export interface UpdateStatus {
