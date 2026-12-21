@@ -1,0 +1,200 @@
+package services
+
+// Copied into the new checkout by the upgrade-test workflow: opens a till
+// database written by v1.16.1 or v1.16.0, upgrades it to v1.17, checks that
+// every sale, payment, return and stock count is kept, and that the old
+// sales and the new v1.16 parts work on it.
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"testing"
+
+	"posapp/internal/auth"
+	"posapp/internal/database"
+	"posapp/internal/models"
+	"posapp/internal/printer"
+	"posapp/internal/settings"
+)
+
+func TestUpgradeCheckNew(t *testing.T) {
+	path := os.Getenv("UPGRADE_DB")
+	var facts map[string]int64
+	raw, err := os.ReadFile(path + ".facts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(raw, &facts)
+	db, err := database.Open("sqlite", path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var before int
+	db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&before)
+	// v1.17: VAT and loyalty settings exactly as the old till had them.
+	oldSettings := map[string]string{}
+	for _, k := range []string{"tax_percent", "tax_included", "loyalty_enabled", "etims_default_tax"} {
+		var v string
+		if db.QueryRow(`SELECT value FROM settings WHERE key = ?`, k).Scan(&v) == nil {
+			oldSettings[k] = v
+		} else {
+			oldSettings[k] = "(none)"
+		}
+	}
+	if err := db.Migrate(); err != nil {
+		t.Fatalf("upgrade failed: %v", err)
+	}
+	if err := db.Migrate(); err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	var after int
+	db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&after)
+	if after != database.HeadVersion() || after != 54 {
+		t.Fatalf("schema %d -> %d, want 54", before, after)
+	}
+	t.Logf("schema %d -> %d", before, after)
+	for k, q := range map[string]string{
+		"orders": `SELECT COUNT(*) FROM orders`, "payments": `SELECT COUNT(*) FROM payments`,
+		"returns": `SELECT COUNT(*) FROM returns`, "items": `SELECT COUNT(*) FROM order_items`,
+		"sales": `SELECT COALESCE(SUM(total_cents),0) FROM orders`, "stock": `SELECT stock_qty_milli FROM products WHERE sku='SKU-U1'`,
+	} {
+		var n int64
+		db.QueryRow(q).Scan(&n)
+		if n != facts[k] {
+			t.Fatalf("%s: %d after upgrade, was %d", k, n, facts[k])
+		}
+	}
+	st, _ := settings.New(db)
+	s := &Service{db: db, settings: st, appVersion: "1.17.0", printer: printer.NewWorker(db, st)}
+	p := &auth.Principal{ID: facts["user"], Username: "cash1", RoleID: facts["role"], RoleName: "Cashier", Active: true}
+
+	// Old sales load with the new payment fields (no cash given recorded).
+	old, err := s.GetOrder(facts["disc"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pm := range old.Payments {
+		if pm.TenderedCents != 0 || pm.PromptSent {
+			t.Fatalf("old payment got new values: %+v", pm)
+		}
+	}
+	// Old discounted sale (KES 1,000 for 2 units, 0.5 already returned):
+	// the rest refunds its paid share; void after a return stays refused.
+	r, err := s.CreateReturn(models.CreateReturnRequest{OrderID: facts["disc"], Method: models.RefundCash,
+		Lines: []models.CreateReturnLine{{OrderItemID: facts["discItem"], QtyMilli: 1500}}}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.TotalCents != 75000 {
+		t.Fatalf("refund of the rest = %d, want 75000", r.TotalCents)
+	}
+	if _, err := s.Void(facts["disc"], "upgrade test", p); err == nil {
+		t.Fatal("void after a return was accepted on an old sale")
+	}
+	// Old tab: settled by an M-Pesa code (v1.16 payment method), the
+	// balance clears and the drawer is not credited with cash.
+	var owed int64
+	db.QueryRow(`SELECT balance_cents FROM customers WHERE id = ?`, facts["cust"]).Scan(&owed)
+	if owed <= 0 {
+		t.Fatalf("old tab balance = %d, want > 0", owed)
+	}
+	if _, err := s.RecordCustomerPaymentVia(facts["cust"], owed, "mpesa", "QUP1T2E3S5", "upgrade test", p); err != nil {
+		t.Fatalf("tab payment by M-Pesa on an old tab: %v", err)
+	}
+	var bal int64
+	db.QueryRow(`SELECT balance_cents FROM customers WHERE id = ?`, facts["cust"]).Scan(&bal)
+	if bal != 0 {
+		t.Fatalf("tab balance %d after paying, want 0", bal)
+	}
+	// The shift opened before the update still reports.
+	sh, err := s.CurrentShift(p.ID)
+	if err != nil || sh == nil {
+		t.Fatalf("old open shift: %v", err)
+	}
+	if _, err := s.GetShiftReport(sh.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A new cash sale on the upgraded database keeps the cash given.
+	o, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
+		Items: []models.CheckoutItem{{ProductID: facts["prod"], QtyMilli: 1000}}, PaymentMethod: models.MethodCash,
+		ClientUUID: "ut-after-update", CashTenderedCents: 100000})
+	if err != nil {
+		t.Fatalf("sale after the update: %v", err)
+	}
+	if o.Payments[0].TenderedCents != 100000 {
+		t.Fatalf("cash given = %d, want 100000", o.Payments[0].TenderedCents)
+	}
+	// Optional modules setting reads empty on an old till (everything on).
+	if v := st.GetString("modules_off", ""); v != "" {
+		t.Fatalf("modules_off = %q on an upgraded till, want empty", v)
+	}
+	// v1.17: the receipt waiting before the update still prints as a
+	// receipt (no drawer), and a cash sale now queues receipt + drawer.
+	var oldReceipt, oldKick int
+	if err := db.QueryRow(`SELECT receipt, kick FROM print_jobs WHERE order_id = ? ORDER BY id LIMIT 1`, facts["disc"]).Scan(&oldReceipt, &oldKick); err != nil {
+		t.Fatalf("queued receipt lost in the update: %v", err)
+	}
+	if oldReceipt != 1 || oldKick != 0 {
+		t.Fatalf("old queued job receipt=%d kick=%d, want 1 and 0", oldReceipt, oldKick)
+	}
+	// v1.17: VAT and loyalty settings an old shop had are untouched.
+	for k, was := range oldSettings {
+		var v string
+		if db.QueryRow(`SELECT value FROM settings WHERE key = ?`, k).Scan(&v) != nil {
+			v = "(none)"
+		}
+		if v != was {
+			t.Fatalf("setting %s = %q after the update, was %q", k, v, was)
+		}
+	}
+	t.Logf("settings kept: %v", oldSettings)
+	st.Set("printer_target", "tcp://127.0.0.1:9")
+	o2, err := s.Checkout(context.Background(), p, models.CheckoutRequest{
+		Items: []models.CheckoutItem{{ProductID: facts["prod"], QtyMilli: 1000}}, PaymentMethod: models.MethodCash,
+		ClientUUID: "ut-after-update-2", CashTenderedCents: 100000})
+	if err != nil {
+		t.Fatalf("second sale after the update: %v", err)
+	}
+	var rec, kick int
+	if err := db.QueryRow(`SELECT receipt, kick FROM print_jobs WHERE order_id = ?`, o2.ID).Scan(&rec, &kick); err != nil {
+		t.Fatalf("cash sale queued no print job: %v", err)
+	}
+	if rec != 1 || kick != 1 {
+		t.Fatalf("cash sale job receipt=%d kick=%d, want 1 and 1", rec, kick)
+	}
+	// v1.17: a return queues a refund slip, and a slip with no sale (a
+	// lay-by payment) can be queued on the rebuilt table.
+	s.printer.LoadSlip = s.LoadSlip
+	if _, err := s.CreateReturn(models.CreateReturnRequest{OrderID: o2.ID, Method: models.RefundCash,
+		Lines: []models.CreateReturnLine{{OrderItemID: o2.Items[0].ID, QtyMilli: 1000}}}, p); err != nil {
+		t.Fatalf("return after the update: %v", err)
+	}
+	var slips int
+	db.QueryRow(`SELECT COUNT(*) FROM print_slips WHERE kind = 'return' AND order_id = ?`, o2.ID).Scan(&slips)
+	if slips != 1 {
+		t.Fatalf("refund slips queued = %d, want 1", slips)
+	}
+	if _, err := s.printer.QueueSlip(printer.KindLayby, 999, 0); err != nil {
+		t.Fatalf("slip with no sale on the upgraded queue: %v", err)
+	}
+	// v1.17.1: old sales get an empty receipt number (their WhatsApp number
+	// still resolves as before), and a number can be remembered on them.
+	var oldID int64
+	var rp string
+	if err := db.QueryRow(`SELECT id, receipt_phone FROM orders ORDER BY id LIMIT 1`).Scan(&oldID, &rp); err != nil || rp != "" {
+		t.Fatalf("old sale receipt_phone = %q, %v", rp, err)
+	}
+	if _, err := s.GetOrder(oldID); err != nil {
+		t.Fatalf("old sale after the update: %v", err)
+	}
+	if _, err := s.SetReceiptPhone(oldID, "0712 345 678"); err != nil {
+		t.Fatalf("remember a number on an old sale: %v", err)
+	}
+	if o, _ := s.GetOrder(oldID); o == nil || (o.CustomerID == 0 && o.CustomerPhone != "254712345678") {
+		t.Fatalf("remembered number not used on an old walk-in sale: %+v", o)
+	}
+	s.BackfillMissingEvents()
+	t.Logf("upgrade OK: %d orders kept, refund 75000, tab cleared by M-Pesa, cash given kept, print queue kept, drawer queued, refund slip queued, VAT settings unchanged, receipt number remembered", facts["orders"])
+}
