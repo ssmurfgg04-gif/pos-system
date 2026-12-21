@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -237,4 +238,35 @@ func (h *H) ReceiptImage(c *gin.Context) {
 		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="receipt-%s.png"`, order.Number))
 	}
 	c.Data(http.StatusOK, "image/png", png)
+}
+
+// SetReceiptPhone (orders.view) — remembers the WhatsApp number the receipt
+// was sent to on the sale, so the next time the receipt opens the number is
+// already there. The sale must be one this user may see.
+func (h *H) SetReceiptPhone(c *gin.Context) {
+	id, ok := h.pathID(c, "id")
+	if !ok {
+		return
+	}
+	var body struct {
+		Phone string `json:"phone"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		h.fail(c, 400, "Type the whole number, like 0712 345 678.")
+		return
+	}
+	if _, err := h.svc(c).GetOrderScoped(h.principal(c), id); err != nil {
+		h.mapErr(c, err)
+		return
+	}
+	norm, err := h.svc(c).SetReceiptPhone(id, body.Phone)
+	if err != nil {
+		if errors.Is(err, services.ErrNotFound) {
+			h.mapErr(c, err)
+			return
+		}
+		h.fail(c, 400, "Type the whole number, like 0712 345 678.")
+		return
+	}
+	h.ok(c, gin.H{"phone": norm})
 }

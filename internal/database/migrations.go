@@ -2624,6 +2624,19 @@ CREATE TABLE IF NOT EXISTS print_slips (
 CREATE INDEX IF NOT EXISTS idx_print_slips_status ON print_slips(status);
 `,
 	},
+	{
+		// v1.17.1: the WhatsApp number typed at the till for this sale (in
+		// checkout's customer details, or when the receipt was sent), so the
+		// receipt's WhatsApp box fills itself and nobody types it twice.
+		// Addition only.
+		Version: 54,
+		SQLite: `
+ALTER TABLE orders ADD COLUMN receipt_phone TEXT NOT NULL DEFAULT '';
+`,
+		Pg: `
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS receipt_phone TEXT NOT NULL DEFAULT '';
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one

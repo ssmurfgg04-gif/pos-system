@@ -3,6 +3,22 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## v1.17.1 - The customer's WhatsApp number is never typed twice
+
+- **The WhatsApp box fills itself.** A number typed for the customer at
+  checkout (Customer phone, or the M-Pesa number) is kept on the sale, so
+  the receipt's WhatsApp box already shows it and the cashier only taps
+  Send. Before, a walk-in's number typed at checkout was dropped unless a
+  name was typed too, and the cashier had to type it again.
+- **A number typed on the receipt is remembered.** Opening the same receipt
+  again, from Orders or another till, shows the number it was sent to.
+- **A fixed M-Pesa number is followed.** When the cashier corrects a wrong
+  M-Pesa number, the receipt goes to the corrected one.
+- A saved customer's own number still comes first. Visitors' foreign
+  numbers in international form work too.
+- Database v54 adds one column to sales (the receipt's WhatsApp number).
+  Nothing is removed or changed.
+
 ## v1.17.0 - Printing that works with Windows, and WhatsApp to the customer's chat
 
 - **USB receipt printers on Windows.** A printer installed in Windows (most

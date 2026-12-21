@@ -255,6 +255,7 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	authd.POST("/orders/:id/manual", perm("payments.manual"), h.ManualConfirm)
 	authd.POST("/orders/:id/recheck", perm("pos.sell"), h.OrderRecheck)
 	authd.POST("/orders/:id/whatsapp-send", perm("orders.view"), h.SendWhatsappNow)
+	authd.POST("/orders/:id/receipt-phone", perm("orders.view"), h.SetReceiptPhone) // v1.17.1
 	// WhatsApp receipts: automatic sends ride payment completion (no
 	// cashier step, no per-order endpoint). These admin endpoints manage
 	// the queue — the failed-sends list, a retry, and the setup test.

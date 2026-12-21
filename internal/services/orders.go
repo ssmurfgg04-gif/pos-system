@@ -650,6 +650,18 @@ func (s *Service) Checkout(ctx context.Context, p *auth.Principal, req models.Ch
 		}
 		id, _ := res.LastInsertId()
 
+		// v1.17.1: keep the number the cashier typed for this customer
+		// on the sale, so the WhatsApp receipt box fills itself even for
+		// a walk-in with no saved customer (or with auto-capture off).
+		if ph := strings.TrimSpace(req.CustomerPhone); ph != "" {
+			if norm, nerr := receiptPhone(ph); nerr == nil {
+				if _, err := tx.Exec(s.db.Rebind(`UPDATE orders SET receipt_phone = ? WHERE id = ?`), norm, id); err != nil {
+					tx.Rollback()
+					return nil, err
+				}
+			}
+		}
+
 		// Line items freeze name/sku/price/cost at sale time; batch-tracked
 		// lines that deduct NOW (instant tender) allocate their lots below.
 		itemIDs := make([]int64, len(lines))
@@ -1421,6 +1433,14 @@ func (s *Service) RetrySTKWithPhone(ctx context.Context, orderID int64, phone st
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
+	}
+	// v1.17.1: the cashier fixed the number, so the receipt goes to the
+	// fixed one too (the one typed at checkout was the wrong number).
+	if order.ReceiptPhone != "" && order.ReceiptPhone != norm {
+		if _, err := tx.Exec(s.db.Rebind(`UPDATE orders SET receipt_phone = ? WHERE id = ?`), norm, orderID); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
 	}
 	for _, pm := range order.Payments {
 		if pm.Status == models.PaymentPending {

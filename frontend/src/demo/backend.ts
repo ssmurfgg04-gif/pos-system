@@ -16,6 +16,7 @@ import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../l
 import { cartTotals, computeLines } from '../lib/money'
 import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
+import { waDigits, waValid } from '../lib/whatsapp'
 import { findScaleLabel, parseFormats, type ScaleConfig } from '../lib/scaleLabels'
 import { buildSeed, receiptCode, DemoDB, DemoOrder, DemoUser, DemoCustomer, DemoLedgerEntry, DemoPayment, DemoSupplier, DemoPurchaseOrder, DemoStockTake, DemoProductBatch, PERMISSION_CATALOG } from './seed'
 
@@ -2175,6 +2176,16 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   // Share-via-WhatsApp, server leg (v1.6.0). The demo has no gateway, so
   // it mirrors the refusal the real till gives when no token is set —
   // the UI falls back to the device share paths either way.
+  const rpMatch = p.match(/^\/orders\/(\d+)\/receipt-phone$/)
+  if (m === 'POST' && rpMatch) {
+    requirePerm(perms, 'orders.view')
+    const o = d.orders.find((x) => x.id === Number(rpMatch[1]))
+    if (!o) throw new ApiError(404, 'order not found')
+    const digits = waDigits(String(body?.phone || ''))
+    if (!waValid(digits)) throw new ApiError(400, 'Type the whole number, like 0712 345 678.')
+    ;(o as any).customerPhone = digits
+    return { phone: digits } as T
+  }
   const waSendMatch = p.match(/^\/orders\/(\d+)\/whatsapp-send$/)
   if (m === 'POST' && waSendMatch) {
     requirePerm(perms, 'orders.view')
@@ -2385,6 +2396,14 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
       if (body?.discountLabel) (o as any).discountLabel = String(body.discountLabel).slice(0, 120)
     }
     ;(o as any).pointsRedeemed = redeemSpent
+    // v1.17.1: the number typed at checkout stays with the sale, so the
+    // receipt's WhatsApp box fills itself (server parity).
+    {
+      const saved = waDigits(String((tabCustomer as any)?.phone || ''))
+      const typed = waDigits(String(body?.customerPhone || ''))
+      if (waValid(saved)) (o as any).customerPhone = saved
+      else if (waValid(typed)) (o as any).customerPhone = typed
+    }
     if (isSplit) {
       // Record each leg as a payment; the async leg rides LAST so the STK
       // simulator / manual completion targets it (payments[last]).

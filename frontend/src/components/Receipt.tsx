@@ -94,7 +94,7 @@ function useFreshOrder(given: Order, open: boolean): Order {
   return fresh && given && fresh.id === given.id ? { ...given, ...fresh } : given
 }
 
-export function ReceiptModal({ order: given, branding, open, onClose, justPaid }: {
+export function ReceiptModal({ order: given, branding, open, onClose, justPaid, phoneHint }: {
   order: Order
   branding: Branding
   open: boolean
@@ -102,6 +102,8 @@ export function ReceiptModal({ order: given, branding, open, onClose, justPaid }
   /** v1.17: straight after the sale, so the change to give shows big. A
    *  receipt opened later (Orders, reprint) never says "Change to give". */
   justPaid?: boolean
+  /** v1.17.1: a WhatsApp number typed earlier in this sale. */
+  phoneHint?: string
 }) {
   const [printing, setPrinting] = useState(false)
   const t = useT()
@@ -130,7 +132,7 @@ export function ReceiptModal({ order: given, branding, open, onClose, justPaid }
         </>
       }
     >
-      <ReceiptView order={order} branding={branding} justPaid={justPaid} />
+      <ReceiptView order={order} branding={branding} justPaid={justPaid} phoneHint={phoneHint} />
     </Modal>
   )
 }
@@ -155,7 +157,7 @@ export function InlineReceipt({ order: given, branding }: { order: Order; brandi
 
 /** The on-screen receipt: same title, rows and words as the paper receipt
  *  and the WhatsApp picture (v1.17). */
-export function ReceiptView({ order, branding, justPaid }: { order: Order; branding: Branding; justPaid?: boolean }) {
+export function ReceiptView({ order, branding, justPaid, phoneHint }: { order: Order; branding: Branding; justPaid?: boolean; phoneHint?: string }) {
   const t = useT()
   // Older orders (or a partial payload) may omit items/payments — the
   // receipt must render, never crash the POS after money has moved.
@@ -184,7 +186,7 @@ export function ReceiptView({ order, branding, justPaid }: { order: Order; brand
       )}
       {!cancelled && (
         <div className="mb-3">
-          <WhatsAppSend order={order} store={store} />
+          <WhatsAppSend order={order} store={store} hint={phoneHint} />
         </div>
       )}
       <div id="receipt-print" className="mx-auto max-w-[340px] bg-surface border border-line-strong rounded-input p-5 font-mono text-xs leading-relaxed text-ink">
