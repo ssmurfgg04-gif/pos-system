@@ -12,6 +12,7 @@ train), `docs/ACCESS-CONTROL.md` (who can reach what).
 | Live data | Each till's SQLite (`pos.db`), WAL mode | till disk, per-OS user data dir |
 | Local backups | Daily automatic `VACUUM INTO` snapshot, `backup_keep` days retained | till: Settings → System → Backups |
 | Offsite backups | AES-256-GCM encrypted snapshot uploaded daily, `offsite_keep` copies. v1.18: approved cloud tills save it through LedgerPOS online (`till-files` function, no key on the till, on by default, `offsite_cloud_enabled`); a till with its own service key keeps the direct mode | LedgerPOS online file storage, or the shop's own bucket |
+| Cloud copies | v1.19: every shared table, nightly, as a table inside the database and as a locked file in private storage; no secret to set. `docs/CLOUD-BACKUPS.md` has the restore steps | Supabase project (`snapshots.daily`, `cloud-backups` folder) |
 | Cloud state | sync_events, devices, invites, payment callbacks, OTA manifest keys | Supabase project (RLS on all tables; anon gets reads of the OTA keys only) |
 | Audit trail | Every money-affecting action with actor + details | local `audit_log` per till |
 

@@ -57,4 +57,10 @@ apply "$AGAIN" db/deploy-v1190-invoice-scans.sql
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$AGAIN" -f db/test/20-invoice-scans.sql 2>&1) || { echo "$out"; exit 1; }
 echo "$out" | sed -n 's/^.*NOTICE:  //p'
 echo "$out" | grep -q "ALL INVOICE SCAN TESTS PASSED" || { echo "invoice scan tests did not all pass"; exit 1; }
+echo "== v1.19 nightly cloud copy, applied twice"
+apply "$AGAIN" db/deploy-v1190-cloud-backup.sql
+apply "$AGAIN" db/deploy-v1190-cloud-backup.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$AGAIN" -f db/test/30-cloud-backup.sql 2>&1) || { echo "$out"; exit 1; }
+echo "$out" | sed -n 's/^.*NOTICE:  //p'
+echo "$out" | grep -q "ALL CLOUD BACKUP TESTS PASSED" || { echo "cloud backup tests did not all pass"; exit 1; }
 echo "ALL CLOUD CHECKS PASSED (fixes, rollback, re-apply)"

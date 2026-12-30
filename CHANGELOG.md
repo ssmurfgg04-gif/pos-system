@@ -32,6 +32,12 @@ this file records what each release means for the shop.
   themselves and change it. It may not be used to offer a competing POS
   product or hosted service. Versions up to v1.18.0 stay under MIT.
 
+- **Nightly copies of the online service, with nothing to set up.** The
+  shared data is locked and kept for 30 nights in private storage, and each
+  copy is opened and checked before it counts. It replaces a GitHub job that
+  needed two secrets and would have kept the copies on a public page.
+  Restore steps are in docs/CLOUD-BACKUPS.md.
+
 ### Sizes and colours
 
 For clothes and shoe shops. A shirt in 3 colours and 4 sizes is one product
