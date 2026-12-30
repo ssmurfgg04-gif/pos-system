@@ -8,13 +8,14 @@ const flow = 'invoice-photo'
 const RUN = Date.now().toString(36).toUpperCase()
 const TEE = 'Classic Cotton Tee, Black'
 const MUG = 'Ceramic Mug, 11oz'
-const NEW = `Kabras Sugar 1kg ${RUN}`
+const NEW = `Ndengu${RUN}` // one word, so an earlier run's is never suggested
 const SUPPLIER = `Mwangi Wholesalers ${RUN}`
 const INV = `INV-${RUN}`
+const PHONE = `07${String(Date.now()).slice(-8)}` // suppliers are recognised by phone too
 
 const line = (l: object) => ({ barcode: '', packSize: 1, vatPercent: -1, unsure: false, ...l })
 const READING = {
-  supplierName: SUPPLIER, supplierPhone: '0722 000 111', invoiceNo: INV, invoiceDate: '2026-12-28',
+  supplierName: SUPPLIER, supplierPhone: PHONE, invoiceNo: INV, invoiceDate: '2026-12-28',
   subtotalCents: 840000, vatCents: 0, totalCents: 840000, vatMode: 'none',
   lines: [
     // Known by its barcode, came as 2 cartons of 12.
