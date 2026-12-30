@@ -52,7 +52,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         const msg = String(e?.message || '')
         if (!/already connected/i.test(msg)) cloudNote = ' You can connect the shop to LedgerPOS online later in Settings.'
       }
-      toast.success('Shop ready', 'Karibu, add your products in Inventory, or go sell.' + cloudNote)
+      toast.success('Shop ready', 'Karibu. Next, add your first products in Inventory. Help shows the steps after that.' + cloudNote)
       // Continue means CONTINUE: land on the main page immediately instead of
       // waiting for a second click on the success banner.
       onDone()

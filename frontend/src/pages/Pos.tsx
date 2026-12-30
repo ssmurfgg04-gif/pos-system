@@ -515,8 +515,13 @@ export function Pos() {
           ) : filtered.length === 0 ? (
             <EmptyState
               title={search ? `Nothing matches “${search}”` : 'No products yet'}
-              body={search ? 'Check the spelling, or scan the barcode again.' : 'Add your first products in Inventory to start selling.'}
-              action={!search ? <Button variant="secondary" onClick={() => navigate('/inventory')}>Go to Inventory</Button> : <Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button>}
+              body={search ? 'Check the spelling, or scan the barcode again.' : user?.permissions.includes('products.manage') ? 'Add the ten things you sell most. You can add the rest when the shop is quiet.' : 'Ask the shop owner or a manager to add products, then start selling.'}
+              action={!search ? (user?.permissions.includes('products.manage') && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button variant="primary" onClick={() => navigate('/inventory')}>Add products</Button>
+                  {user.permissions.includes('settings.manage') && <Button variant="secondary" onClick={() => navigate('/help')}>See the first steps</Button>}
+                </div>
+              )) : <Button variant="secondary" onClick={() => setSearch('')}>Clear search</Button>}
             />
           ) : view === 'grid' ? (
             <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">

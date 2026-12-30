@@ -5,6 +5,15 @@ this file records what each release means for the shop.
 
 ## Unreleased
 
+- **First steps on the Help page.** Owners see what to do after setup, in
+  order, with a button to each page. It is open while the shop has no
+  products and folded away after that. The empty Sell screen points to it.
+- **Tell another shop owner.** Help has a ready message to copy into a chat,
+  SMS or email. The till sends nothing and counts nothing.
+- **A real website.** Home, setup steps, four guides (eTIMS, M-Pesa, VAT,
+  choosing a till) and a share page replace the single download page. The
+  owner login and join pages work again with the site's security header,
+  which was refusing the scripts written inside them.
 - **New licence.** From the next release LedgerPOS is under the PolyForm
   Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
   themselves and change it. It may not be used to offer a competing POS

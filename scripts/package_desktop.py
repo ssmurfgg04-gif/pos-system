@@ -29,10 +29,10 @@ import shutil
 import subprocess
 import sys
 import zipfile
-from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pkgutil
+import site_pages
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
@@ -279,20 +279,16 @@ def main():
     print(f"[6/7] landing page")
     for icon in ("icon-64.png", "icon-128.png", "icon-256.png", "icon-512.png"):
         shutil.copy2(f"build/{icon}", os.path.join(SITE, icon))
-    tpl = open(os.path.join(SCRIPTS, "assets", "download-page.html")).read()
-    tpl = (tpl
-           .replace("{{VERSION}}", VERSION)
-           .replace("{{RELEASE_BASE}}", f"{RELEASES_PAGE}/download/v{VERSION}")
-           .replace("{{BUILD_DATE}}", date.today().strftime("%b %Y"))
-           .replace("{{RELEASES_PAGE}}", RELEASES_PAGE)
-            .replace("{{WIN_SIZE_MB}}", human_mb(os.path.join(dl, "ledgerpos-setup-windows-x64.exe")))
-           .replace("{{MAC_ARM_SIZE_MB}}", human_mb(os.path.join(dl, "ledgerpos-macos-apple-silicon.zip")))
-           .replace("{{MAC_INTEL_SIZE_MB}}", human_mb(os.path.join(dl, "ledgerpos-macos-intel.zip")))
-           .replace("{{LINUX_SIZE_MB}}", human_mb(tar_dest)))
-    if "{{" in tpl:
-        raise SystemExit("unsubstituted template variable left")
-    with open(os.path.join(SITE, "index.html"), "w") as f:
-        f.write(tpl)
+    sizes = {name: float(human_mb(path)) for name, path in {
+        "ledgerpos-setup-windows-x64.exe": os.path.join(dl, "ledgerpos-setup-windows-x64.exe"),
+        "ledgerpos-macos-apple-silicon.zip": os.path.join(dl, "ledgerpos-macos-apple-silicon.zip"),
+        "ledgerpos-macos-intel.zip": os.path.join(dl, "ledgerpos-macos-intel.zip"),
+        "ledgerpos-linux-x64.tar.xz": tar_dest}.items()}
+    site_pages.render_site(SITE, VERSION, sizes, f"{RELEASES_PAGE}/download/v{VERSION}", RELEASES_PAGE)
+    import netlify_build
+    netlify_build.DIST = SITE
+    netlify_build.render_portal()
+    netlify_build.render_join()
     with open(os.path.join(SITE, "_redirects"), "w") as f:
         f.write("# SPA fallback for the in-browser demo app only\n"
                 "/demo/*  /demo/index.html  200\n")
