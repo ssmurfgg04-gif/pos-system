@@ -8,7 +8,7 @@ page labels and downloads/checksums.txt is copied for same-origin
 integrity checks.
 
   build/netlify-site/
-    index.html            rendered landing page (release asset links)
+    index.html            the website (scripts/site_pages.py), guides/, share/ ...
     icon-*.png            favicons / og image
     demo/                 in-browser demo build of the full app
     downloads/            checksums.txt + manifest.json (small text only)
@@ -26,10 +26,10 @@ import os
 import shutil
 import sys
 import zipfile
-from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pkgutil
+import site_pages
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "scripts")
@@ -78,24 +78,16 @@ def main():
             shutil.copy2(src, os.path.join(DL, small))
     print("checksums + manifest -> downloads/")
 
-    # ---- landing page ----
-    sizes = {a["name"]: f"{a['size'] / 1e6:.1f}" for a in manifest["assets"]}
+    # ---- the website ----
+    sizes = {a["name"]: a["size"] / 1e6 for a in manifest["assets"]}
     rel_base = f"{RELEASES_PAGE}/download/v{manifest['version']}"
-    tpl = open(os.path.join(SCRIPTS, "assets", "download-page.html")).read()
-    html = (tpl
-            .replace("{{VERSION}}", manifest["version"])
-            .replace("{{BUILD_DATE}}", date.today().strftime("%b %Y"))
-            .replace("{{RELEASES_PAGE}}", RELEASES_PAGE)
-            .replace("{{RELEASE_BASE}}", rel_base)
-            .replace("{{WIN_SIZE_MB}}", sizes["ledgerpos-setup-windows-x64.exe"])
-            .replace("{{MAC_ARM_SIZE_MB}}", sizes["ledgerpos-macos-apple-silicon.zip"])
-            .replace("{{MAC_INTEL_SIZE_MB}}", sizes["ledgerpos-macos-intel.zip"])
-            .replace("{{LINUX_SIZE_MB}}", sizes["ledgerpos-linux-x64.tar.xz"]))
-    if "{{" in html:
-        raise SystemExit("unsubstituted template variable left in landing page")
-    with open(os.path.join(SITE, "index.html"), "w") as f:
-        f.write(html)
-    print("index.html rendered")
+    pages = site_pages.render_site(SITE, manifest["version"], sizes, rel_base, RELEASES_PAGE)
+
+    # ---- owner login and join pages, as scripts/netlify_build.py makes them ----
+    import netlify_build
+    netlify_build.DIST = SITE
+    netlify_build.render_portal()
+    netlify_build.render_join()
 
     for icon in ICONS:
         shutil.copy2(os.path.join(ROOT, "build", icon), os.path.join(SITE, icon))
@@ -104,19 +96,8 @@ def main():
         f.write("# SPA fallback for the in-browser demo app only\n"
                 "/demo/*  /demo/index.html  200\n")
 
-    # ---- sanity: every internal href in the landing page resolves ----
-    import re
-    hrefs = re.findall(r'href="((?:downloads|demo|icon)[^"]*)"', html)
-    for h in hrefs:
-        target = os.path.join(SITE, h.rstrip("/"))
-        if not (os.path.isfile(target) or os.path.isdir(target)):
-            raise SystemExit(f"landing page links to missing file: {h}")
-    # directory links must have an index.html behind them
-    for h in hrefs:
-        if h.endswith("/"):
-            if not os.path.isfile(os.path.join(SITE, h, "index.html")):
-                raise SystemExit(f"directory link without index.html: {h}")
-    print(f"link check: {len(hrefs)} internal hrefs resolve")
+    # ---- sanity: every internal link on every page resolves ----
+    print(f"link check: {site_pages.check_links(SITE, pages)} internal links resolve")
 
     # ---- the drag-and-drop zip (demo + pages; installers are release-only) ----
     os.makedirs(DOWNLOAD, exist_ok=True)

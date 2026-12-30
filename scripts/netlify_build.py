@@ -22,7 +22,8 @@ hiccup.
 
 Output layout (frontend/dist — the publish directory):
 
-    index.html        the download landing page (Big-7, OS-detected CTA)
+    index.html        the home page, with get-started/, guides/ and share/
+                      beside it (scripts/site_pages.py), sitemap.xml, robots.txt
     icon-*.png        favicon / og image
     downloads/        checksums.txt + manifest.json (small text only)
     demo/             in-browser demo build of the full POS (VITE_BASE=/demo/)
@@ -35,14 +36,15 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import site_pages
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND = os.path.join(ROOT, "frontend")
 DIST = os.path.join(FRONTEND, "dist")
 DL_SRC = os.path.join(ROOT, "downloads")
 ICONS_SRC = os.path.join(ROOT, "scripts", "assets", "icons")
-TEMPLATE = os.path.join(ROOT, "scripts", "assets", "download-page.html")
 PORTAL_TEMPLATE = os.path.join(ROOT, "scripts", "assets", "portal-page.html")
 JOIN_TEMPLATE = os.path.join(ROOT, "scripts", "assets", "join-page.html")
 
@@ -165,23 +167,17 @@ def restructure() -> None:
     print("demo build -> dist/demo/")
 
 
-def render_landing(manifest: dict) -> None:
+def render_landing(manifest: dict) -> list:
     sizes = {a["name"]: a["size"] / 1e6 for a in manifest["assets"]}
-    tpl = open(TEMPLATE).read()
-    html = (tpl
-            .replace("{{VERSION}}", VERSION)
-            .replace("{{BUILD_DATE}}", date.today().strftime("%b %Y"))
-            .replace("{{RELEASES_PAGE}}", RELEASES_PAGE)
-            .replace("{{RELEASE_BASE}}", release_base())
-            .replace("{{WIN_SIZE_MB}}", f"{sizes['ledgerpos-setup-windows-x64.exe']:.1f}")
-            .replace("{{MAC_ARM_SIZE_MB}}", f"{sizes['ledgerpos-macos-apple-silicon.zip']:.1f}")
-            .replace("{{MAC_INTEL_SIZE_MB}}", f"{sizes['ledgerpos-macos-intel.zip']:.1f}")
-            .replace("{{LINUX_SIZE_MB}}", f"{sizes['ledgerpos-linux-x64.tar.xz']:.1f}"))
-    if "{{" in html:
-        die("unsubstituted template variable left in landing page")
-    with open(os.path.join(DIST, "index.html"), "w") as f:
-        f.write(html)
-    print("index.html rendered (installers link to GitHub Releases)")
+    return site_pages.render_site(DIST, VERSION, sizes, release_base(), RELEASES_PAGE)
+
+
+def official_netlify_build() -> bool:
+    """True when Netlify itself is building the official repository, never a
+    copy: copies built from source use their own online service (v1.18)."""
+    repo = os.environ.get("REPOSITORY_URL", "").lower().removesuffix(".git").rstrip("/")
+    return os.environ.get("NETLIFY") == "true" and bool(
+        re.search(r"(^|[/:@])github\.com[/:]ssmurfgg04-gif/pos-system$", repo))
 
 
 def render_portal() -> None:
@@ -196,6 +192,12 @@ def render_portal() -> None:
     # variables), never from the code.
     url = os.environ.get("LEDGERPOS_RELEASE_CLOUD_URL", "").strip()
     key = os.environ.get("LEDGERPOS_RELEASE_CLOUD_ANON_KEY", "").strip()
+    if not (url and key) and official_netlify_build():
+        # Netlify's own build doesn't run .github/load-release-cloud.sh.
+        with open(os.path.join(ROOT, ".github", "release-cloud.env"), encoding="utf-8") as f:
+            saved = dict(line.strip().split("=", 1) for line in f if re.match(r"[A-Z_]+=", line))
+        url = saved.get("LEDGERPOS_RELEASE_CLOUD_URL", "")
+        key = saved.get("LEDGERPOS_RELEASE_CLOUD_ANON_KEY", "")
     if not url or not key:
         print("note: no cloud settings, the owner page will say it is not set up")
     if any(c in "'\\\n<" for c in url + key):
@@ -203,6 +205,7 @@ def render_portal() -> None:
     with open(src, encoding="utf-8") as f:
         page = f.read()
     page = page.replace("__LEDGERPOS_CLOUD_URL__", url).replace("__LEDGERPOS_CLOUD_ANON_KEY__", key)
+    page = site_pages.move_inline_script(page, portal_dir, "portal.js")
     with open(os.path.join(portal_dir, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     print("portal/index.html rendered")
@@ -217,7 +220,10 @@ def render_join() -> None:
         die("scripts/assets/join-page.html missing")
     join_dir = os.path.join(DIST, "join")
     os.makedirs(join_dir, exist_ok=True)
-    shutil.copy2(src, os.path.join(join_dir, "index.html"))
+    with open(src, encoding="utf-8") as f:
+        page = site_pages.move_inline_script(f.read(), join_dir, "join.js")
+    with open(os.path.join(join_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write(page)
     print("join/index.html rendered")
 
 
@@ -237,17 +243,8 @@ def copy_assets() -> None:
     print("downloads/ (checksums + manifest), icons, _redirects -> dist/")
 
 
-def link_check() -> None:
-    html = open(os.path.join(DIST, "index.html")).read()
-    hrefs = re.findall(r'(?:href|src|content)="((?:downloads|demo|icon|join|portal)[^"]*)"', html)
-    for h in hrefs:
-        target = os.path.join(DIST, h.rstrip("/").replace("/", os.sep))
-        if not (os.path.isfile(target) or os.path.isdir(target)):
-            die(f"landing page links to missing file: {h}")
-    for h in hrefs:
-        if h.endswith("/"):
-            if not os.path.isfile(os.path.join(DIST, h, "index.html")):
-                die(f"directory link without index.html: {h}")
+def link_check(pages: list) -> None:
+    n = site_pages.check_links(DIST, pages)
     # Standalone pages (join/portal) reference ../icon-64.png and ../ —
     # resolve their relative refs too, so a bad icon path fails the build.
     for page in ("join", "portal"):
@@ -262,7 +259,7 @@ def link_check() -> None:
         target = os.path.join(DIST, m.lstrip("/").replace("/", os.sep))
         if not os.path.isfile(target):
             die(f"demo references missing asset: {m}")
-    print(f"link check: {len(hrefs)} landing refs + join/portal pages + demo assets resolve")
+    print(f"link check: {n} site links + join/portal pages + demo assets resolve")
 
 
 def main() -> None:
@@ -270,15 +267,15 @@ def main() -> None:
     manifest = load_manifest()
     build_demo(skip_npm)
     restructure()
-    render_landing(manifest)
+    pages = render_landing(manifest)
     render_portal()
     render_join()
     copy_assets()
-    link_check()
+    link_check(pages)
     n_files = sum(len(fs) for _, _, fs in os.walk(DIST))
     total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(DIST) for f in fs)
     print(f"\nDONE — {n_files} files, {total/1e6:.1f} MB in frontend/dist "
-          "(landing at /, demo at /demo/, owner portal at /portal/, join page at /join/, "
+          "(home at /, guides at /guides/, demo at /demo/, owner portal at /portal/, join page at /join/, "
           "checksums at /downloads/; installers link to GitHub Releases)")
 
 

@@ -41,3 +41,6 @@ posapp-smoke
 # smoke-run artifacts (local serve in the repo root)
 secret.key
 shops.json
+
+# Python
+__pycache__/
