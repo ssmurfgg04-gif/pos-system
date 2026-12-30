@@ -214,6 +214,12 @@ test('a bad photo is explained, and typing still works on a phone', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 })
   const tok = await signIn(page, 'admin')
   const mug = await product(tok, MUG)
+  await step(page, flow, 'the buttons fit on a phone', async () => {
+    await page.goto('/suppliers')
+    await page.getByRole('tab', { name: 'Purchase orders' }).click()
+    for (const name of ['From an invoice photo', '+ Order']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    await shot(page, 'invoice-phone-0-buttons')
+  })
   await step(page, flow, 'a photo with nothing to read says so, also when the online reader is down', async () => {
     let tried = 0
     await open(page, (r) => { tried++; return r.fulfill({ status: 422, json: { error: "Photos can't be read just now." } }) })
