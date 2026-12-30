@@ -113,7 +113,8 @@ function sentence(s: string): string {
 
 /** Strips Go-style "prefix: " chains: "invalid state transition: campaign is ENDED" becomes "Campaign is ENDED." */
 export function stripPrefixes(message: string): string {
-  const parts = message.split(/:\s+/)
+  // Some services put the sentinel last: "give it a size: invalid input".
+  const parts = message.replace(/(\S.*):\s+invalid input$/i, '$1').split(/:\s+/)
   while (parts.length > 1 && looksLikePrefix(parts[0])) parts.shift()
   return parts.join(': ')
 }

@@ -331,6 +331,7 @@ func (s *Service) refreshTeamProtocol(c *syncClient, now time.Time) {
 	}
 	s.settings.Set(teamV34Key, all)
 	s.settings.Set(teamImageURLKey, img)
+	s.catchUpVariants(devs)
 }
 
 // versionBefore compares dotted release versions ("v1.12.2" < "1.13.0").

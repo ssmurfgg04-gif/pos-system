@@ -78,7 +78,15 @@ type Service struct {
 }
 
 func New(db *database.DB, st *settings.Store, hub *ws.Hub, pw *printer.Worker) *Service {
-	return &Service{db: db, settings: st, hub: hub, printer: pw, mock: mpesa.NewMock(4*time.Second, 0)}
+	s := &Service{db: db, settings: st, hub: hub, printer: pw, mock: mpesa.NewMock(4*time.Second, 0)}
+	if db != nil && st != nil {
+		// Mint this till's id now. Left to its first use, a brand-new till
+		// whose first act was a stock change tried to save it while that
+		// change held the write lock, and sat out the 5 s lock timeout on
+		// every line of it.
+		s.deviceID()
+	}
+	return s
 }
 
 // Settings exposes the shop's settings store (per-tenant).

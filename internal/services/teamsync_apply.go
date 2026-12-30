@@ -382,6 +382,11 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		EtimsClsCd   *string `json:"etimsClsCd"`
 		// v1.15 (nil from an older till: keep ours)
 		Units *[]syncedUnit `json:"units"`
+		// v1.19 sizes and colours (nil from an older till: keep ours)
+		VariantGroup  *string `json:"variantGroup"`
+		VariantName   string  `json:"variantName"`
+		VariantSize   string  `json:"variantSize"`
+		VariantColour string  `json:"variantColour"`
 	}
 	if err := json.Unmarshal(payload, &pr); err != nil {
 		return err
@@ -415,6 +420,13 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		}
 		// LWW on catalog fields; stock only when explicitly set (admin edit).
 		if pr.UpdatedAt != "" && localUpdated != "" && pr.UpdatedAt < localUpdated {
+			// v1.19: our row is newer, but if it isn't filed under its
+			// product yet (this till was on an older version), file it.
+			if pr.VariantGroup != nil && *pr.VariantGroup != "" {
+				if v, _, err := s.variantOf(localID); err == nil && v.group == "" {
+					s.applySyncedVariant(localID, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour)
+				}
+			}
 			return nil // stale
 		}
 		// M2: matched by uid, a different SKU is a rename on the origin.
@@ -432,6 +444,13 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		s.applyEtimsFields(localID, pr.EtimsTaxType, pr.EtimsClsCd)
 		if pr.Units != nil {
 			s.applySyncedUnits(localID, *pr.Units)
+		}
+		if pr.VariantGroup != nil {
+			if !s.applySyncedVariant(localID, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour) && pr.UpdatedAt != "" {
+				// The sender doesn't know this is one size of a product (it
+				// got it while on an older version): tell it.
+				s.emitProduct(localID, false, pr.UpdatedAt)
+			}
 		}
 		if pr.StockSet {
 			_, err = s.db.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = ?, stock_qty = ? / 1000 WHERE id = ?`), pr.StockQtyMilli, pr.StockQtyMilli, localID)
@@ -455,6 +474,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 			s.applyEtimsFields(id, pr.EtimsTaxType, pr.EtimsClsCd)
 			if pr.Units != nil {
 				s.applySyncedUnits(id, *pr.Units)
+			}
+			if pr.VariantGroup != nil {
+				s.applySyncedVariant(id, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour)
 			}
 		}
 	}

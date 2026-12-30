@@ -353,6 +353,12 @@ export interface Product {
   /** v1.11 effective VAT the till prices this product at (server rule) */
   vatType?: string
   vatRate?: number
+  /** v1.19 sizes and colours: rows with one variantGroup are one product
+   *  on the shelf; `name` is the full name. Absent = ordinary product. */
+  variantGroup?: string
+  variantName?: string
+  variantSize?: string
+  variantColour?: string
   active: boolean
   updatedAt: string
 }

@@ -25,6 +25,8 @@ restaurants, and it doesn't take card payments.
   computer and sent when the internet is back.
 - **Stock:** barcodes, buying prices, low stock, expiry dates, stock counts,
   suppliers, and goods sold by kilo, litre, metre or pack.
+- **Sizes and colours:** clothes and shoes as one product, with its own stock,
+  barcode and price for every size and colour. Coming in the next version.
 - **Customers who owe:** pay later up to a limit, who owes and for how long,
   statements, lay-by and loyalty points.
 - **Cash drawer:** open and close the day, count notes and coins, see short

@@ -47,6 +47,11 @@ type TransferLine struct {
 	CostCents     int64  `json:"costCents"`
 	TaxType       string `json:"taxType,omitempty"`
 	ClsCd         string `json:"clsCd,omitempty"`
+	// v1.19: a size/colour arrives in the other shop still grouped.
+	VariantGroup  string `json:"variantGroup,omitempty"`
+	VariantName   string `json:"variantName,omitempty"`
+	VariantSize   string `json:"variantSize,omitempty"`
+	VariantColour string `json:"variantColour,omitempty"`
 }
 
 type TransferQty struct {
@@ -280,9 +285,11 @@ func (s *Service) SendTransfer(req SendTransferRequest, p *auth.Principal) (*Tra
 		var track, gift, frac int
 		var stock int64
 		err := tx.QueryRow(s.db.Rebind(`SELECT COALESCE(sku,''), COALESCE(barcode,''), name, COALESCE(unit,'pc'), COALESCE(allow_fraction,0),
-			price_cents, cost_cents, COALESCE(etims_tax_type,''), COALESCE(etims_cls_cd,''), COALESCE(track_stock,1), COALESCE(is_gift_card,0), stock_qty_milli
+			price_cents, cost_cents, COALESCE(etims_tax_type,''), COALESCE(etims_cls_cd,''), COALESCE(track_stock,1), COALESCE(is_gift_card,0), stock_qty_milli,
+			COALESCE(variant_group,''), COALESCE(variant_name,''), COALESCE(variant_size,''), COALESCE(variant_colour,'')
 			FROM products WHERE id = ?`), rl.ProductID).
-			Scan(&l.SKU, &l.Barcode, &l.Name, &l.Unit, &frac, &l.PriceCents, &l.CostCents, &l.TaxType, &l.ClsCd, &track, &gift, &stock)
+			Scan(&l.SKU, &l.Barcode, &l.Name, &l.Unit, &frac, &l.PriceCents, &l.CostCents, &l.TaxType, &l.ClsCd, &track, &gift, &stock,
+				&l.VariantGroup, &l.VariantName, &l.VariantSize, &l.VariantColour)
 		if err != nil {
 			return nil, fmt.Errorf("%w: product %d", ErrNotFound, rl.ProductID)
 		}
@@ -479,6 +486,9 @@ func (s *Service) productForLineTx(tx *sql.Tx, l TransferLine, create bool) (int
 		return 0, err
 	}
 	if err := tx.QueryRow(s.db.Rebind(`SELECT id FROM products WHERE sku = ?`), l.SKU).Scan(&id); err != nil {
+		return 0, err
+	}
+	if err := setVariantTx(s, tx, id, l.VariantGroup, l.VariantName, l.VariantSize, l.VariantColour); err != nil {
 		return 0, err
 	}
 	if err := recordStockMoveTx(s, tx, id, 0, models.MoveOpening, "", "created by a stock transfer", 0, "system"); err != nil {
