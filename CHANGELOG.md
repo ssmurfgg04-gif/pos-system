@@ -3,6 +3,18 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## Unreleased
+
+- **First steps on the Help page.** Owners see what to do after setup, in
+  order, with a button to each page. It is open while the shop has no
+  products and folded away after that. The empty Sell screen points to it.
+- **Tell another shop owner.** Help has a ready message to copy into a chat,
+  SMS or email. The till sends nothing and counts nothing.
+- **A real website.** Home, setup steps, four guides (eTIMS, M-Pesa, VAT,
+  choosing a till) and a share page replace the single download page. The
+  owner login and join pages work again with the site's security header,
+  which was refusing the scripts written inside them.
+
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
 This release follows a full check of the LedgerPOS online service. Every

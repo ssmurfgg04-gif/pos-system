@@ -7,6 +7,9 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { PageHeader } from '../components/ui'
+import { FirstSteps } from '../components/FirstSteps'
+import { ShareLedgerPOS } from '../components/ShareLedgerPOS'
+import { useAuth } from '../stores/auth'
 
 export const HELP_TOPICS: { q: string; a: string }[] = [
   {
@@ -53,9 +56,12 @@ export const HELP_TOPICS: { q: string; a: string }[] = [
 
 export function Help() {
   const [open, setOpen] = useState<number | null>(0)
+  const owner = useAuth((s) => !!s.user?.permissions.includes('settings.manage'))
   return (
     <div className="max-w-2xl mx-auto space-y-4">
       <PageHeader title="Help" subtitle="Quick answers for the counter." />
+
+      {owner && <FirstSteps />}
 
       <div className="space-y-2">
         {HELP_TOPICS.map((t, i) => (
@@ -85,6 +91,8 @@ export function Help() {
         Something not covered here? Ask the shop owner or a manager. Give them the order number and
         a photo of the screen so they can sort it out quickly.
       </p>
+
+      <ShareLedgerPOS />
     </div>
   )
 }

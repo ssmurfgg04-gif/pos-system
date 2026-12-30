@@ -1,0 +1,97 @@
+<!--{
+"path":"",
+"title":"POS system for Kenyan shops: M-Pesa, stock, receipts | LedgerPOS",
+"description":"LedgerPOS is a POS system for Kenyan shops. Sell, take M-Pesa, count stock and see who owes you, on a computer you already have. Works without internet.",
+"type":"website"
+}-->
+<section class="hero"><div class="wrap">
+<h1>A POS system made for shops in Kenya</h1>
+<div class="under"><div>
+<p>Sell, take M-Pesa, count your stock and see who owes you, on a computer you already have. It keeps selling when the internet goes.</p>
+<small>For Windows, <a href="#download">Mac and Linux</a>. New to this? <a href="{{ROOT}}get-started/{{I}}">See how to set up your shop</a>.</small>
+</div>
+<div class="acts">
+<a class="btn" id="dl-main" data-share="{{ROOT}}share/{{I}}" href="{{RELEASE_BASE}}/ledgerpos-setup-windows-x64.exe">Download for Windows</a>
+<a class="btn line" href="{{ROOT}}demo/{{I}}">Try it in your browser</a>
+</div>
+</div>
+<div class="shop">
+<div class="awning" aria-hidden="true"></div>
+<div class="window"><img src="{{ROOT}}assets/img/till.webp" srcset="{{ROOT}}assets/img/till-small.webp 760w, {{ROOT}}assets/img/till.webp 1366w" sizes="(max-width:560px) 170vw, (max-width:1160px) 94vw, 1040px" width="1366" height="768" alt="The LedgerPOS sell screen: products on the left, and a sale being paid part by M-Pesa and part by cash on the right." fetchpriority="high"></div>
+</div>
+</div><div class="counter" aria-hidden="true"></div></section>
+
+<section class="band"><div class="wrap">
+<h2>What it does in a normal shop day</h2>
+<div class="row">
+<div><h3>Takes M-Pesa the way your customers pay</h3>
+<p>Customers pay your till or paybill number and the cashier types the code from the M-Pesa message. The same code can't be used twice.</p>
+<p>Shops can also send a payment request to the customer's phone, once we have tested it with your own number. A sale can be part cash, part M-Pesa.</p>
+<p><a href="{{ROOT}}guides/accept-mpesa-in-your-shop/{{I}}">How to accept M-Pesa in your shop</a></p></div>
+<div class="pic tall"><img src="{{ROOT}}assets/img/mpesa-request.webp" width="411" height="656" loading="lazy" alt="LedgerPOS waiting for a customer to enter their M-Pesa PIN after a payment request."></div>
+</div>
+<div class="row flip">
+<div><h3>Knows what is on your shelves</h3>
+<p>Each sale takes the item off your stock. You see what is running low, what expires soon and what each item cost you. Sell by piece, kilo, litre or pack.</p>
+<p>Bring your list in from a spreadsheet, and scan barcodes with a USB scanner.</p></div>
+<div class="pic wide"><img src="{{ROOT}}assets/img/stock.webp" width="1000" height="497" loading="lazy" alt="The stock list in LedgerPOS with item names, codes, prices and how many are left."></div>
+</div>
+<div class="row">
+<div><h3>Remembers who owes you</h3>
+<p>Let a regular take goods now and pay later, up to a limit you set. You see who owes, how much and for how long, and you can print them a statement.</p></div>
+<div class="pic wide"><img src="{{ROOT}}assets/img/who-owes.webp" width="1000" height="497" loading="lazy" alt="A list of customers in LedgerPOS showing who owes money and for how many days."></div>
+</div>
+<div class="row flip">
+<div><h3>Closes the day with you</h3>
+<p>Count the notes and coins and the till tells you if the drawer is short or over. Every sale carries the name of the person who made it, and cashiers see only their own sales.</p></div>
+<div class="pic tall"><img src="{{ROOT}}assets/img/close-day.webp" width="367" height="658" loading="lazy" alt="Closing the day in LedgerPOS by counting notes and coins in the cash drawer."></div>
+</div>
+</div></section>
+
+<section class="band sun"><div class="wrap">
+<h2>Shops it suits</h2>
+<div class="kinds">
+<div><h3>Dukas and general shops</h3><p>Quick sales, pay later for regulars, receipts on WhatsApp or paper.</p></div>
+<div><h3>Minimarts</h3><p>Barcodes, expiry dates, several tills sharing one stock list.</p></div>
+<div><h3>Hardware shops</h3><p>Sell by metre, kilo or piece, with wholesale prices and quotes.</p></div>
+<div><h3>Chemists and beauty shops</h3><p>Batch numbers, and a warning before stock expires.</p></div>
+<div><h3>Print and branding shops</h3><p>Quotes, a design board, and part payments on big jobs.</p></div>
+<div><h3>Shops with branches</h3><p>Each branch keeps its own stock and staff. The owner moves between them with one login.</p></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>VAT and KRA eTIMS</h2>
+<p class="lead">LedgerPOS works out VAT on each item and gives you a monthly summary for your return. Shops that aren't registered for VAT can switch it off.</p>
+<div class="key" style="margin-top:26px;max-width:760px"><p><strong>Where eTIMS stands.</strong> The part that sends sales to KRA is built in. LedgerPOS is not yet on KRA's list of approved eTIMS integrators, so please don't rely on it alone for your KRA invoices today. Our guide shows KRA's own tools you can use now.</p></div>
+<p><a href="{{ROOT}}guides/etims-for-small-shops/{{I}}">eTIMS for small shops</a> &nbsp; <a href="{{ROOT}}guides/vat-for-a-duka/{{I}}">VAT for a duka</a></p>
+</div></section>
+
+<section class="band pale" id="download"><div class="wrap">
+<h2>Download LedgerPOS</h2>
+<p class="lead">Version {{VERSION}}. One small file, and it sets itself up.</p>
+<div class="dl">
+<div><h3>Windows</h3><p>Windows 10 or 11, 64-bit.</p>
+<a class="btn blue" href="{{RELEASE_BASE}}/ledgerpos-setup-windows-x64.exe">Download ({{WIN_SIZE_MB}} MB)</a>
+<p class="small">Windows may say it doesn't know this app. If you downloaded it from this page, press <strong>More info</strong>, then <strong>Run anyway</strong>.</p></div>
+<div><h3>Mac</h3><p>macOS 12 or newer.</p>
+<a class="btn blue" href="{{RELEASE_BASE}}/ledgerpos-macos-apple-silicon.zip">M1 or newer ({{MAC_ARM_SIZE_MB}} MB)</a>
+<a class="btn blue" href="{{RELEASE_BASE}}/ledgerpos-macos-intel.zip">Intel Mac ({{MAC_INTEL_SIZE_MB}} MB)</a>
+<p class="small">The first time, right-click the app and press <strong>Open</strong>.</p></div>
+<div><h3>Linux</h3><p>64-bit, any version.</p>
+<a class="btn blue" href="{{RELEASE_BASE}}/ledgerpos-linux-x64.tar.xz">Download ({{LINUX_SIZE_MB}} MB)</a>
+<p class="small">Unpack it and run <strong>./ledgerpos</strong>.</p></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Questions shop owners ask</h2>
+<div class="ask">
+<details open><summary>Does it work without internet?</summary><p>Yes. Cash sales and typed M-Pesa codes work offline and are saved on the computer. Payment requests to a customer's phone need the internet.</p></details>
+<details><summary>Do I need to buy a special machine?</summary><p>No. A normal Windows, Mac or Linux computer is enough. A receipt printer, barcode scanner and cash drawer are optional. You can send receipts on WhatsApp.</p></details>
+<details><summary>Can I run it on my phone?</summary><p>There is no phone download yet, so the till needs a computer. You can check your shop's numbers from your phone on the owner login page.</p></details>
+<details><summary>Can two or more tills share stock?</summary><p>Yes. Add a till with a join link from Settings, Team. Products, sales and stock then show on every till in that shop.</p></details>
+<details><summary>Where is my shop's information kept?</summary><p>On your shop's computer, with a backup made every day. When the shop is connected to LedgerPOS online, its tills also share their records through our online service.</p></details>
+<details><summary>Is it in Kiswahili?</summary><p>The selling and payment screens are in English and Kiswahili. Other pages are in English.</p></details>
+</div>
+</div></section>
