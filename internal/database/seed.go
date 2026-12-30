@@ -154,6 +154,12 @@ var DefaultSettings = map[string]string{
 	"promo_quiet_start": "20:00",
 	"promo_quiet_end":   "08:00",
 	"promo_footer":      "To stop offers, tell us or call {phone}.",
+	// Reminders to customers who owe. Automatic sending is off until the
+	// owner turns it on (runtime key debt_auto_till names the till that sends).
+	"debt_message":    "Hi {name}, this is {shop}. You still have {amount} to pay us. Please pay when you can. If you need more time, call {phone}. Thank you!",
+	"debt_after_days": "30",
+	"debt_every_days": "7",
+	"debt_max_times":  "3",
 }
 
 type seedProduct struct {

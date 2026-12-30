@@ -935,6 +935,8 @@ export interface Customer {
   active: boolean
   /** v1.12: agreed to receive offers (SMS / WhatsApp) */
   marketingOptIn?: boolean
+  /** never send automatic reminders about what they owe */
+  noDebtReminders?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -1349,6 +1351,8 @@ export interface CustomerAgeing {
   buckets: AgeingBuckets
   oldestDays: number
   lastPaymentAt?: string
+  /** last SMS reminder about what they owe */
+  lastReminderAt?: string
 }
 export interface AgeingReport { asOf: string; totals: AgeingBuckets; customers: CustomerAgeing[] }
 export interface StatementLine {

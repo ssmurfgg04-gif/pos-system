@@ -15,7 +15,7 @@ const PAGE_FOR_PERM: Record<string, string> = {
   'expenses.view': 'Expenses',
   'transfers.manage': 'Stock transfers',
   'accounting.export': 'Books',
-  'marketing.send': 'Promotions',
+  'marketing.send': 'Promotions and reminders',
   'users.manage': 'People',
   'settings.manage': 'Settings',
 }

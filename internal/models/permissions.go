@@ -42,7 +42,7 @@ var PermissionCatalog = []PermissionDef{
 	{Key: "timecards.manage", Group: "Shifts", Label: "See and correct everyone's timecards and pay rates"},
 	{Key: "transfers.manage", Group: "Catalog", Label: "Send and receive stock between shops"},
 	{Key: "accounting.export", Group: "Insights", Label: "Export the books (QuickBooks / Xero)"},
-	{Key: "marketing.send", Group: "Selling", Label: "Send promotions to customers (SMS / WhatsApp)"},
+	{Key: "marketing.send", Group: "Selling", Label: "Send promotions and payment reminders to customers (SMS / WhatsApp)"},
 	{Key: "design.view", Group: "Production", Label: "View design board"},
 	{Key: "design.manage", Group: "Production", Label: "Manage design jobs and attachments"},
 	{Key: "users.manage", Group: "Administration", Label: "Manage users"},

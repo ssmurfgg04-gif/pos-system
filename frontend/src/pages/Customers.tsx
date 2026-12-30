@@ -14,6 +14,8 @@ import { Button, Card, EmptyState, Field, Input, Modal, RowMenu, Select, Spinner
 import { toast } from '../stores/toasts'
 import { BookUser, Ticket, ReceiptText, Banknote, Smartphone, BellRing } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
+import { ReminderModal, ReminderSettingsModal } from '../components/DebtReminders'
+import { SetupModal } from './Promotions'
 import { DebtAgeingCard, StatementView, TabPromptList } from '../components/Receivables'
 import { errText } from '../lib/errors'
 import { todayLocal } from '../lib/katime'
@@ -39,6 +41,7 @@ export function Customers() {
   const manage = can('customers.manage')
   const canCredit = can('credit.manage')
   const canTakePayment = can('pos.sell')
+  const canRemind = can('marketing.send')
   const [customers, setCustomers] = useState<CustomerRow[] | null>(null)
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<CustomerRow | 'new' | null>(null)
@@ -53,6 +56,9 @@ export function Customers() {
   const [history, setHistory] = useState<OrderSummary[] | null>(null)
   const [statementFor, setStatementFor] = useState<{ id: number; name: string } | null>(null)
   const [ageingKey, setAgeingKey] = useState(0)
+  const [remindFor, setRemindFor] = useState<number | null>(null)
+  const [reminders, setReminders] = useState(false)
+  const [smsSetup, setSmsSetup] = useState(false)
 
   const load = async (q = search) => {
     try {
@@ -142,6 +148,7 @@ export function Customers() {
                       ariaLabel={`More actions for ${c.name}`}
                       items={[
                         c.balanceCents > 0 && canTakePayment && { label: 'Purchase history', onSelect: () => openHistory(c) },
+                        c.balanceCents > 0 && canRemind && { label: 'Send reminder', onSelect: () => setRemindFor(c.id) },
                         { label: 'Ledger', onSelect: () => openLedger(c) },
                         { label: 'Statement', onSelect: () => setStatementFor({ id: c.id, name: c.name }) },
                         canCredit && { label: 'Top up store credit', onSelect: () => setCreditFor(c) },
@@ -162,7 +169,16 @@ export function Customers() {
         {editing && <CustomerForm initial={editing === 'new' ? null : editing} onDone={() => { setEditing(null); load() }} />}
       </Modal>
 
-      <DebtAgeingCard key={ageingKey} onStatement={(id, name) => setStatementFor({ id, name })} />
+      <DebtAgeingCard key={ageingKey} onStatement={(id, name) => setStatementFor({ id, name })}
+        onRemind={canRemind ? setRemindFor : undefined}
+        onReminderSettings={canRemind ? () => setReminders(true) : undefined} />
+
+      {remindFor !== null && !smsSetup && (
+        <ReminderModal customerId={remindFor} onClose={() => setRemindFor(null)} onSetup={() => setSmsSetup(true)}
+          onSent={() => { setRemindFor(null); setAgeingKey((k) => k + 1) }} />
+      )}
+      {reminders && !smsSetup && <ReminderSettingsModal onClose={() => { setReminders(false); setAgeingKey((k) => k + 1) }} onSetup={() => setSmsSetup(true)} />}
+      {smsSetup && <SetupModal onClose={() => setSmsSetup(false)} />}
 
       <Modal open={statementFor !== null} onClose={() => setStatementFor(null)} title={statementFor ? `Statement, ${statementFor.name}` : 'Statement'} size="lg">
         {statementFor && <StatementView customerId={statementFor.id} onChanged={() => { load(); setAgeingKey((k) => k + 1) }} />}
@@ -293,6 +309,7 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
   const [active, setActive] = useState(initial?.active ?? true)
   // v1.12: consent to offers (Data Protection Act) — off until the customer says yes
   const [offers, setOffers] = useState(!!initial?.marketingOptIn)
+  const [noReminders, setNoReminders] = useState(!!initial?.noDebtReminders)
   const [busy, setBusy] = useState(false)
 
   const save = async () => {
@@ -322,6 +339,9 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
       }
       if (id && offers !== !!initial?.marketingOptIn) {
         await api.put(`/api/v1/customers/${id}/marketing`, { optIn: offers })
+      }
+      if (id && noReminders !== !!initial?.noDebtReminders) {
+        await api.put(`/api/v1/customers/${id}/reminders-off`, { off: noReminders })
       }
       onDone()
     } catch (e: any) {
@@ -357,6 +377,10 @@ function CustomerForm({ initial, onDone }: { initial: Customer | null; onDone: (
       <label className="flex items-start gap-2 text-sm font-semibold text-ink">
         <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} className="w-5 h-5 mt-0.5" />
         <span>OK to send offers by SMS / WhatsApp<span className="block text-xs font-normal text-ink-subtle">Tick only when the customer agreed. They can stop any time.</span></span>
+      </label>
+      <label className="flex items-start gap-2 text-sm font-semibold text-ink">
+        <input type="checkbox" checked={noReminders} onChange={(e) => setNoReminders(e.target.checked)} className="w-5 h-5 mt-0.5" />
+        <span>No automatic payment reminders<span className="block text-xs font-normal text-ink-subtle">Tick for a customer you'd rather speak to yourself.</span></span>
       </label>
       {initial && (
         <label className="flex items-center gap-2 text-sm font-semibold text-ink">

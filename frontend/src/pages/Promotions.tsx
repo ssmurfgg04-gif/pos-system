@@ -228,7 +228,7 @@ function DetailModal({ id, onClose }: { id: number; onClose: () => void }) {
 
 const SETUP_KEYS = ['sms_username', 'sms_api_key', 'sms_sender_id', 'sms_env', 'promo_quiet_start', 'promo_quiet_end', 'promo_footer'] as const
 
-function SetupModal({ onClose }: { onClose: () => void }) {
+export function SetupModal({ onClose }: { onClose: () => void }) {
   const [v, setV] = useState<Record<string, string> | null>(null)
   const [testPhone, setTestPhone] = useState('')
   const [busy, setBusy] = useState(false)
