@@ -3,6 +3,13 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## Unreleased
+
+- **New licence.** From the next release LedgerPOS is under the PolyForm
+  Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
+  themselves and change it. It may not be used to offer a competing POS
+  product or hosted service. Versions up to v1.18.0 stay under MIT.
+
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
 This release follows a full check of the LedgerPOS online service. Every

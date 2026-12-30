@@ -358,4 +358,16 @@ scripts/      E2E smoke test
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[PolyForm Shield 1.0.0](LICENSE). The source is public, but this is a
+source-available licence, not an open-source one.
+
+- **You may** run LedgerPOS in your own shop or business, host it yourself,
+  change it, and share copies along with the licence.
+- **You may not** use it to provide a product or service that competes with
+  LedgerPOS, such as a rebranded till for other shops or a hosted POS,
+  whether you charge for it or not.
+
+This is a summary; the text in [LICENSE](LICENSE) is what counts. Everything
+published before this change, up to and including v1.18.0, was under the MIT
+licence and stays under it. Parts written by others keep their own licences, see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
