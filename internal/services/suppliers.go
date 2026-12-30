@@ -275,7 +275,7 @@ func (s *Service) ListPOs() ([]models.PurchaseOrder, error) {
 	}
 	defer rows.Close()
 	out := []models.PurchaseOrder{}
-	byID := map[int64]*models.PurchaseOrder{}
+	byID := map[int64]int{} // places in out, not pointers: out moves as it grows
 	var ids []int64
 	for rows.Next() {
 		var o models.PurchaseOrder
@@ -285,7 +285,7 @@ func (s *Service) ListPOs() ([]models.PurchaseOrder, error) {
 		}
 		o.Items = []models.POItem{}
 		out = append(out, o)
-		byID[o.ID] = &out[len(out)-1]
+		byID[o.ID] = len(out) - 1
 		ids = append(ids, o.ID)
 	}
 	if err := rows.Err(); err != nil {
@@ -314,8 +314,8 @@ func (s *Service) ListPOs() ([]models.PurchaseOrder, error) {
 			&it.SKU, &it.QtyMilli, &it.CostCents, &it.LineTotalCents, &it.ExpiryDate, &it.BatchNo, &it.UnitName, &it.UnitFactorMilli); err != nil {
 			return nil, err
 		}
-		if o, ok := byID[it.POID]; ok {
-			o.Items = append(o.Items, it)
+		if i, ok := byID[it.POID]; ok {
+			out[i].Items = append(out[i].Items, it)
 		}
 	}
 	return out, irows.Err()

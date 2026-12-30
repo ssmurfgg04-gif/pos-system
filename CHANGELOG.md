@@ -86,6 +86,10 @@ photo can be added by whoever runs the online service, but nothing needs it
 (docs/INVOICE-PHOTOS.md). Database v57 adds two columns to purchase orders and
 one table; nothing is removed.
 
+Also fixed: the purchase order list showed 0 lines, and an empty order when
+opened, for the newest orders once there were two or more. The orders
+themselves were always saved correctly.
+
 Known limits: not yet tried on a wide range of real invoices, so check every
 line, and count them against the paper.
 
