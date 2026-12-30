@@ -411,6 +411,11 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	supm.POST("/purchase-orders", h.CreatePO)
 	supm.POST("/purchase-orders/:id/receive", h.ReceivePO)
 	supm.POST("/purchase-orders/:id/cancel", h.CancelPO)
+	// v1.19: stock from a photo of a supplier's invoice (read, review, add).
+	supm.GET("/stock-invoices/ready", h.InvoicePhotoReady)
+	supm.POST("/stock-invoices/read", h.ReadInvoicePhoto)
+	supm.POST("/stock-invoices", h.AddInvoiceStock)
+	supm.GET("/suppliers/:id/item-names", h.SupplierItemNames)
 	// v1.15: supplier invoices and customs imports KRA lists for this PIN.
 	supv.GET("/etims/supplier-invoices", h.EtimsSupplierInvoices)
 	supv.GET("/etims/imports", h.EtimsImports)
@@ -622,6 +627,7 @@ const (
 	defaultBodyLimit = 1 << 20 // JSON APIs
 	uploadBodyLimit  = 4 << 20 // 2 MB images/logo + multipart overhead; CSV import; offline sync batches
 	designBodyLimit  = 8 << 20 // 5 MB design attachments + overhead
+	invoiceBodyLimit = 9 << 20 // 4 invoice photos of 2 MB + overhead
 )
 
 // bodyLimitFor returns the body cap for a matched route pattern.
@@ -629,6 +635,8 @@ func bodyLimitFor(route string) int64 {
 	switch route {
 	case "/api/v1/design/:id/files":
 		return designBodyLimit
+	case "/api/v1/stock-invoices/read":
+		return invoiceBodyLimit
 	case "/api/v1/products/:id/image", "/api/v1/settings/logo", "/api/v1/products/import",
 		"/api/v1/whatsapp/verify-receipt", "/api/v1/sync":
 		return uploadBodyLimit

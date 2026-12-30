@@ -10,9 +10,10 @@ import { fmtQty, unitLabel } from '../lib/qty'
 import { packLabel } from '../lib/packs'
 import { Button, Card, EmptyState, Field, Input, Modal, Select, Spinner, StatusPill, Table, Tabs, Textarea, PageHeader, DateField } from '../components/ui'
 import { toast } from '../stores/toasts'
-import { Truck, X } from 'lucide-react'
+import { Camera, Truck, X } from 'lucide-react'
 import { fmtDate } from '../lib/when'
 import { ImportsTab, SupplierInvoicesTab } from '../components/EtimsPurchases'
+import { InvoicePhotoModal } from '../components/InvoicePhoto'
 
 export function Suppliers() {
   const manage = useAuth((s) => !!s.user?.permissions.includes('suppliers.manage'))
@@ -153,6 +154,7 @@ function SupplierForm({ initial, onDone }: { initial: Supplier | null; onDone: (
 function POList({ manage }: { manage: boolean }) {
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null)
   const [creating, setCreating] = useState(false)
+  const [fromPhoto, setFromPhoto] = useState(false) // v1.19
   const [viewing, setViewing] = useState<PurchaseOrder | null>(null)
 
   const load = async () => {
@@ -179,7 +181,12 @@ function POList({ manage }: { manage: boolean }) {
     <Card
       title="Purchase orders"
       sub="Receiving adds the stock and updates the average cost"
-      actions={manage ? <Button variant="primary" size="sm" onClick={() => setCreating(true)}>+ Order</Button> : undefined}
+      actions={manage ? (
+        <>
+          <Button variant="primary" size="sm" onClick={() => setFromPhoto(true)}><Camera size={14} strokeWidth={2.5} aria-hidden /> From an invoice photo</Button>
+          <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>+ Order</Button>
+        </>
+      ) : undefined}
       pad={false}
     >
       {!orders ? (
@@ -209,6 +216,7 @@ function POList({ manage }: { manage: boolean }) {
           ))}
         </Table>
       )}
+      {fromPhoto && <InvoicePhotoModal onClose={() => setFromPhoto(false)} onAdded={load} />}
       <Modal open={creating} onClose={() => setCreating(false)} title="New purchase order" size="lg">
         <POForm onDone={() => { setCreating(false); load() }} />
       </Modal>
@@ -217,6 +225,7 @@ function POList({ manage }: { manage: boolean }) {
           ? <><Button variant="ghost" onClick={() => setViewing(null)}>Close</Button><Button variant="primary" onClick={() => receive(viewing)}>Receive stock</Button></>
           : undefined}
       >
+        {viewing?.note && <p className="mb-3 text-sm text-ink-muted">{viewing.note}</p>}
         {viewing && (
           <Table head={['Item', 'Qty', 'Unit cost', 'Line total']}>
             {viewing.items.map((i) => (

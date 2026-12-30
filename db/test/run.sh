@@ -50,4 +50,11 @@ apply "$AGAIN" db/deploy-v1180-backend-fixes.sql
 apply "$AGAIN" db/deploy-v1180-rollback.sql
 apply "$AGAIN" db/deploy-v1180-backend-fixes.sql
 DB="$AGAIN" tests
+
+echo "== v1.19 invoice photo counting, applied twice"
+apply "$AGAIN" db/deploy-v1190-invoice-scans.sql
+apply "$AGAIN" db/deploy-v1190-invoice-scans.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$AGAIN" -f db/test/20-invoice-scans.sql 2>&1) || { echo "$out"; exit 1; }
+echo "$out" | sed -n 's/^.*NOTICE:  //p'
+echo "$out" | grep -q "ALL INVOICE SCAN TESTS PASSED" || { echo "invoice scan tests did not all pass"; exit 1; }
 echo "ALL CLOUD CHECKS PASSED (fixes, rollback, re-apply)"

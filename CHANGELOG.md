@@ -61,6 +61,29 @@ Shops that don't use it see no change.
   several seconds.
 - Database step 56 only adds columns. The online service needs no change.
 
+### Stock from a photo of the supplier's invoice
+
+- **Photograph a supplier's invoice instead of typing it in.** Suppliers,
+  Purchase orders, From an invoice photo (also on Inventory). The till reads
+  the items, quantities and prices, matches them to your products, and shows
+  every line for you to check. Nothing goes into stock until you press Add
+  to stock. New items can be added as products on the same screen, and the
+  till remembers what each supplier calls your products.
+- **The same invoice twice is questioned** before it is counted twice.
+- **No photo needed.** The same screen can be typed in by hand.
+- **Receiving stock on a brand-new till no longer pauses** for 5 seconds a
+  line before its first sale.
+- **Purchase orders open again on server set-ups that use Postgres.**
+
+Reading photos has to be switched on for the online service first
+(docs/INVOICE-PHOTOS.md: one database file, db/deploy-v1190-invoice-scans.sql,
+one server function and a paid key). Until then the till says so and typing
+still works. Database v57 adds two columns to purchase orders and one table;
+nothing is removed.
+
+Known limits: needs internet to read a photo; not yet tried on a wide range
+of real invoices, so check every line.
+
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
 This release follows a full check of the LedgerPOS online service. Every

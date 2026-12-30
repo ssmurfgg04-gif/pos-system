@@ -26,25 +26,45 @@ export async function normalizeProductImage(file: File): Promise<File> {
     return file
   }
   try {
-    const bitmap = await loadImage(file)
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
-    const w = Math.max(1, Math.round(bitmap.width * scale))
-    const h = Math.max(1, Math.round(bitmap.height * scale))
-    const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return file
-    ctx.drawImage(bitmap, 0, 0, w, h)
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.85),
-    )
-    if (!blob || blob.size >= file.size) return file
-    const name = file.name.replace(/\.[^.]+$/, '') + '.jpg'
-    return new File([blob], name, { type: 'image/jpeg' })
+    const small = await toJpeg(file, MAX_SIDE, 0.85)
+    return !small || small.size >= file.size ? file : small
   } catch {
     return file // undecodable — let the server's 422 explain it
   }
+}
+
+/** Re-encodes a picture as JPEG with its longest side at most maxSide.
+ *  Throws when the browser can't open it; null when it can't draw. */
+async function toJpeg(file: File, maxSide: number, quality: number): Promise<File | null> {
+  const bitmap = await loadImage(file)
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = '#fff' // see-through PNGs would turn black
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+  if (!blob) return null
+  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+}
+
+const INVOICE_SIDE = 2000 // small print stays readable; more only costs more to read
+const INVOICE_LIMIT = 2 * 1024 * 1024 // the server's cap per photo
+
+/** v1.19: a photo of a supplier's invoice, sized for reading. Always
+ *  re-drawn, so the way the phone was held is applied and the place the
+ *  photo was taken (hidden in phone pictures) never leaves the device.
+ *  Throws when the picture can't be opened. */
+export async function normalizeInvoicePhoto(file: File): Promise<File> {
+  for (const quality of [0.85, 0.7, 0.5]) {
+    const out = await toJpeg(file, INVOICE_SIDE, quality)
+    if (!out) break
+    if (out.size <= INVOICE_LIMIT) return out
+  }
+  throw new Error('photo could not be prepared')
 }
 
 async function loadImage(file: File): Promise<ImageBitmap | HTMLImageElement> {
