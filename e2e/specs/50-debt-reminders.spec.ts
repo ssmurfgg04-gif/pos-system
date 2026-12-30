@@ -119,7 +119,9 @@ test('payment reminders: off by default, one customer by hand, then automatic', 
     await page.goto('/customers'); await page.waitForLoadState('networkidle')
     await page.getByRole('row').filter({ hasText: 'Otieno Deni' }).last().getByRole('button', { name: 'Send reminder' }).click()
     await page.getByRole('button', { name: 'Send SMS' }).click()
-    await expect(page.getByRole('alert')).toContainText('Your SMS account has run out of credit')
+    // Inside the window: the "didn't print" bar from the printing spec's
+    // last receipts is an alert too, and can appear while this runs.
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Your SMS account has run out of credit')
     await shot(page, 'reminder-no-credit')
     answer = 101
   })

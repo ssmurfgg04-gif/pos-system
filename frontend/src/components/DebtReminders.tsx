@@ -238,7 +238,7 @@ export function ReminderSettingsModal({ onClose, onSetup }: { onClose: () => voi
             <Textarea value={cfg.message} onChange={(e) => setCfg({ ...cfg, message: e.target.value })} maxLength={MAX} rows={4} />
           </Field>
           {owner && cfg.message !== s.defaultMessage && (
-            <Button size="sm" variant="ghost" onClick={() => setCfg({ ...cfg, message: s.defaultMessage })}>Use the first message again</Button>
+            <Button size="sm" variant="ghost" onClick={() => setCfg({ ...cfg, message: s.defaultMessage })}>Go back to the ready-made message</Button>
           )}
           {prev && (
             <div className="bg-surface-muted rounded-input px-3 py-2.5 text-sm">
@@ -252,7 +252,7 @@ export function ReminderSettingsModal({ onClose, onSetup }: { onClose: () => voi
           <label className="flex items-start gap-2 text-sm font-semibold text-ink">
             <input type="checkbox" checked={auto} disabled={!owner || (!s.providerSet && !auto)} onChange={(e) => setAuto(e.target.checked)} className="w-5 h-5 mt-0.5" data-testid="reminders-auto" />
             <span>Send reminders automatically
-              <span className="block text-xs font-normal text-ink-subtle">Off until you turn it on. Nothing goes out from {s.quietStart} to {s.quietEnd}.</span>
+              <span className="block text-xs font-normal text-ink-subtle">Off until you turn it on.{s.quietStart !== s.quietEnd && ` Nothing goes out from ${s.quietStart} to ${s.quietEnd}.`}</span>
             </span>
           </label>
           {s.auto === 'here' && !s.autoNote && <p className="text-sm text-paid-text font-semibold">On. This till sends the reminders, so keep it on during the day.</p>}
