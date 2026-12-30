@@ -1,0 +1,19 @@
+2026/12/30 18:54:16 [cloud] This copy of LedgerPOS has no online service set up, so tills can't share. Everything else works offline. To share, set up your own Supabase project (see "Run your own cloud" in the README).
+2026/12/30 18:54:16 adopted /home/runner/work/_temp/main/pos.db as default shop sh-577c5274
+2026/12/30 18:54:16 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/30 18:54:16 Point of Sale listening on [::]:3000 (db=sqlite, mpesa=manual)
+2026/12/30 18:54:16 [backup] auto-backup written: pos-backup-20261230-185416.db (819200 bytes)
+2026/12/30 19:02:27 whatsapp open: user admin till app 254712345678 (opened=false)
+2026/12/30 19:02:28 [printer] job 2 attempt 1 failed: The printer is out of paper.
+2026/12/30 19:02:38 whatsapp open: user admin till app 254734567890 (opened=false)
+2026/12/30 19:02:41 [printer] job 6 attempt 1 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:02:41 [printer] job 6 attempt 2 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:02:42 [printer] job 6 attempt 3 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:02:44 [printer] job 6 attempt 4 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:02:46 [printer] job 6 attempt 5 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:02:58 [printer] job 7 attempt 1 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:03:00 [printer] job 7 attempt 2 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:03:02 [printer] job 7 attempt 3 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:03:04 [printer] job 7 attempt 4 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:03:06 [printer] job 7 attempt 5 failed: dial tcp 10.1.0.117:9100: connect: connection refused
+2026/12/30 19:03:08 [printer] slip 1 attempt 1 failed: dial tcp 10.1.0.117:9100: connect: connection refused

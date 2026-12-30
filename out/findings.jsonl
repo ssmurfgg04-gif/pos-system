@@ -1,0 +1,5 @@
+{"kind":"pass","flow":"mpesa","detail":"ORD202612300002: 1 STK pushes recorded for one sale; payments: auto/COMPLETED/The service request is processed successfully.","at":"2026-12-30T19:00:53.421Z"}
+{"kind":"rough","flow":"return","detail":"refund method default on a cash sale: \"CASH\" (options: Refund in cash | Add to customer's store credit)","at":"2026-12-30T19:01:43.969Z"}
+{"kind":"pass","flow":"cashup","detail":"cash-up modal has 11 inputs","at":"2026-12-30T19:02:15.430Z"}
+{"kind":"pass","flow":"cashier","detail":"cashier nav: Sell, Orders, Quotes, Lay-by, Shifts, Expenses, Customers, Time, Help, Sell, Sales today, More","at":"2026-12-30T19:02:17.923Z"}
+{"kind":"pass","flow":"cashier","detail":"cashier sees no discount field","at":"2026-12-30T19:02:19.572Z"}
