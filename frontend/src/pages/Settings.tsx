@@ -40,6 +40,7 @@ import { centsToAmount } from '../lib/money'
 import { DatabaseBackup, HardDriveDownload, RotateCcw, RefreshCw, MonitorSmartphone, Cloud, AlertTriangle, ShieldCheck, Store, UserPlus, Trash2, Copy, Check, Link2, CircleCheck, Undo2, LifeBuoy, KeyRound, Smartphone } from 'lucide-react'
 import { fmtDate, fmtDateTime } from '../lib/when'
 import { errText, plainError } from '../lib/errors'
+import { SITE_URL } from '../lib/site'
 import { parseFormats } from '../lib/scaleLabels'
 import { OPTIONAL_MODULES, formatModulesOff, parseModulesOff } from '../lib/modules'
 import { setLeaveGuard } from '../lib/router'
@@ -2012,7 +2013,7 @@ function TeamSyncPanel() {
 // the single-use token ONLY, in the URL fragment (never a server log). No
 // username, ever, joining must not require or expose the inviter's name.
 export const joinLinkFor = (t: TeamInviteCreated) =>
-  `https://awesomeposs.netlify.app/join#t=${encodeURIComponent(t.teamCode)}&r=${encodeURIComponent(t.roleName)}&k=${encodeURIComponent(t.token)}`
+  `${SITE_URL}/join#t=${encodeURIComponent(t.teamCode)}&r=${encodeURIComponent(t.roleName)}&k=${encodeURIComponent(t.token)}`
 
 /** v1.15 shop scales: labels with the weight or price in the barcode, and
  *  a scale wired to this till. */

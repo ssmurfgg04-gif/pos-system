@@ -205,8 +205,11 @@ message follows Netlify's main address for the site, so a new domain is
 picked up on the next deploy. Set `LEDGERPOS_CONTACT_EMAIL` in Netlify to
 show a contact address in the footer.
 
-Keep `awesomeposs.netlify.app` working after a domain change: the app's join
-links use it.
+The app's join links and share message use `SITE_URL` in
+`frontend/src/lib/site.ts` (creativeconceptspos.netlify.app). Tills keep the
+address they were built with, so after a domain change update `SITE_URL` and
+`DEFAULT_URL` in `scripts/site_pages.py`, and keep the old address working
+until every till has updated.
 
 ## Development
 

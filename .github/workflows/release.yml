@@ -342,7 +342,7 @@ jobs:
             --prod \
             --message "release deploy $TAG"
           expected=$(awk '/ledgerpos-setup-windows-x64.exe/{print $1}' downloads/checksums.txt)
-          live=$(curl -fsSL --max-time 30 https://awesomeposs.netlify.app/downloads/checksums.txt \
+          live=$(curl -fsSL --max-time 30 https://creativeconceptspos.netlify.app/downloads/checksums.txt \
                  | awk '/ledgerpos-setup-windows-x64.exe/{print $1}' || true)
           if [ "$live" != "$expected" ]; then
             echo "::error::download site did not pick up $TAG (expected sha256 $expected, live ${live:-<unreachable>})"

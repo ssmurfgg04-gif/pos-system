@@ -43,7 +43,7 @@ exactly as before, and every new store grows under the same umbrella:
 1. **Update the app** on the till: Settings → System → Updates → Check →
    Download → Install (v1.1.0 or newer carries zero-config sync). If the
    till is on the old version, install the latest from
-   https://awesomeposs.netlify.app/ (download page), same app, double-click.
+   https://creativeconceptspos.netlify.app/ (download page), same app, double-click.
 2. **Nothing else.** On the next start the till reads the bootstrap row,
    registers itself, and appears in Settings → Team on every device with a
    green "Approved" chip. Products, prices, customers, orders, void reasons
@@ -78,7 +78,7 @@ payment secrets. On each till that takes card/M-Pesa payments:
 Settings → Payments → paste the secret key once (it is masked and stored
 encrypted locally), or set `PAYSTACK_SECRET_KEY` as an environment
 variable. The public key, currency (KES) and callback URL
-(`https://awesomeposs.netlify.app/`) are part of the synced config.
+(`https://creativeconceptspos.netlify.app/`) are part of the synced config.
 
 ## Manual key entry was removed (security)
 

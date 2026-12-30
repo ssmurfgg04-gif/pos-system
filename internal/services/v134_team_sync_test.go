@@ -21,7 +21,22 @@ import (
 )
 
 func joinLink(team, role, token string) string {
-	return "https://awesomeposs.netlify.app/join#t=" + team + "&r=" + role + "&k=" + token
+	return "https://creativeconceptspos.netlify.app/join#t=" + team + "&r=" + role + "&k=" + token
+}
+
+// TestJoinLinkAddressDoesNotMatter: the website moved from awesomeposs to
+// creativeconceptspos. A till that hasn't updated still hands out the old
+// address, so both must redeem.
+func TestJoinLinkAddressDoesNotMatter(t *testing.T) {
+	const token = "abcd1234efgh5678ijkl"
+	for _, host := range []string{"creativeconceptspos.netlify.app", "awesomeposs.netlify.app"} {
+		for _, path := range []string{"/join", "/join/"} {
+			link := "https://" + host + path + "#t=KIM-MAIN&r=Cashier&k=" + token
+			if got := extractJoinToken(link); got != token {
+				t.Errorf("%s: token = %q", link, got)
+			}
+		}
+	}
 }
 
 // tinyPNG builds a valid 8x8 PNG data URL for the logo-sync tests.
