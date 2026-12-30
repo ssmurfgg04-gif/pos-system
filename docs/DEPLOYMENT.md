@@ -131,9 +131,15 @@ Zero-secrets fallback: `python3 scripts/build_site.py` then drag
 
 ## Rollbacks
 
-- **App**: flip `update_manifest_tag` (+`_assets`, +`_sig` re-signed for
-  the OLD version) back — tills auto-install the previous release. Or
-  direct-install a previous Release asset manually.
+- **App, tills that have not updated yet**: put the previous release's
+  `update_manifest_*` rows back (its own `ota-assets.json` and
+  `ota-manifest.sig`, verbatim, so the signature still holds). They stop
+  being offered the bad release.
+- **App, tills that already updated**: the manifest can't take them back,
+  because a till only installs a version newer than its own. Use Settings →
+  System → Undo last update on that till, or ship a fixed release with a
+  higher number. An update whose database step fails puts the previous
+  version back by itself (Windows).
 - **Cloud config**: `app_config` rows are versioned by `updated_at`;
   re-set the previous values (and re-sign if manifest rows moved).
 - **Edge functions**: redeploy the previous `index.ts` from git history
