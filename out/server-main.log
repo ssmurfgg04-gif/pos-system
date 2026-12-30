@@ -1,0 +1,16 @@
+2026/12/30 18:21:46 [cloud] This copy of LedgerPOS has no online service set up, so tills can't share. Everything else works offline. To share, set up your own Supabase project (see "Run your own cloud" in the README).
+2026/12/30 18:21:46 adopted /home/runner/work/_temp/main/pos.db as default shop sh-cf90907d
+2026/12/30 18:21:46 [config] demo server (SEED_DEMO=true): cloud config pull disabled — no production secrets on a demo box
+2026/12/30 18:21:46 Point of Sale listening on [::]:3000 (db=sqlite, mpesa=manual)
+2026/12/30 18:21:46 [backup] auto-backup written: pos-backup-20261230-182146.db (806912 bytes)
+2026/12/30 18:26:39 whatsapp open: user admin till app 254712345678 (opened=false)
+2026/12/30 18:26:40 [printer] job 2 attempt 1 failed: The printer is out of paper.
+2026/12/30 18:26:49 whatsapp open: user admin till app 254734567890 (opened=false)
+2026/12/30 18:26:53 [printer] job 6 attempt 1 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:26:53 [printer] job 6 attempt 2 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:26:54 [printer] job 6 attempt 3 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:26:56 [printer] job 6 attempt 4 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:26:58 [printer] job 6 attempt 5 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:27:08 [printer] job 7 attempt 1 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:27:10 [printer] job 7 attempt 2 failed: dial tcp 10.1.0.66:9100: connect: connection refused
+2026/12/30 18:27:12 [printer] job 7 attempt 3 failed: dial tcp 10.1.0.66:9100: connect: connection refused
