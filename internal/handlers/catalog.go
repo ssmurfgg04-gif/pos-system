@@ -40,29 +40,55 @@ type productBody struct {
 	// class code ('' = shop default). nil = leave unchanged.
 	EtimsTaxType *string `json:"etimsTaxType"`
 	EtimsClsCd   *string `json:"etimsClsCd"`
+	// v1.19 sizes and colours, on an edit of one of them: the shared name,
+	// this one's size and colour (nil = keep), and whether its price,
+	// buying price, category and VAT go to all the others too. Name is
+	// ignored on such a row, the server builds it from these.
+	VariantName     *string `json:"variantName"`
+	VariantSize     *string `json:"variantSize"`
+	VariantColour   *string `json:"variantColour"`
+	ApplyToVariants bool    `json:"applyToVariants"`
 }
 
 // saveEtimsFields writes the optional eTIMS fields of a product body.
 func (h *H) saveEtimsFields(c *gin.Context, id int64, body productBody) error {
 	if body.EtimsTaxType != nil {
-		t := strings.ToUpper(strings.TrimSpace(*body.EtimsTaxType))
-		if t != "" && (len(t) != 1 || !strings.Contains("ABCDE", t)) {
-			return fmt.Errorf("eTIMS tax type is one of A, B, C, D, E")
+		t, err := cleanEtimsTax(*body.EtimsTaxType)
+		if err != nil {
+			return err
 		}
 		if _, err := h.db(c).Exec(h.db(c).Rebind(`UPDATE products SET etims_tax_type = ? WHERE id = ?`), t, id); err != nil {
 			return err
 		}
 	}
 	if body.EtimsClsCd != nil {
-		cls := strings.TrimSpace(*body.EtimsClsCd)
-		if cls != "" && !regexp.MustCompile(`^\d{1,10}$`).MatchString(cls) {
-			return fmt.Errorf("KRA item class is up to 10 digits")
+		cls, err := cleanEtimsClass(*body.EtimsClsCd)
+		if err != nil {
+			return err
 		}
 		if _, err := h.db(c).Exec(h.db(c).Rebind(`UPDATE products SET etims_cls_cd = ? WHERE id = ?`), cls, id); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func cleanEtimsTax(v string) (string, error) {
+	t := strings.ToUpper(strings.TrimSpace(v))
+	if t != "" && (len(t) != 1 || !strings.Contains("ABCDE", t)) {
+		return "", fmt.Errorf("eTIMS tax type is one of A, B, C, D, E")
+	}
+	return t, nil
+}
+
+var etimsClassRe = regexp.MustCompile(`^\d{1,10}$`)
+
+func cleanEtimsClass(v string) (string, error) {
+	cls := strings.TrimSpace(v)
+	if cls != "" && !etimsClassRe.MatchString(cls) {
+		return "", fmt.Errorf("KRA item class is up to 10 digits")
+	}
+	return cls, nil
 }
 
 // ensureProductCategory maps a missing category to the shared "Uncategorised"
@@ -110,7 +136,8 @@ func (h *H) scanProducts(rows *sql.Rows) []models.Product {
 		var catName, unit string
 		if err := rows.Scan(&pr.ID, &pr.SKU, &pr.Barcode, &pr.Name, &pr.CategoryID, &catName,
 			&pr.PriceCents, &pr.CostCents, &pr.StockQtyMilli, &track, &active, &pr.UpdatedAt, &gift,
-			&pr.WholesalePriceCents, &pr.LowStockUnits, &unit, &fraction, &batches, &pr.EtimsTaxType, &pr.EtimsClsCd, &img); err != nil {
+			&pr.WholesalePriceCents, &pr.LowStockUnits, &unit, &fraction, &batches, &pr.EtimsTaxType, &pr.EtimsClsCd, &img,
+			&pr.VariantGroup, &pr.VariantName, &pr.VariantSize, &pr.VariantColour); err != nil {
 			break
 		}
 		pr.HasImage = img == 1
@@ -130,7 +157,8 @@ const productSelect = `
         SELECT p.id, COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, p.category_id, COALESCE(c.name,''),
                 p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1), p.updated_at, COALESCE(p.is_gift_card,0),
                 COALESCE(p.wholesale_price_cents,0), COALESCE(p.low_stock_units,0), COALESCE(p.unit,'pc'), COALESCE(p.allow_fraction,0), COALESCE(p.track_batches,0),
-                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''), CASE WHEN COALESCE(p.image_url,'') <> '' THEN 1 ELSE 0 END
+                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''), CASE WHEN COALESCE(p.image_url,'') <> '' THEN 1 ELSE 0 END,
+                COALESCE(p.variant_group,''), COALESCE(p.variant_name,''), COALESCE(p.variant_size,''), COALESCE(p.variant_colour,'')
         FROM products p LEFT JOIN categories c ON c.id = p.category_id`
 
 // ListProducts (authed — POS needs it). Filters: category, search, active.
@@ -175,7 +203,8 @@ func (h *H) ListLowStock(c *gin.Context) {
                 SELECT p.id, COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, p.category_id, COALESCE(c.name,''),
                         p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1), p.updated_at, COALESCE(p.is_gift_card,0),
                         COALESCE(p.wholesale_price_cents,0), COALESCE(p.low_stock_units,0), COALESCE(p.unit,'pc'), COALESCE(p.allow_fraction,0), COALESCE(p.track_batches,0),
-                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''), CASE WHEN COALESCE(p.image_url,'') <> '' THEN 1 ELSE 0 END
+                COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''), CASE WHEN COALESCE(p.image_url,'') <> '' THEN 1 ELSE 0 END,
+                COALESCE(p.variant_group,''), COALESCE(p.variant_name,''), COALESCE(p.variant_size,''), COALESCE(p.variant_colour,'')
                 FROM products p LEFT JOIN categories c ON c.id = p.category_id
                 WHERE p.track_stock = 1 AND p.is_active = 1
                   AND p.stock_qty_milli <= (CASE WHEN COALESCE(p.low_stock_units,0) > 0 THEN p.low_stock_units ELSE ? END) * 1000
@@ -360,6 +389,14 @@ func (h *H) UpdateProduct(c *gin.Context) {
 		h.db(c).QueryRow(`SELECT COALESCE(sku,'') FROM products WHERE id = ?`, id).Scan(&existing)
 		sku = existing
 	}
+	edit, err := h.svc(c).PrepareVariantEdit(id, body.VariantName, body.VariantSize, body.VariantColour)
+	if err != nil {
+		h.mapErr(c, err)
+		return
+	}
+	if edit != nil {
+		body.Name = edit.FullName
+	}
 	if err := models.CheckProductInput(body.Name, sku, body.Barcode, body.PriceCents, body.CostCents, stock); err != nil {
 		h.fail(c, 400, err.Error())
 		return
@@ -390,6 +427,10 @@ func (h *H) UpdateProduct(c *gin.Context) {
 	}
 	if err := h.saveEtimsFields(c, id, body); err != nil {
 		h.fail(c, 422, err.Error())
+		return
+	}
+	if err := h.svc(c).SaveVariantEdit(edit, body.ApplyToVariants); err != nil {
+		h.fail(c, 500, err.Error())
 		return
 	}
 	h.svc(c).Audit(p.ID, p.Username, "PRODUCT_UPDATED", "product", body.Name, "")

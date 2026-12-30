@@ -49,6 +49,7 @@ How to read the levels:
 | Critical | Brand logo set + clear | Upload a logo on A → appears on B; remove it on A → disappears on B. |
 | Critical | Product create + price change | Add a product on A (with photo) → appears on B; mark a price cut / sale price on A → B shows it. |
 | Critical | Orders and payments sync | A sale completed on A appears in B's history/reports. |
+| Critical | Sizes and colours | Add a product with sizes and colours on A → one product on B with the same stock for each. Sell a size on A → only that size drops on B. |
 | Core | Exactly-once | Restarting either till, or a sync retry, must not duplicate products, orders, or ledger movements. |
 | Core | Offline recovery | Sell offline on A, come back online: the sale pushes, nothing is lost, nothing duplicated (check Settings → Team for honest pending/failed counts). |
 | Core | Quarantine on team change | A till that switches teams must not push its old team's data into the new team. |

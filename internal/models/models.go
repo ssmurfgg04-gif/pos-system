@@ -163,7 +163,14 @@ type Product struct {
 	EtimsClsCd          string  `json:"etimsClsCd"`   // v1.10: KRA item class, '' = shop default
 	VatType             string  `json:"vatType"`      // v1.11: effective tax type (A-E, X = gift card)
 	VatRate             float64 `json:"vatRate"`      // v1.11: effective VAT percent the till prices with
-	UpdatedAt           string  `json:"updatedAt"`
+	// v1.19 sizes and colours: rows with the same VariantGroup are one
+	// product on the shelf. Name is what prints ("Polo shirt (Red, L)");
+	// VariantName is the part they share. All '' = an ordinary product.
+	VariantGroup  string `json:"variantGroup,omitempty"`
+	VariantName   string `json:"variantName,omitempty"`
+	VariantSize   string `json:"variantSize,omitempty"`
+	VariantColour string `json:"variantColour,omitempty"`
+	UpdatedAt     string `json:"updatedAt"`
 }
 
 // ---- Orders ----

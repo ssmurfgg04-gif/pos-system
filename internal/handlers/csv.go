@@ -16,11 +16,17 @@ import (
 // csvHeader is the canonical import/export column order.
 var csvHeader = []string{"sku", "barcode", "name", "category", "price", "cost", "stock", "track_stock", "active"}
 
+// csvVariantHeader (v1.19) are optional columns after the canonical ones:
+// rows with the same product_group are one product in several sizes and
+// colours. A file without them imports exactly as before.
+var csvVariantHeader = []string{"product_group", "size", "colour"}
+
 // ProductsExport streams the catalog as CSV (products.manage).
 func (h *H) ProductsExport(c *gin.Context) {
 	rows, err := h.db(c).Query(h.db(c).Rebind(`
                 SELECT COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, COALESCE(c.name,''),
-                        p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1)
+                        p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1),
+                        COALESCE(p.variant_name,''), COALESCE(p.variant_size,''), COALESCE(p.variant_colour,'')
                 FROM products p LEFT JOIN categories c ON c.id = p.category_id
                 ORDER BY p.id`))
 	if err != nil {
@@ -29,17 +35,18 @@ func (h *H) ProductsExport(c *gin.Context) {
 	}
 	defer rows.Close()
 	var b strings.Builder
-	b.WriteString(strings.Join(csvHeader, ",") + "\n")
+	b.WriteString(strings.Join(append(append([]string{}, csvHeader...), csvVariantHeader...), ",") + "\n")
 	for rows.Next() {
-		var sku, barcode, name, cat string
+		var sku, barcode, name, cat, group, size, colour string
 		var price, cost, stock int64
 		var track, active int
-		if err := rows.Scan(&sku, &barcode, &name, &cat, &price, &cost, &stock, &track, &active); err != nil {
+		if err := rows.Scan(&sku, &barcode, &name, &cat, &price, &cost, &stock, &track, &active, &group, &size, &colour); err != nil {
 			break
 		}
-		b.WriteString(fmt.Sprintf("%s,%s,%s,%s,%.2f,%.2f,%s,%s,%s\n",
+		b.WriteString(fmt.Sprintf("%s,%s,%s,%s,%.2f,%.2f,%s,%s,%s,%s,%s,%s\n",
 			csv(sku), csv(barcode), csv(name), csv(cat), float64(price)/100, float64(cost)/100,
-			formatQtyMilli(stock), boolCSV(track == 1), boolCSV(active == 1)))
+			formatQtyMilli(stock), boolCSV(track == 1), boolCSV(active == 1),
+			csv(group), csv(size), csv(colour)))
 	}
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", `attachment; filename="products.csv"`)
@@ -76,6 +83,7 @@ func (h *H) ProductsTemplate(c *gin.Context) {
 // ProductsImport upserts by SKU inside ONE transaction (all-or-nothing —
 // pattern taken from OSPOS's importer, minus its flaws). Columns:
 // sku,barcode,name,category,price,cost,stock,track_stock,active
+// and, optional since v1.19: product_group,size,colour
 func (h *H) ProductsImport(c *gin.Context) {
 	p := h.principal(c)
 	file, _, err := c.Request.FormFile("file")
@@ -108,6 +116,7 @@ func (h *H) ProductsImport(c *gin.Context) {
 
 	type row struct {
 		sku, barcode, name, category string
+		group, size, colour          string
 		price, cost                  int64
 		stockMilli                   int64
 		track, active                int
@@ -115,13 +124,16 @@ func (h *H) ProductsImport(c *gin.Context) {
 	var rows []row
 	for i, r := range records[1:] {
 		get := func(key string) string {
-			idx := col[key]
-			if idx < len(r) {
+			idx, ok := col[key]
+			if ok && idx < len(r) {
 				return strings.TrimSpace(r[idx])
 			}
 			return ""
 		}
 		name := get("name")
+		if name == "" {
+			name = get("product_group") // the size and colour finish it below
+		}
 		if name == "" {
 			h.fail(c, 400, fmt.Sprintf("row %d: name is required", i+2))
 			return
@@ -146,6 +158,7 @@ func (h *H) ProductsImport(c *gin.Context) {
 		}
 		rows = append(rows, row{
 			sku: get("sku"), barcode: get("barcode"), name: name, category: get("category"),
+			group: get("product_group"), size: get("size"), colour: get("colour"),
 			price: price, cost: cost, stockMilli: stockMilli,
 			track: parseBoolCSV(get("track_stock")), active: parseBoolCSV(get("active")),
 		})
@@ -202,6 +215,9 @@ func (h *H) ProductsImport(c *gin.Context) {
 				}
 				var pid int64
 				tx.QueryRow(`SELECT id FROM products WHERE sku = ?`, r.sku).Scan(&pid)
+				if !h.fileVariant(c, tx, pid, r.group, r.size, r.colour) {
+					return
+				}
 				touchedIDs = append(touchedIDs, pid)
 				updated++
 				continue
@@ -219,6 +235,9 @@ func (h *H) ProductsImport(c *gin.Context) {
 			return
 		}
 		if pid, err := res.LastInsertId(); err == nil {
+			if !h.fileVariant(c, tx, pid, r.group, r.size, r.colour) {
+				return
+			}
 			touchedIDs = append(touchedIDs, pid)
 			if r.stockMilli != 0 && r.track == 1 {
 				// Anchor the stock ledger at the imported quantity.
@@ -241,6 +260,19 @@ func (h *H) ProductsImport(c *gin.Context) {
 		}
 	}
 	h.ok(c, gin.H{"created": created, "updated": updated})
+}
+
+// fileVariant puts an imported row under its product_group (none = an
+// ordinary product, left as it is). It answers the request on failure.
+func (h *H) fileVariant(c *gin.Context, tx *sql.Tx, id int64, group, size, colour string) bool {
+	if group == "" {
+		return true
+	}
+	if err := h.svc(c).PutInVariantGroupTx(tx, id, group, size, colour); err != nil {
+		h.mapErr(c, err)
+		return false
+	}
+	return true
 }
 
 func uniqueSKUTx(tx *sql.Tx, name string) string {

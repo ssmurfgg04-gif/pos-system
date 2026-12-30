@@ -11,6 +11,7 @@ function isDefaultPassword(pw: string) {
 // fully working demo (nothing is a dead stub). State persists in
 // localStorage; "Reset demo data" in Settings rebuilds the seed.
 
+import { variantFullName, variantKey, variantLabel } from '../lib/variants'
 import { ApiError, token } from '../lib/api'
 import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../lib/api'
 import { cartTotals, computeLines } from '../lib/money'
@@ -701,6 +702,7 @@ function productDTO(p: DemoDB['products'][number]) {
     active: p.active, updatedAt: p.updatedAt,
     etimsTaxType: (p as { etimsTaxType?: string }).etimsTaxType ?? '',
     etimsClsCd: (p as { etimsClsCd?: string }).etimsClsCd ?? '',
+    ...(p.variantGroup ? { variantGroup: p.variantGroup, variantName: p.variantName, variantSize: p.variantSize, variantColour: p.variantColour } : {}),
     ...demoVat(p),
   }
 }
@@ -927,6 +929,36 @@ function demoValidUnit(d: DemoDB, prod: DemoDB['products'][number], body: any, e
     throw new ApiError(400, `barcode ${barcode} is already used`)
   }
   return { name, factorMilli, barcode, priceCents }
+}
+
+/** v1.19 — services.checkVariants + addVariantsTx twin. */
+function demoAddVariants(d: DemoDB, base: DemoDB['products'][number], group: string, name: string, raw: any): number[] {
+  const list: any[] = Array.isArray(raw) ? raw : []
+  if (list.length === 0) throw new ApiError(400, 'add at least one size or colour')
+  const seen = new Set(d.products.filter((x) => x.variantGroup === group).map((x) => variantKey(x.variantSize ?? '', x.variantColour ?? '')))
+  const codes = new Set<string>()
+  const rows = list.map((v) => {
+    const size = String(v?.size ?? '').trim()
+    const colour = String(v?.colour ?? '').trim()
+    if (!size && !colour) throw new ApiError(400, 'give it a size or a colour')
+    const key = variantKey(size, colour)
+    if (seen.has(key)) throw new ApiError(400, `${variantLabel(size, colour)} is there twice`)
+    seen.add(key)
+    const barcode = String(v?.barcode ?? '').trim()
+    if (barcode && (codes.has(barcode) || d.products.some((x) => x.barcode === barcode))) throw new ApiError(400, `barcode ${barcode} is already used`)
+    codes.add(barcode)
+    return { size, colour, barcode, stock: Math.max(0, Math.round(Number(v?.stockQtyMilli) || 0)), price: v?.priceCents }
+  })
+  return rows.map((v) => {
+    const id = d.seq.product++
+    d.products.push({
+      ...base, id, sku: `SKU-${id}`, barcode: v.barcode, name: variantFullName(name, v.size, v.colour), active: true,
+      priceCents: v.price == null ? base.priceCents : Math.max(0, Number(v.price) || 0),
+      stockQtyMilli: base.trackStock ? v.stock : 0, updatedAt: nowIso(),
+      variantGroup: group, variantName: name, variantSize: v.size, variantColour: v.colour,
+    })
+    return id
+  })
 }
 
 // v1.15 offline tabs and the sale fingerprint (services/offline_tabs.go).
@@ -1530,11 +1562,11 @@ function csvField(s: string) {
 
 function productsCSV() {
   const d = load()
-  const rows = ['sku,barcode,name,category,price,cost,stock,track_stock,active']
+  const rows = ['sku,barcode,name,category,price,cost,stock,track_stock,active,product_group,size,colour']
   for (const p of d.products) {
     const c = d.categories.find((x) => x.id === p.categoryId)
     // CSV keeps the human UNITS column (the import side parses units too).
-    rows.push(`${csvField(p.sku)},${csvField(p.barcode)},${csvField(p.name)},${csvField(c ? c.name : '')},${(p.priceCents / 100).toFixed(2)},${(p.costCents / 100).toFixed(2)},${p.stockQtyMilli / 1000},${p.trackStock},${p.active}`)
+    rows.push(`${csvField(p.sku)},${csvField(p.barcode)},${csvField(p.name)},${csvField(c ? c.name : '')},${(p.priceCents / 100).toFixed(2)},${(p.costCents / 100).toFixed(2)},${p.stockQtyMilli / 1000},${p.trackStock},${p.active},${csvField(p.variantName ?? '')},${csvField(p.variantSize ?? '')},${csvField(p.variantColour ?? '')}`)
   }
   return rows.join('\n') + '\n'
 }
@@ -1803,6 +1835,44 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   if (m === 'GET' && p === '/categories') {
     return d.categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug, productCount: d.products.filter((x) => x.categoryId === c.id).length })) as T
   }
+  // v1.19 sizes and colours.
+  if (m === 'POST' && p === '/products/variants') {
+    requirePerm(perms, 'products.manage')
+    const name = String(body?.name || '').trim()
+    if (!name) throw new ApiError(400, 'give the product a name')
+    const cat = d.categories.find((c) => c.id === Number(body?.categoryId)) || d.categories[0]
+    const group = `vg:${d.seq.product}`
+    const ids = demoAddVariants(d, {
+      id: 0, sku: '', barcode: '', name, categoryId: cat.id, priceCents: Math.max(0, Number(body?.priceCents) || 0),
+      costCents: Math.max(0, Number(body?.costCents) || 0), stockQtyMilli: 0, trackStock: body?.trackStock !== false,
+      isGiftCard: false, active: true, updatedAt: nowIso(), unit: String(body?.unit || 'pc'), allowFraction: false, trackBatches: false,
+    }, group, name, body?.variants)
+    audit(user.id, user.username, 'PRODUCT_CREATED', 'product', name, `in ${ids.length} sizes and colours`)
+    persist()
+    return { group, ids } as T
+  }
+  const variantsOf = p.match(/^\/products\/(\d+)\/variants$/)
+  if (m === 'POST' && variantsOf) {
+    requirePerm(perms, 'products.manage')
+    const prod = d.products.find((x) => x.id === Number(variantsOf[1]))
+    if (!prod) throw new ApiError(404, 'product not found')
+    const was = { ...prod }
+    if (!prod.variantGroup) {
+      const size = String(body?.ownSize ?? '').trim()
+      const colour = String(body?.ownColour ?? '').trim()
+      if (!size && !colour) throw new ApiError(400, 'say which size or colour the stock you already have is')
+      Object.assign(prod, { variantGroup: `vg:p${prod.id}`, variantName: prod.name, variantSize: size, variantColour: colour, name: variantFullName(prod.name, size, colour), updatedAt: nowIso() })
+    }
+    try {
+      const ids = demoAddVariants(d, prod, prod.variantGroup!, prod.variantName!, body?.variants)
+      audit(user.id, user.username, 'PRODUCT_VARIANTS_ADDED', 'product', prod.variantName!, `${ids.length} sizes and colours added`)
+      persist()
+      return { group: prod.variantGroup, ids } as T
+    } catch (e) {
+      d.products[d.products.indexOf(prod)] = was
+      throw e
+    }
+  }
   if (m === 'POST' && p === '/products') {
     requirePerm(perms, 'products.manage')
     const sku = String(body?.sku || '').trim() || `SKU-${d.seq.product}`
@@ -1830,7 +1900,22 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     if (!prod) throw new ApiError(404, 'product not found')
     if (m === 'PUT') {
       requirePerm(perms, 'products.manage')
-      if (body?.name !== undefined) prod.name = String(body.name)
+      if (prod.variantGroup) {
+        const size = body?.variantSize !== undefined ? String(body.variantSize).trim() : prod.variantSize ?? ''
+        const colour = body?.variantColour !== undefined ? String(body.variantColour).trim() : prod.variantColour ?? ''
+        if (!size && !colour) throw new ApiError(400, 'give it a size or a colour')
+        const mates = d.products.filter((x) => x.variantGroup === prod.variantGroup && x.id !== prod.id)
+        if (mates.some((x) => variantKey(x.variantSize ?? '', x.variantColour ?? '') === variantKey(size, colour))) throw new ApiError(400, `this product already has ${variantLabel(size, colour)}`)
+        const shared = String(body?.variantName ?? prod.variantName ?? '').trim() || prod.variantName!
+        Object.assign(prod, { variantName: shared, variantSize: size, variantColour: colour, name: variantFullName(shared, size, colour) })
+        for (const x of mates) {
+          Object.assign(x, { variantName: shared, name: variantFullName(shared, x.variantSize ?? '', x.variantColour ?? '') })
+          if (body?.applyToVariants) {
+            for (const k of ['categoryId', 'priceCents', 'costCents'] as const) if (body[k] !== undefined) x[k] = Number(body[k])
+          }
+          x.updatedAt = nowIso()
+        }
+      } else if (body?.name !== undefined) prod.name = String(body.name)
       if (body?.sku !== undefined) prod.sku = String(body.sku)
       if (body?.barcode !== undefined) prod.barcode = String(body.barcode)
       if (body?.categoryId !== undefined) prod.categoryId = Number(body.categoryId)

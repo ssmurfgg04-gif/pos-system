@@ -3,6 +3,35 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## Unreleased - Sizes and colours
+
+For clothes and shoe shops. A shirt in 3 colours and 4 sizes is one product
+on the till, with its own stock, barcode and price for each size and colour.
+Shops that don't use it see no change.
+
+- **Adding.** Inventory, Product, tick "Comes in sizes or colours", tap or
+  type the sizes ("S, M, L" or "36-45") and colours, then type how many of
+  each are on the shelf. A size can have its own price. Ones the shop
+  doesn't stock can be left out.
+- **Products you already have.** "Add sizes or colours" on a product asks
+  which size or colour the one on the shelf is. Its stock, barcode and past
+  sales stay with it.
+- **Selling.** The product is one tile. Tap it, pick the colour, tap the
+  size. Sizes that are finished are greyed out. Scanning a size's barcode
+  adds it straight away. In the cart the size can be changed when the
+  customer changes their mind.
+- **Receipts, reports, refunds and KRA** show each one by its full name,
+  like "Polo shirt (Red, L)". Each is its own KRA item with the product's
+  item class and VAT.
+- **Other tills.** They travel like any product. A till still on an older
+  version sells them by their full names and groups them by itself after it
+  updates. Stock sent to another shop stays grouped too.
+- **CSV files** have three more columns, product_group, size and colour.
+  Files without them import as before.
+- **Fixed:** on a brand-new till, the very first stock change could hang for
+  several seconds.
+- Database step 55 only adds columns. The online service needs no change.
+
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
 This release follows a full check of the LedgerPOS online service. Every

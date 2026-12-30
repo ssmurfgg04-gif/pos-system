@@ -29,6 +29,8 @@ import { Button, EmptyState, Input, Modal, Spinner, ErrorBoundary } from '../com
 import { ProductPhoto } from '../components/ProductPhoto'
 import { CameraScanner } from '../components/CameraScanner'
 import { cameraScanSupported } from '../lib/cameraScan'
+import { VariantPicker } from '../components/VariantPicker'
+import { groupStockMilli, isOut, priceRange, shelfItems, type ShelfItem } from '../lib/variants'
 import { CheckoutRail } from '../components/CheckoutRail'
 import { HeldSalesDrawer } from '../components/HeldSalesDrawer'
 import { holdLocally, isNetworkError, localHeldSales, pushLocalHeld } from '../offline/held'
@@ -207,6 +209,20 @@ export function Pos() {
     }
   }, [products, search, cat, sort])
 
+  // v1.19: a product in several sizes and colours is one tile; a tap asks
+  // which one. The picker holds the group's key, not its rows, so stock on
+  // it stays live while it is open.
+  const shelf = useMemo(
+    () => shelfItems(filtered, (products ?? []).filter((p) => p.active), search.trim() !== ''),
+    [filtered, products, search],
+  )
+  const [picking, setPicking] = useState<string | null>(null)
+  const pickItem = useMemo(() => {
+    const items = picking ? (products ?? []).filter((p) => p.active && p.variantGroup === picking) : []
+    return items.length ? shelfItems(items, items)[0] : null
+  }, [picking, products])
+  const tapItem = (it: ShelfItem) => (it.grouped ? setPicking(it.key) : addToCart(it.items[0]))
+
   // Barcode exact-match auto-add (scanner "types" the code + Enter into the focused search).
   useEffect(() => {
     const q = search.trim()
@@ -314,8 +330,8 @@ export function Pos() {
       setSearch('')
       return
     }
-    if (filtered.length === 1) {
-      addToCart(filtered[0])
+    if (shelf.length === 1) {
+      tapItem(shelf[0])
       setSearch('')
     }
   }
@@ -470,7 +486,7 @@ export function Pos() {
         <div className="pb-2.5 flex items-center gap-2 shrink-0">
           <h1 className="hidden min-[480px]:block text-base font-semibold text-ink whitespace-nowrap truncate min-w-0">
             {cat === 'all' ? tr('sell.allProducts') : categories.find((c) => c.id === cat)?.name || tr('sell.products')}
-            <span className="text-ink-subtle font-normal"> ({filtered.length})</span>
+            <span className="text-ink-subtle font-normal"> ({shelf.length})</span>
           </h1>
           <div className="ml-auto flex items-center gap-2">
             <div className="relative">
@@ -520,7 +536,9 @@ export function Pos() {
             />
           ) : view === 'grid' ? (
             <div className="grid grid-cols-2 min-[480px]:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2">
-              {filtered.map((p) => (
+              {shelf.map((it) => it.grouped ? (
+                <GroupCard key={it.key} item={it} qty={it.items.reduce((n, p) => n + cartQty(p.id), 0)} onOpen={() => tapItem(it)} />
+              ) : it.items.map((p) => (
                 <ProductCard
                   key={p.id}
                   p={p}
@@ -530,11 +548,13 @@ export function Pos() {
                   onDec={() => cart.setQty(p.id, cartQty(p.id) - 1000)}
                   onAddMilli={(m) => addToCartMilli(p, m)}
                 />
-              ))}
+              )))}
             </div>
           ) : (
             <div className="space-y-1.5">
-              {filtered.map((p) => (
+              {shelf.map((it) => it.grouped ? (
+                <GroupRow key={it.key} item={it} qty={it.items.reduce((n, p) => n + cartQty(p.id), 0)} onOpen={() => tapItem(it)} />
+              ) : it.items.map((p) => (
                 <ProductRow
                   key={p.id}
                   p={p}
@@ -544,7 +564,7 @@ export function Pos() {
                   onDec={() => cart.setQty(p.id, cartQty(p.id) - 1000)}
                   onAddMilli={(m) => addToCartMilli(p, m)}
                 />
-              ))}
+              )))}
             </div>
           )}
         </div>
@@ -598,6 +618,14 @@ export function Pos() {
         </div>
       </Modal>
 
+      {pickItem && (
+        <VariantPicker
+          item={pickItem}
+          cartQty={cartQty}
+          onPick={(p) => { addToCart(p); setPicking(null) }}
+          onClose={() => setPicking(null)}
+        />
+      )}
       <CameraScanner open={cameraOpen} onClose={() => setCameraOpen(false)} onCode={scanCode} />
       <HeldSalesDrawer
         open={heldOpen}
@@ -700,6 +728,71 @@ function FractionQtyInput({ p, onAddMilli }: { p: Product; onAddMilli: (milli: n
         <Plus size={13} strokeWidth={3} aria-hidden />
       </button>
     </div>
+  )
+}
+
+/** v1.19: one tile for a product in several sizes and colours. */
+function GroupCard({ item, qty, onOpen }: { item: ShelfItem; qty: number; onOpen: () => void }) {
+  const tr = useT()
+  const out = item.items.every(isOut)
+  const [low, high] = priceRange(item.items)
+  const inCart = qty > 0
+  return (
+    <button
+      onClick={onOpen}
+      disabled={out}
+      aria-label={out ? `${item.name}, out of stock` : `Choose size or colour of ${item.name}`}
+      className={`relative text-left flex flex-col rounded-input border overflow-hidden transition-colors focus-visible:outline-2 focus-visible:outline-brand focus-visible:-outline-offset-2 ${
+        out ? 'border-line bg-surface opacity-60' : inCart ? 'border-brand bg-brand-soft/40' : 'border-line bg-surface hover:border-line-strong'
+      }`}
+    >
+      <div className="h-16 w-full bg-surface-muted overflow-hidden shrink-0">
+        <ProductPhoto p={item.items.find((p) => p.hasImage) ?? item.items[0]} name={item.name} />
+      </div>
+      <div className="w-full flex-1 min-h-0 px-2 pt-1.5 pb-2 flex flex-col gap-1">
+        <p className="text-sm leading-snug text-ink line-clamp-2 min-h-[2.5em]" title={item.name}>{item.name}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-1">
+          <span className={`text-base font-bold tabular whitespace-nowrap ${inCart ? 'text-brand' : 'text-ink'}`}>
+            {low === high ? formatMoneyCompact(low) : tr('variant.from', { price: formatMoneyCompact(low) })}
+          </span>
+          <span className={`text-sm whitespace-nowrap ${out ? 'text-danger-text' : 'text-ink-muted'}`}>
+            {out ? tr('variant.out') : tr('variant.choose', { n: item.items.length })}
+          </span>
+        </div>
+        {inCart && <span className="text-sm font-semibold text-brand tabular">{tr('variant.inCart', { n: fmtQty(qty) })}</span>}
+      </div>
+    </button>
+  )
+}
+
+function GroupRow({ item, qty, onOpen }: { item: ShelfItem; qty: number; onOpen: () => void }) {
+  const tr = useT()
+  const out = item.items.every(isOut)
+  const stock = groupStockMilli(item.items)
+  const [low, high] = priceRange(item.items)
+  return (
+    <button
+      onClick={onOpen}
+      disabled={out}
+      aria-label={out ? `${item.name}, out of stock` : `Choose size or colour of ${item.name}`}
+      className={`w-full text-left flex items-center gap-3 p-2 rounded-input border ${out ? 'bg-surface border-line opacity-60' : qty > 0 ? 'bg-brand-soft border-brand/50' : 'bg-surface border-line hover:border-line-strong'}`}
+    >
+      <span className="w-11 h-11 rounded-input overflow-hidden bg-surface-muted border border-line shrink-0 p-0.5">
+        <ProductPhoto p={item.items.find((p) => p.hasImage) ?? item.items[0]} name={item.name} />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold text-sm text-ink leading-snug truncate">{item.name}</span>
+        <span className="block text-sm text-ink-muted">{tr('variant.choose', { n: item.items.length })}{qty > 0 ? `, ${tr('variant.inCart', { n: fmtQty(qty) })}` : ''}</span>
+      </span>
+      {stock !== null && (
+        <span className={`text-sm font-semibold tabular whitespace-nowrap ${out ? 'text-danger-text' : 'text-ink-muted'}`}>
+          {out ? tr('variant.out') : tr('variant.left', { n: fmtQty(stock) })}
+        </span>
+      )}
+      <span className="font-bold text-sm tabular whitespace-nowrap text-ink">
+        {low === high ? formatMoneyCompact(low) : tr('variant.from', { price: formatMoneyCompact(low) })}
+      </span>
+    </button>
   )
 }
 

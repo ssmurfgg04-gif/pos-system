@@ -92,6 +92,13 @@ func (s *Service) EmitVoid(orderID int64, reason string) {
 // absolute stock changes so other devices follow the last admin write).
 
 func (s *Service) EmitProduct(productID int64, stockSet bool) {
+	s.emitProduct(productID, stockSet, "")
+}
+
+// emitProduct with a stamp re-sends a row as it was last edited: a till
+// that holds that same edit takes in what it didn't understand before, and
+// a newer edit anywhere still wins. "" = a new edit, made now.
+func (s *Service) emitProduct(productID int64, stockSet bool, stamp string) {
 	var pr struct {
 		SKU       string
 		Barcode   string
@@ -107,21 +114,27 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 		LowStock  int
 		TaxType   string
 		ClsCd     string
+		// v1.19 sizes and colours
+		VGroup, VName, VSize, VColour string
 	}
 	err := s.db.QueryRow(s.db.Rebind(`
                 SELECT COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, COALESCE(c.slug,''),
                         p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1), COALESCE(p.is_gift_card,0),
                         COALESCE(p.wholesale_price_cents,0), COALESCE(p.low_stock_units,0),
-                        COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,'')
+                        COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''),
+                        COALESCE(p.variant_group,''), COALESCE(p.variant_name,''), COALESCE(p.variant_size,''), COALESCE(p.variant_colour,'')
                 FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`), productID).
-		Scan(&pr.SKU, &pr.Barcode, &pr.Name, &pr.Slug, &pr.Price, &pr.Cost, &pr.Stock, &pr.Track, &pr.Active, &pr.Gift, &pr.Wholesale, &pr.LowStock, &pr.TaxType, &pr.ClsCd)
+		Scan(&pr.SKU, &pr.Barcode, &pr.Name, &pr.Slug, &pr.Price, &pr.Cost, &pr.Stock, &pr.Track, &pr.Active, &pr.Gift, &pr.Wholesale, &pr.LowStock, &pr.TaxType, &pr.ClsCd,
+			&pr.VGroup, &pr.VName, &pr.VSize, &pr.VColour)
 	if err != nil {
 		return
 	}
 	// M3: an HLC stamp (never behind any edit this till has seen), also
 	// written to the row so local and remote LWW compare the same clock.
-	stamp := s.syncStamp()
-	s.db.Exec(s.db.Rebind(`UPDATE products SET updated_at = ? WHERE id = ?`), stamp, productID)
+	if stamp == "" {
+		stamp = s.syncStamp()
+		s.db.Exec(s.db.Rebind(`UPDATE products SET updated_at = ? WHERE id = ?`), stamp, productID)
+	}
 	s.Emit("product", "upsert", map[string]any{
 		"uid": s.ensureProductUID(productID), // M2: survives a SKU rename
 		"sku": pr.SKU, "barcode": pr.Barcode, "name": pr.Name, "categorySlug": pr.Slug,
@@ -135,6 +148,10 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 		// v1.15: pack sizes travel with the product, so every till can
 		// sell a crate the owner set up on one.
 		"units": s.unitsForSync(productID),
+		// v1.19: which product this size/colour belongs to. A till on an
+		// older version ignores these and still sells it by its full name.
+		"variantGroup": pr.VGroup, "variantName": pr.VName,
+		"variantSize": pr.VSize, "variantColour": pr.VColour,
 	})
 }
 

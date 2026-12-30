@@ -37,6 +37,11 @@ export interface DemoCategory {
 }
 
 export interface DemoProduct {
+  /** v1.19 sizes and colours (absent = an ordinary product). */
+  variantGroup?: string
+  variantName?: string
+  variantSize?: string
+  variantColour?: string
   id: number
   sku: string
   barcode: string
