@@ -27,6 +27,10 @@ this file records what each release means for the shop.
   has paid, or to one marked "No automatic payment reminders".
 - Database v55 adds one table and two customer columns; nothing is removed.
   The online service needs no change.
+- **New licence.** From the next release LedgerPOS is under the PolyForm
+  Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
+  themselves and change it. It may not be used to offer a competing POS
+  product or hosted service. Versions up to v1.18.0 stay under MIT.
 
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
