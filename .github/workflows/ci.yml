@@ -34,7 +34,9 @@ on:
       - "go.sum"
       - "frontend/**"
       - "scripts/netlify_build.py"
-      - "scripts/assets/download-page.html"
+      - "scripts/site_pages.py"
+      - "scripts/assets/*.html"
+      - "scripts/assets/site/**"
       - "scripts/assets/icons/**"
       - "downloads/**"
       - "netlify.toml"
@@ -107,6 +109,9 @@ jobs:
 
       - name: govulncheck (reachable vulnerabilities)
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: website pages (wording, links, titles)
+        run: python3 scripts/site_pages.py
 
       - name: frontend tests
         working-directory: frontend

@@ -1,0 +1,25 @@
+<!--{
+"path":"share",
+"title":"Tell another shop owner about LedgerPOS",
+"description":"Know a shop owner who still counts stock by hand? Send them LedgerPOS in one tap, by WhatsApp, SMS or email, or copy the message.",
+"type":"website","crumb":"Tell another shop owner"
+}-->
+<div class="head"><div class="wrap"><h1>Know a shop that needs a better till?</h1><p>Send them this message, or send it to yourself so you can open it on your computer. Change the words if you like.</p></div></div>
+<div class="wrap"><div class="art">
+<label for="share-text"><strong>Your message</strong></label>
+<textarea class="msg" id="share-text" rows="5">I found a till for shops in Kenya called LedgerPOS. It takes M-Pesa, counts stock, remembers who owes you, and works when the internet is down. Have a look: {{SITE_URL}}/</textarea>
+<div class="acts" style="margin-top:16px">
+<a class="btn blue" id="share-wa" href="https://wa.me/">WhatsApp</a>
+<a class="btn blue" id="share-sms" href="sms:">SMS</a>
+<a class="btn blue" id="share-mail" href="mailto:">Email</a>
+<button class="btn" id="share-copy" type="button">Copy message</button>
+<button class="btn" id="share-more" type="button" hidden>More ways</button>
+</div>
+<p class="said" id="share-said" role="status"></p>
+<h2>What to show them first</h2>
+<ul>
+<li>The <a href="{{ROOT}}demo/{{I}}">demo</a>, which opens in the browser with sample products.</li>
+<li>The <a href="{{ROOT}}get-started/{{I}}">seven setup steps</a>.</li>
+<li>The guide on <a href="{{ROOT}}guides/choose-a-pos-system/{{I}}">choosing a till</a>, which also says when LedgerPOS is the wrong one.</li>
+</ul>
+</div></div>
