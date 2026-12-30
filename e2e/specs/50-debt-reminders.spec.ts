@@ -69,7 +69,10 @@ test('payment reminders: off by default, one customer by hand, then automatic', 
     expect(sent.length).toBe(0)
     await box.fill('Hi Wanjiku, KES 1,250 is still open. Asante!')
     await d.getByRole('button', { name: 'Send SMS' }).click()
-    await expect(page.getByText('Reminder sent')).toBeVisible()
+    // The window closes only after the till has answered. ("No reminder sent
+    // yet." inside it matches 'Reminder sent' too, so don't wait on that.)
+    await expect(d).toHaveCount(0)
+    await expect(page.getByText('Reminder sent', { exact: true })).toBeVisible()
     expect(sent).toEqual([{ to: '+254700000199', message: 'Hi Wanjiku, KES 1,250 is still open. Asante!' }])
     await expect(page.getByText(/^Reminded \d/)).toBeVisible()
     await shot(page, 'reminder-sent')
