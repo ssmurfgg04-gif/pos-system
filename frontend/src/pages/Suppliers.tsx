@@ -182,10 +182,10 @@ function POList({ manage }: { manage: boolean }) {
       title="Purchase orders"
       sub="Receiving adds the stock and updates the average cost"
       actions={manage ? (
-        <>
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="primary" size="sm" onClick={() => setFromPhoto(true)}><Camera size={14} strokeWidth={2.5} aria-hidden /> From an invoice photo</Button>
           <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>+ Order</Button>
-        </>
+        </div>
       ) : undefined}
       pad={false}
     >

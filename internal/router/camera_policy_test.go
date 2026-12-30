@@ -28,3 +28,20 @@ func TestCameraAllowedForTheTillOnly(t *testing.T) {
 		t.Fatalf("camera must not be open to other origins: %q", pp)
 	}
 }
+
+// TestOnlyTheInvoiceReaderMayCompileCode — v1.19: the free invoice reader is
+// WebAssembly. Its own worker file may run it; no page of the app may.
+func TestOnlyTheInvoiceReaderMayCompileCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(secureHeaders())
+	r.NoRoute(func(c *gin.Context) { c.String(200, "ok") })
+	for path, want := range map[string]bool{"/ocr/worker.min.js": true, "/": false, "/suppliers": false, "/ocr/core.js": false, "/api/v1/products": false} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		csp := w.Header().Get("Content-Security-Policy")
+		if strings.Contains(csp, "'wasm-unsafe-eval'") != want || strings.Contains(csp, "'unsafe-eval'") || !strings.Contains(csp, "script-src 'self'") {
+			t.Errorf("%s: %q", path, csp)
+		}
+	}
+}

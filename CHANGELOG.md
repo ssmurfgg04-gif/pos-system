@@ -79,14 +79,15 @@ Shops that don't use it see no change.
   line before its first sale.
 - **Purchase orders open again on server set-ups that use Postgres.**
 
-Reading photos has to be switched on for the online service first
-(docs/INVOICE-PHOTOS.md: one database file, db/deploy-v1190-invoice-scans.sql,
-one server function and a paid key). Until then the till says so and typing
-still works. Database v57 adds two columns to purchase orders and one table;
-nothing is removed.
+The photo is read on the till or phone itself: free, with no internet and no
+key, and it is not sent anywhere. It reads printed invoices, not handwriting,
+and makes the app about 7 MB bigger. An online reader that costs money per
+photo can be added by whoever runs the online service, but nothing needs it
+(docs/INVOICE-PHOTOS.md). Database v57 adds two columns to purchase orders and
+one table; nothing is removed.
 
-Known limits: needs internet to read a photo; not yet tried on a wide range
-of real invoices, so check every line.
+Known limits: not yet tried on a wide range of real invoices, so check every
+line, and count them against the paper.
 
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 

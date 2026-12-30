@@ -12,9 +12,10 @@ import (
 
 // invoice_stock.go — v1.19: stock from a photo of a supplier's invoice.
 
-// InvoicePhotoReady (suppliers.manage): can this till have photos read?
+// InvoicePhotoReady (suppliers.manage): is the paid online reader on for this
+// till? When it isn't, the app reads the photo itself.
 func (h *H) InvoicePhotoReady(c *gin.Context) {
-	h.ok(c, gin.H{"ready": h.svc(c).InvoiceReadReady()})
+	h.ok(c, gin.H{"online": h.svc(c).OnlineInvoiceReader(c.Request.Context())})
 }
 
 // ReadInvoicePhoto (suppliers.manage) — multipart "pages" (1 to 4 photos).

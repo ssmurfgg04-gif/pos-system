@@ -29,11 +29,12 @@
 # (internal/router/router.go secureHeaders): scripts only from this origin
 # (the third-party Paystack popup exception is gone with that integration);
 # the /portal/ page additionally talks to the fleet Supabase project. No
-# inline handlers, no third-party packages.
+# inline handlers, no third-party packages. 'wasm-unsafe-eval' lets the
+# demo run the invoice reader (/ocr/), which the till allows for that file only.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; script-src-elem 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; script-src-elem 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "SAMEORIGIN"
     Referrer-Policy = "no-referrer"
