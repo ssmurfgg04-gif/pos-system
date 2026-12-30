@@ -162,7 +162,7 @@
   {
     "key": "marketing.send",
     "group": "Selling",
-    "label": "Send promotions to customers (SMS / WhatsApp)"
+    "label": "Send promotions and payment reminders to customers (SMS / WhatsApp)"
   },
   {
     "key": "design.view",

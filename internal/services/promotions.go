@@ -25,6 +25,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -47,6 +48,10 @@ const (
 	promoMaxRecipients = 20000
 	promoStuckAfter    = 10 * time.Minute
 )
+
+// errSMSUnclear: the service took the request but its answer made no sense,
+// so the message may have gone.
+var errSMSUnclear = errors.New("Africa's Talking answer not understood")
 
 type PromoSegment struct {
 	MinSpentCents     int64 `json:"minSpentCents"`     // lifetime paid sales at least this
@@ -598,7 +603,7 @@ func (s *Service) sendSMSBatch(phones []string, body string) ([]promoSendResult,
 		} `json:"SMSMessageData"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("Africa's Talking answer not understood: %s", truncStr(string(raw), 160))
+		return nil, fmt.Errorf("%w: %s", errSMSUnclear, truncStr(string(raw), 160))
 	}
 	res := []promoSendResult{}
 	for _, r := range out.SMSMessageData.Recipients {
@@ -846,6 +851,7 @@ func (w *PromoWorker) Run(ctx context.Context) {
 					}
 				}()
 				w.svc.DrainPromos(now)
+				w.svc.DrainDebtReminders(now) // only when the owner switched them on
 			}()
 		}
 	}

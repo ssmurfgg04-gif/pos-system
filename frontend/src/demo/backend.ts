@@ -14,7 +14,7 @@ function isDefaultPassword(pw: string) {
 import { variantFullName, variantKey, variantLabel } from '../lib/variants'
 import { ApiError, token } from '../lib/api'
 import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../lib/api'
-import { cartTotals, computeLines } from '../lib/money'
+import { cartTotals, computeLines, formatMoney } from '../lib/money'
 import { cleanCounts, countTotalCents } from '../lib/cashup'
 import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
 import { waDigits, waValid } from '../lib/whatsapp'
@@ -4736,6 +4736,44 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
   }
   if (m === 'GET' && p === '/transfers') {
     return { online: false, error: 'The web demo is a single shop: stock transfers need two shops linked to the cloud', myTeam: '', shops: [], transfers: [] } as T
+  }
+  const remindOff = p.match(/^\/customers\/(\d+)\/reminders-off$/)
+  if (m === 'PUT' && remindOff) {
+    requirePerm(perms, 'customers.manage')
+    const c = d.customers.find((x) => x.id === Number(remindOff[1]))
+    if (!c) throw new ApiError(404, 'customer not found')
+    c.noDebtReminders = !!body?.off
+    persist()
+    return { off: c.noDebtReminders } as T
+  }
+  // Payment reminders: the demo shows the message and who owes, and never
+  // sends anything (services/debtreminders.go).
+  if (p === '/debt-reminders' || p === '/debt-reminders/preview' || /^\/customers\/\d+\/reminder$/.test(p)) {
+    requirePerm(perms, 'marketing.send')
+    if (m !== 'GET' && p !== '/debt-reminders/preview') throw new ApiError(422, 'The web demo does not send SMS: install LedgerPOS to use this')
+    const def = 'Hi {name}, this is {shop}. You still have {amount} to pay us. Please pay when you can. If you need more time, call {phone}. Thank you!'
+    const cfg = m === 'POST' ? { message: String(body?.message || '').trim() || def, afterDays: Number(body?.afterDays) || 30, everyDays: Number(body?.everyDays) || 7, maxTimes: Number(body?.maxTimes) || 3 }
+      : { message: def, afterDays: 30, everyDays: 7, maxTimes: 3 }
+    const fill = (name: string, cents: number, days: number) => cfg.message
+      .split('{name}').join(name.split(' ')[0]).split('{amount}').join(formatMoney(cents).replace(/\.00$/, ''))
+      .split('{days}').join(String(days)).split('{shop}').join(d.settings.store_name || 'the shop').split('{phone}').join(d.settings.store_phone || '')
+    const parts = (t: string) => (t.length <= 160 ? 1 : Math.ceil(t.length / 153))
+    const phoneOk = (v: string) => /^(\+?254|0)[17]\d{8}$/.test(v.replace(/[\s-]/g, ''))
+    const one = p.match(/^\/customers\/(\d+)/)
+    if (one) {
+      const c = d.customers.find((x) => x.id === Number(one[1]))
+      if (!c) throw new ApiError(404, 'customer not found')
+      const a = demoAgeCustomer(d, c)
+      const message = fill(c.name, a.balanceCents, a.oldestDays)
+      return { customerId: c.id, name: c.name, phone: c.phone, phoneOk: phoneOk(c.phone), balanceCents: a.balanceCents, oldestDays: a.oldestDays,
+        message, parts: parts(message), lastAt: '', off: !!c.noDebtReminders, providerSet: false, quietNow: false, quietStart: '20:00', quietEnd: '08:00' } as T
+    }
+    const late = d.customers.filter((c) => c.active && !c.noDebtReminders && c.balanceCents > 0).map((c) => demoAgeCustomer(d, c)).filter((a) => a.oldestDays >= cfg.afterDays)
+    const due = late.filter((a) => phoneOk(a.phone)).map((a) => ({ customerId: a.customerId, name: a.name, phone: a.phone, balanceCents: a.balanceCents, oldestDays: a.oldestDays }))
+    const text = due[0] ? fill(due[0].name, due[0].balanceCents, due[0].oldestDays) : fill('Wanjiku', 120000, cfg.afterDays)
+    const preview = { body: text, parts: parts(text), due: due.slice(0, 20), dueCount: due.length, noPhone: late.length - due.length }
+    if (m === 'POST') return preview as T
+    return { config: cfg, defaultMessage: def, auto: 'off', autoNote: '', providerSet: false, quietNow: false, quietStart: '20:00', quietEnd: '08:00', preview, recent: [] } as T
   }
   if (p.startsWith('/accounting') || p.startsWith('/promotions') || p.startsWith('/timecards')) {
     throw new ApiError(422, 'Not in the web demo: install LedgerPOS to use this')

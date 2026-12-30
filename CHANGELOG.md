@@ -14,6 +14,19 @@ this file records what each release means for the shop.
   choosing a till) and a share page replace the single download page. The
   owner login and join pages work again with the site's security header,
   which was refusing the scripts written inside them.
+- **Remind a customer who owes you.** Customers, "Who owes, and for how
+  long", has a Send reminder button. The message is ready with their name
+  and what they owe; change it if you like, then send. It uses the shop's own
+  SMS account, the one promotions already use.
+- **Automatic reminders, if you want them.** Off until the owner turns them
+  on. The owner writes the message and picks how many days to wait, how many
+  days between messages and the most messages one customer can get. The till
+  names who will get a message before it goes on.
+- **One message, not three.** One till sends for the whole shop, every till
+  knows who was reminded, and nothing goes out at night, to a customer who
+  has paid, or to one marked "No automatic payment reminders".
+- Database v55 adds one table and two customer columns; nothing is removed.
+  The online service needs no change.
 
 ### Sizes and colours
 
@@ -42,7 +55,7 @@ Shops that don't use it see no change.
   Files without them import as before.
 - **Fixed:** on a brand-new till, the very first stock change could hang for
   several seconds.
-- Database step 55 only adds columns. The online service needs no change.
+- Database step 56 only adds columns. The online service needs no change.
 
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 

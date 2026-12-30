@@ -341,6 +341,10 @@ func validValue(k, v string) error {
 		return intIn(0, 100000, "A point's value must be 0 or more.")
 	case "loyalty_max_percent", "layby_min_deposit_pct", "discount_cap_pct":
 		return intIn(0, 100, "Use a percent from 0 to 100.")
+	case "debt_after_days", "debt_every_days":
+		return intIn(1, 365, "Use a number of days from 1 to 365.")
+	case "debt_max_times":
+		return intIn(1, 20, "Use a number from 1 to 20.")
 	case "timecard_weekly_hours":
 		return intIn(1, 168, "Normal hours in a week must be from 1 to 168.")
 	case "timecard_overtime_rate":
@@ -419,6 +423,8 @@ var internalKeys = map[string]bool{
 	"store_identity_local":     true, // v1.14.1 name/address typed on THIS till
 	"etims_branch_warning":     true, // v1.14.1 "this team looks like two branches"
 	"device_id":                true,
+	"debt_auto_till":           true, // which till sends automatic debt reminders ("" = none)
+	"debt_auto_note":           true, // why they are held up, for the owner
 	"sync_source":              true,
 	"sync_bootstrap_at":        true,
 	"sync_registered":          true,
