@@ -1,0 +1,1187 @@
+{
+  "config": {
+    "argv": [
+      "/opt/hostedtoolcache/node/24.24.0/x64/bin/node",
+      "/home/runner/work/pos-system/pos-system/e2e/node_modules/.bin/playwright",
+      "test"
+    ],
+    "configFile": "/home/runner/work/pos-system/pos-system/e2e/playwright.config.ts",
+    "rootDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "ci": {
+        "commitHref": "https://github.com/ssmurfgg04-gif/pos-system/commit/a87e4b5822a19799203eff9c6454cf906754fc01",
+        "commitHash": "a87e4b5822a19799203eff9c6454cf906754fc01",
+        "buildHref": "https://github.com/ssmurfgg04-gif/pos-system/actions/runs/52811822819"
+      },
+      "gitCommit": {
+        "shortHash": "a87e4b5",
+        "hash": "a87e4b5822a19799203eff9c6454cf906754fc01",
+        "subject": "site: a real website for shop owners, first steps in Help, and a clearer README",
+        "body": "site: a real website for shop owners, first steps in Help, and a clearer README\n\n- Home, get started, four guides (eTIMS, M-Pesa, VAT, choosing a till) and a\n  share page replace the single download page. Titles, descriptions, sitemap,\n  robots.txt, structured data and a share card come with them. No prices, no\n  \"free\", no referral rewards: the build refuses those words.\n- Scripts on the join and owner login pages move into files, because the\n  site's security header refuses inline ones.\n- Netlify's own build of this repository picks up the public cloud settings,\n  so the owner login works without extra setup.\n- Help shows the first steps for a new shop and a message to pass on to\n  another shop owner. The empty Sell screen points to the first steps.\n- README rewritten for shop owners first; developer detail moves to\n  docs/SELF-HOST.md. New docs/GET-STARTED.md.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n",
+        "author": {
+          "name": "Claude",
+          "email": "noreply@anthropic.com",
+          "time": 1798654833000
+        },
+        "committer": {
+          "name": "Claude",
+          "email": "noreply@anthropic.com",
+          "time": 1798654833000
+        },
+        "branch": "site/discoverability"
+      },
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/work/pos-system/pos-system/e2e/out/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/ssmurfgg04-gif/pos-system/commit/a87e4b5822a19799203eff9c6454cf906754fc01",
+            "commitHash": "a87e4b5822a19799203eff9c6454cf906754fc01",
+            "buildHref": "https://github.com/ssmurfgg04-gif/pos-system/actions/runs/52811822819"
+          },
+          "gitCommit": {
+            "shortHash": "a87e4b5",
+            "hash": "a87e4b5822a19799203eff9c6454cf906754fc01",
+            "subject": "site: a real website for shop owners, first steps in Help, and a clearer README",
+            "body": "site: a real website for shop owners, first steps in Help, and a clearer README\n\n- Home, get started, four guides (eTIMS, M-Pesa, VAT, choosing a till) and a\n  share page replace the single download page. Titles, descriptions, sitemap,\n  robots.txt, structured data and a share card come with them. No prices, no\n  \"free\", no referral rewards: the build refuses those words.\n- Scripts on the join and owner login pages move into files, because the\n  site's security header refuses inline ones.\n- Netlify's own build of this repository picks up the public cloud settings,\n  so the owner login works without extra setup.\n- Help shows the first steps for a new shop and a message to pass on to\n  another shop owner. The empty Sell screen points to the first steps.\n- README rewritten for shop owners first; developer detail moves to\n  docs/SELF-HOST.md. New docs/GET-STARTED.md.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n",
+            "author": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1798654833000
+            },
+            "committer": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1798654833000
+            },
+            "branch": "site/discoverability"
+          },
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/runner/work/pos-system/pos-system/e2e/out/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/ssmurfgg04-gif/pos-system/commit/a87e4b5822a19799203eff9c6454cf906754fc01",
+            "commitHash": "a87e4b5822a19799203eff9c6454cf906754fc01",
+            "buildHref": "https://github.com/ssmurfgg04-gif/pos-system/actions/runs/52811822819"
+          },
+          "gitCommit": {
+            "shortHash": "a87e4b5",
+            "hash": "a87e4b5822a19799203eff9c6454cf906754fc01",
+            "subject": "site: a real website for shop owners, first steps in Help, and a clearer README",
+            "body": "site: a real website for shop owners, first steps in Help, and a clearer README\n\n- Home, get started, four guides (eTIMS, M-Pesa, VAT, choosing a till) and a\n  share page replace the single download page. Titles, descriptions, sitemap,\n  robots.txt, structured data and a share card come with them. No prices, no\n  \"free\", no referral rewards: the build refuses those words.\n- Scripts on the join and owner login pages move into files, because the\n  site's security header refuses inline ones.\n- Netlify's own build of this repository picks up the public cloud settings,\n  so the owner login works without extra setup.\n- Help shows the first steps for a new shop and a message to pass on to\n  another shop owner. The empty Sell screen points to the first steps.\n- README rewritten for shop owners first; developer detail moves to\n  docs/SELF-HOST.md. New docs/GET-STARTED.md.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n",
+            "author": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1798654833000
+            },
+            "committer": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1798654833000
+            },
+            "branch": "site/discoverability"
+          },
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+        "snapshotDir": "/home/runner/work/pos-system/pos-system/e2e/specs",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 120000,
+        "use": {
+          "baseURL": "http://127.0.0.1:3000",
+          "viewport": {
+            "width": 1366,
+            "height": 768
+          },
+          "trace": "retain-on-failure",
+          "actionTimeout": 15000,
+          "navigationTimeout": 20000,
+          "screenshot": "only-on-failure",
+          "locale": "en-KE",
+          "timezoneId": "Africa/Nairobi"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "webServer": [],
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "./out/results.json"
+        }
+      ],
+      [
+        "html",
+        {
+          "outputFolder": "./out/html",
+          "open": "never"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.66.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "00-firstrun.spec.ts",
+      "file": "00-firstrun.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "first run: login, forced rotation, onboarding, PIN pad (fresh till)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 11551,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:22:47.682Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "0a585866ab47d978da7f-effc8dd3f2793ceec678",
+          "file": "00-firstrun.spec.ts",
+          "line": 5,
+          "column": 1
+        },
+        {
+          "title": "setup main till via API",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 807,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:22:59.439Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "0a585866ab47d978da7f-2d0f2def939f0df0bd74",
+          "file": "00-firstrun.spec.ts",
+          "line": 63,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "10-screens.spec.ts",
+      "file": "10-screens.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "screens as admin",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 900000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 105307,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:23:00.306Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "9b406dab3a9096084090-f44aaf2364568830f68a",
+          "file": "10-screens.spec.ts",
+          "line": 74,
+          "column": 3
+        },
+        {
+          "title": "screens as cashier",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 900000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 48997,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:24:45.626Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "9b406dab3a9096084090-e21854a4eb6d906ff8aa",
+          "file": "10-screens.spec.ts",
+          "line": 74,
+          "column": 3
+        }
+      ]
+    },
+    {
+      "title": "20-flows.spec.ts",
+      "file": "20-flows.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "cashier role: what they see and cannot do",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2665,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:16.085Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a660b005b6eb1210663f-cda8002c4a321b4a5d59",
+          "file": "20-flows.spec.ts",
+          "line": 478,
+          "column": 1
+        }
+      ],
+      "suites": [
+        {
+          "title": "till flows (admin)",
+          "file": "20-flows.spec.ts",
+          "line": 54,
+          "column": 6,
+          "specs": [
+            {
+              "title": "shift open",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2390,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:25:34.663Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-3a423ecc13dc94d63584",
+              "file": "20-flows.spec.ts",
+              "line": 58,
+              "column": 3
+            },
+            {
+              "title": "cash sale with change",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2963,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:25:37.212Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-a69d44cd8773f80db540",
+              "file": "20-flows.spec.ts",
+              "line": 79,
+              "column": 3
+            },
+            {
+              "title": "barcode scan + keyboard shortcuts (F2, F12)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2974,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:25:40.204Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-b255c06334d4305129d8",
+              "file": "20-flows.spec.ts",
+              "line": 106,
+              "column": 3
+            },
+            {
+              "title": "M-Pesa STK (mock) sale",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11546,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:25:43.200Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-cb2cc6b74a2a01fe6f51",
+              "file": "20-flows.spec.ts",
+              "line": 136,
+              "column": 3
+            },
+            {
+              "title": "M-Pesa typed receipt code (manual fallback)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5151,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:25:54.772Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-4093c6ed692146ed8f14",
+              "file": "20-flows.spec.ts",
+              "line": 159,
+              "column": 3
+            },
+            {
+              "title": "split tender cash + M-Pesa",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7883,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:25:59.949Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-d020375e8d1bea5c4e86",
+              "file": "20-flows.spec.ts",
+              "line": 189,
+              "column": 3
+            },
+            {
+              "title": "pay later on a customer tab",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3126,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:07.862Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-9b78a862ccd3eb421e74",
+              "file": "20-flows.spec.ts",
+              "line": 215,
+              "column": 3
+            },
+            {
+              "title": "weighed item (maize flour per kg)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2257,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:11.016Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-8a32a93c5347a9d2d7ac",
+              "file": "20-flows.spec.ts",
+              "line": 238,
+              "column": 3
+            },
+            {
+              "title": "park and resume a sale",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 18371,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:13.307Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-bcdb36fa997ce358a412",
+              "file": "20-flows.spec.ts",
+              "line": 257,
+              "column": 3
+            },
+            {
+              "title": "lay-by: open, pay, complete",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6537,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:31.718Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-d128be3f40ac8015ba58",
+              "file": "20-flows.spec.ts",
+              "line": 279,
+              "column": 3
+            },
+            {
+              "title": "settle a tab from the customer screen",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3152,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:38.288Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-95cb2da866debff11f9e",
+              "file": "20-flows.spec.ts",
+              "line": 320,
+              "column": 3
+            },
+            {
+              "title": "return and void from Orders",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7008,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:41.499Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-5575d81e2a41b1cc84e8",
+              "file": "20-flows.spec.ts",
+              "line": 342,
+              "column": 3
+            },
+            {
+              "title": "offline cash sale then sync",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 21735,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:26:48.541Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-0fbdf3999026cdebbe61",
+              "file": "20-flows.spec.ts",
+              "line": 405,
+              "column": 3
+            },
+            {
+              "title": "stock: adjust + purchase order receive",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2552,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:27:10.325Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-03b86398401b8f05a9b1",
+              "file": "20-flows.spec.ts",
+              "line": 434,
+              "column": 3
+            },
+            {
+              "title": "close shift with counted cash-up",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "",
+                  "projectName": "",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3126,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-30T18:27:12.915Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "a660b005b6eb1210663f-5bba099417d62f8dcb17",
+              "file": "20-flows.spec.ts",
+              "line": 453,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "30-printing-whatsapp.spec.ts",
+      "file": "30-printing-whatsapp.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "printer: find, choose, test page, drawer",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4607,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:18.799Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3d4f894f4729583f08f5-f8a125b17fbc8812a490",
+          "file": "30-printing-whatsapp.spec.ts",
+          "line": 67,
+          "column": 1
+        },
+        {
+          "title": "cash sale prints with the drawer; out of paper shows the bar and Print again",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6300,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:23.545Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3d4f894f4729583f08f5-f92e6122993c99b11967",
+          "file": "30-printing-whatsapp.spec.ts",
+          "line": 101,
+          "column": 1
+        },
+        {
+          "title": "paid screen offers WhatsApp with the customer number",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2470,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:29.891Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3d4f894f4729583f08f5-c4e88fd180041562b48d",
+          "file": "30-printing-whatsapp.spec.ts",
+          "line": 146,
+          "column": 1
+        },
+        {
+          "title": "the customer number typed at checkout is already in the WhatsApp box",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2222,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:32.404Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3d4f894f4729583f08f5-404154d6da0ab000c98b",
+          "file": "30-printing-whatsapp.spec.ts",
+          "line": 162,
+          "column": 1
+        },
+        {
+          "title": "a number typed on the receipt is remembered on the sale",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2419,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:34.675Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "3d4f894f4729583f08f5-9bf2598d64fccc788296",
+          "file": "30-printing-whatsapp.spec.ts",
+          "line": 177,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "40-receipts-settings-vat.spec.ts",
+      "file": "40-receipts-settings-vat.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "settings: VAT off and on, rate kept, regrouped tabs, receipt preview",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 17522,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:37.207Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a94355f05358afb3d201-7158b615037cca86d97d",
+          "file": "40-receipts-settings-vat.spec.ts",
+          "line": 13,
+          "column": 1
+        },
+        {
+          "title": "product VAT choice is on the product form",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1231,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:55.017Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a94355f05358afb3d201-badea653a636eebb866b",
+          "file": "40-receipts-settings-vat.spec.ts",
+          "line": 87,
+          "column": 1
+        },
+        {
+          "title": "return gives a refund slip; reopened receipt has no change box; receipt inside the order",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3684,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-30T18:27:56.302Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a94355f05358afb3d201-231e611821d04b134181",
+          "file": "40-receipts-settings-vat.spec.ts",
+          "line": 100,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-30T18:22:46.912Z",
+    "duration": 313240.061,
+    "expected": 28,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
