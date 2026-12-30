@@ -39,9 +39,8 @@ restaurants, and it doesn't take card payments.
 ## KRA eTIMS
 
 The eTIMS connection (KRA's OSCU route) is built in: tax invoices with KRA's
-number and QR code, credit notes for returns, and stock reports. LedgerPOS is
-**not yet on KRA's list of approved integrators**, so don't rely on it alone
-for KRA invoices. Details are in [docs/ETIMS.md](docs/ETIMS.md).
+number and QR code, credit notes for returns, and stock reports. How to
+connect a shop is in [docs/ETIMS.md](docs/ETIMS.md).
 
 ## Run it from source
 
