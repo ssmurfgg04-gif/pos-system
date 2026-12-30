@@ -150,4 +150,32 @@ func TestPostgresEndToEnd(t *testing.T) {
 	if _, err := s.ListExpenseTypes(); err != nil {
 		t.Fatalf("expense types: %v", err)
 	}
+
+	// Payment reminders: by hand, then automatic (the SMS call is a stub).
+	texts := 0
+	s.promoSMSForTest = func(ph []string, _ string) ([]promoSendResult, error) {
+		texts++
+		return []promoSendResult{{phone: ph[0], ok: true, ref: "x"}}, nil
+	}
+	for k, v := range map[string]string{"sms_username": "sandbox", "sms_api_key": "k", "promo_quiet_start": "00:00", "promo_quiet_end": "00:00"} {
+		_ = st.Set(k, v)
+	}
+	if _, err := s.AddOpeningBalance(cust.ID, 5000, "old book", p); err != nil {
+		t.Fatalf("opening balance: %v", err)
+	}
+	if _, err := s.SendDebtReminder(cust.ID, "", p); err != nil {
+		t.Fatalf("send reminder: %v", err)
+	}
+	on := true
+	set, err := s.SaveDebtReminders(SaveDebtRemindersRequest{DebtReminderConfig: DebtReminderConfig{AfterDays: 1, EveryDays: 1, MaxTimes: 3}, Auto: &on}, p)
+	if err != nil || set.Auto != "here" || len(set.Recent) != 1 || set.Recent[0].Status != debtSent {
+		t.Fatalf("reminder settings: %+v %v", set, err)
+	}
+	db.Exec(`UPDATE customer_ledger SET created_at = ? WHERE customer_id = ?`, time.Now().UTC().AddDate(0, 0, -5).Format(nowStampLayout), cust.ID)
+	if n := s.DrainDebtReminders(time.Now().Add(25 * time.Hour)); n != 1 || texts != 2 {
+		t.Fatalf("automatic reminders sent %d, texts %d", n, texts)
+	}
+	if err := s.SetDebtReminderOff(cust.ID, true, p); err != nil {
+		t.Fatalf("reminders off: %v", err)
+	}
 }

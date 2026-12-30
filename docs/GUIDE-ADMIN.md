@@ -78,6 +78,10 @@ The one that matters most since v1.4.4:
 - **Stocktakes**: count sessions with a variance report. There is one
   tested flow (Inventory → Stock count); the older supplier-screen
   stocktake still exists but is legacy — prefer the stock count screen.
+- **Sizes and colours** (clothes, shoes): tick "Comes in sizes or colours"
+  on a new product, or choose "Add sizes or colours" on one you have. Each
+  size and colour keeps its own stock, barcode, price and KRA item. In a
+  CSV file, rows with the same `product_group` are one product.
 - **Adjustments**: the small +/- adjust action on a product (audited). Use
   it for breakage/spoilage; use stocktakes for real counts.
 - **Low stock**: the low-stock view is the reorder list; there is no

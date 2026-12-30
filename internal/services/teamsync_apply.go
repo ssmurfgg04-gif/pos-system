@@ -71,6 +71,8 @@ func (s *Service) applyEventID(eventID int64, entity, op string, payload json.Ra
 		return s.applyTimecard(payload)
 	case "consent":
 		return s.applyConsent(payload)
+	case "debtreminder":
+		return s.applyDebtReminder(op, payload)
 	default:
 		return nil // unknown entity types are skipped (forward compatibility)
 	}
@@ -113,6 +115,10 @@ var configSyncWhitelist = map[string]bool{
 	// any approved till of the team), so every till must know it is on.
 	// Before this only the till that pressed Connect reported its sales.
 	"etims_enabled": true, "etims_enabled_at": true, "kra_pin": true, "etims_default_tax": true,
+	// Reminders to customers who owe: one message and one sending till
+	// for the whole shop (debtSettingKeys).
+	"debt_message": true, "debt_after_days": true, "debt_every_days": true, "debt_max_times": true,
+	"debt_auto_till": true,
 }
 
 // EmitConfig queues a config delta (called from the settings API with the
@@ -135,6 +141,10 @@ var configOwnerOnly = map[string]bool{
 	// v1.15 controls: a cashier's till must not raise every till's limits.
 	"cashup_variance_limit_cents": true, "discount_cap_pct": true, "writeoff_cap_cents": true,
 	"offline_tab_cap_cents": true,
+	// Texted to customers in the shop's name: a cashier's till must not
+	// put its own words or number in, or switch sending on.
+	"debt_message": true, "debt_after_days": true, "debt_every_days": true, "debt_max_times": true,
+	"debt_auto_till": true,
 }
 
 // configActorTrusted reports whether a config event's author may change
@@ -372,6 +382,11 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		EtimsClsCd   *string `json:"etimsClsCd"`
 		// v1.15 (nil from an older till: keep ours)
 		Units *[]syncedUnit `json:"units"`
+		// v1.19 sizes and colours (nil from an older till: keep ours)
+		VariantGroup  *string `json:"variantGroup"`
+		VariantName   string  `json:"variantName"`
+		VariantSize   string  `json:"variantSize"`
+		VariantColour string  `json:"variantColour"`
 	}
 	if err := json.Unmarshal(payload, &pr); err != nil {
 		return err
@@ -405,6 +420,13 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		}
 		// LWW on catalog fields; stock only when explicitly set (admin edit).
 		if pr.UpdatedAt != "" && localUpdated != "" && pr.UpdatedAt < localUpdated {
+			// v1.19: our row is newer, but if it isn't filed under its
+			// product yet (this till was on an older version), file it.
+			if pr.VariantGroup != nil && *pr.VariantGroup != "" {
+				if v, _, err := s.variantOf(localID); err == nil && v.group == "" {
+					s.applySyncedVariant(localID, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour)
+				}
+			}
 			return nil // stale
 		}
 		// M2: matched by uid, a different SKU is a rename on the origin.
@@ -422,6 +444,13 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		s.applyEtimsFields(localID, pr.EtimsTaxType, pr.EtimsClsCd)
 		if pr.Units != nil {
 			s.applySyncedUnits(localID, *pr.Units)
+		}
+		if pr.VariantGroup != nil {
+			if !s.applySyncedVariant(localID, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour) && pr.UpdatedAt != "" {
+				// The sender doesn't know this is one size of a product (it
+				// got it while on an older version): tell it.
+				s.emitProduct(localID, false, pr.UpdatedAt)
+			}
 		}
 		if pr.StockSet {
 			_, err = s.db.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = ?, stock_qty = ? / 1000 WHERE id = ?`), pr.StockQtyMilli, pr.StockQtyMilli, localID)
@@ -445,6 +474,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 			s.applyEtimsFields(id, pr.EtimsTaxType, pr.EtimsClsCd)
 			if pr.Units != nil {
 				s.applySyncedUnits(id, *pr.Units)
+			}
+			if pr.VariantGroup != nil {
+				s.applySyncedVariant(id, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour)
 			}
 		}
 	}

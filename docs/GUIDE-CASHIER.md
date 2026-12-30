@@ -36,6 +36,8 @@ admin (they can see everything).
 1. **Find items**: tap a category, type in the search box, or scan a
    barcode (scanners type the code — the app fills the basket by itself).
    The F2 key jumps to the search box.
+   A product that comes in sizes or colours opens a small window: pick the
+   colour, then tap the size. Wrong size? Change it on the cart line.
 2. **Quantities**: tap an item repeatedly or use the +/− on the cart line.
    Two identical items merge into one line.
 3. **Discounts** (if you have permission): tap the discount field, enter

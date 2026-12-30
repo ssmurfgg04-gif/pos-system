@@ -2638,13 +2638,82 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS receipt_phone TEXT NOT NULL DEFAULT 
 `,
 	},
 	{
+		// Reminders to customers who owe: every SMS that went out or was
+		// tried, and a customer's "no reminders" mark. Additions only.
+		Version: 55,
+		SQLite: `
+ALTER TABLE customers ADD COLUMN debt_remind_off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customers ADD COLUMN debt_remind_updated_at TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS debt_reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_uuid TEXT NOT NULL,
+        customer_id INTEGER NOT NULL,
+        phone TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        days INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        provider_ref TEXT NOT NULL DEFAULT '',
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_reminders_uuid ON debt_reminders(client_uuid);
+CREATE INDEX IF NOT EXISTS idx_debt_reminders_customer ON debt_reminders(customer_id, created_at);
+`,
+		Pg: `
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS debt_remind_off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS debt_remind_updated_at TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS debt_reminders (
+        id SERIAL PRIMARY KEY,
+        client_uuid TEXT NOT NULL,
+        customer_id BIGINT NOT NULL,
+        phone TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        amount_cents BIGINT NOT NULL DEFAULT 0,
+        days INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        provider_ref TEXT NOT NULL DEFAULT '',
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_reminders_uuid ON debt_reminders(client_uuid);
+CREATE INDEX IF NOT EXISTS idx_debt_reminders_customer ON debt_reminders(customer_id, created_at);
+`,
+	},
+	{
+		// v1.19 sizes and colours: a shirt sold in 3 colours and 4 sizes is
+		// 12 rows here, so stock, barcodes, prices, sync and KRA items work
+		// on each one as they always did. These columns only say which rows
+		// belong together ('' = an ordinary product, i.e. every row that
+		// exists today). Additions only: nothing existing is changed.
+		Version: 56,
+		SQLite: `
+ALTER TABLE products ADD COLUMN variant_group TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN variant_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN variant_size TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN variant_colour TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_products_variant_group ON products(variant_group);
+`,
+		Pg: `
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_group TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_size TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_colour TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_products_variant_group ON products(variant_group);
+`,
+	},
+	{
 		// v1.19: stock added from a photo of a supplier's invoice. The order
 		// it makes remembers the invoice number (so the same paper is not
 		// added twice by mistake) and the save's own id (so a retry after a
 		// dropped connection never adds the stock twice). supplier_item_names
 		// remembers which product a supplier's wording means, so the next
 		// invoice from them matches by itself. Additions only.
-		Version: 55,
+		Version: 57,
 		SQLite: `
 ALTER TABLE purchase_orders ADD COLUMN client_uuid TEXT NOT NULL DEFAULT '';
 ALTER TABLE purchase_orders ADD COLUMN invoice_no TEXT NOT NULL DEFAULT '';

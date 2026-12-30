@@ -203,6 +203,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	prod.GET("/etims/classes", h.EtimsClasses)
 	prod.POST("/products", h.CreateProduct)
 	prod.PUT("/products/:id", h.UpdateProduct)
+	prod.POST("/products/variants", h.CreateVariantProduct) // v1.19 sizes and colours
+	prod.POST("/products/:id/variants", h.AddVariants)
 	prod.DELETE("/products/:id", h.DeactivateProduct)
 	prod.GET("/products/:id/units", h.ListProductUnits)
 	prod.POST("/products/:id/units", h.CreateProductUnit)
@@ -336,6 +338,15 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	pm.POST("/promotions/test", h.PromoTest)
 	pm.GET("/promotions/:id", h.GetPromo)
 	pm.POST("/promotions/:id/:action", h.PromoAction)
+	// SMS reminders to customers who owe. Sending one is messaging work;
+	// the shop's message and the automatic switch are the owner's.
+	pm.GET("/debt-reminders", h.DebtReminders)
+	pm.POST("/debt-reminders/preview", h.PreviewDebtReminders)
+	pm.GET("/customers/:id/reminder", h.CustomerReminder)
+	pm.POST("/customers/:id/reminder", h.SendDebtReminder)
+	authd.PUT("/debt-reminders", perm("settings.money"), h.SaveDebtReminders)
+	authd.POST("/debt-reminders/test", perm("settings.money"), h.TestDebtReminder)
+	authd.PUT("/customers/:id/reminders-off", perm("customers.manage"), h.SetDebtReminderOff)
 
 	// Design board.
 	authd.GET("/design", perm("design.view"), h.ListDesignJobs)

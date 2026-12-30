@@ -112,6 +112,18 @@ the sync loop pushes/pulls through PostgREST RPCs
 Multi-store ownership (create store, assign/approve/remove devices) runs
 through owner-capability-gated RPCs (`teamsync_devices.go`).
 
+### Sizes and colours (v1.19)
+
+Every size/colour is an ordinary `products` row: own SKU, barcode, price,
+stock ledger and KRA item (`itemKey` = `sku:…`). Rows that are one product
+share `variant_group`; `variant_name`, `variant_size` and `variant_colour`
+make up `name` ("Polo shirt (Red, L)"). There is no parent row, so checkout,
+returns, stock counts, reports and older tills need no special case. The
+group travels in the `product` event. An event without a group never clears
+one, and `catchUpVariants` re-sends grouped rows once after a till of the
+team updates to a version that reads them. Rules live in
+`internal/services/variants.go` and `frontend/src/lib/variants.ts`.
+
 ## OTA updates
 
 The cloud manifest (app_config `update_manifest_*` rows) is the primary

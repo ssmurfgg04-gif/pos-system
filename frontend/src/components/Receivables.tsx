@@ -10,9 +10,15 @@ import { printStatement } from '../lib/statement'
 import { useBranding } from '../stores/branding'
 import { useAuth } from '../stores/auth'
 import { toast } from '../stores/toasts'
+import { BellRing } from 'lucide-react'
 import { Button, Card, DateField, Field, Input, Spinner, Table } from './ui'
 
-export function DebtAgeingCard({ onStatement }: { onStatement: (customerId: number, name: string) => void }) {
+export function DebtAgeingCard({ onStatement, onRemind, onReminderSettings }: {
+  onStatement: (customerId: number, name: string) => void
+  /** given only when this person may text customers */
+  onRemind?: (customerId: number) => void
+  onReminderSettings?: () => void
+}) {
   const [rep, setRep] = useState<AgeingReport | null>(null)
   useEffect(() => {
     api.get<AgeingReport>('/api/v1/receivables/ageing').then(setRep).catch(() => setRep(null))
@@ -20,7 +26,8 @@ export function DebtAgeingCard({ onStatement }: { onStatement: (customerId: numb
   if (!rep || rep.customers.length === 0) return null
   const t = rep.totals
   return (
-    <Card title="Who owes, and for how long" sub="Oldest debt first. Payments clear the oldest charge first." pad={false}>
+    <Card title="Who owes, and for how long" sub="Oldest debt first. Payments clear the oldest charge first." pad={false}
+      actions={onReminderSettings && <Button size="sm" onClick={onReminderSettings}><BellRing size={15} aria-hidden />Payment reminders</Button>}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-4 py-3">
         <Bucket label="0 to 30 days" cents={t.current} />
         <Bucket label="31 to 60 days" cents={t.d31to60} />
@@ -30,14 +37,17 @@ export function DebtAgeingCard({ onStatement }: { onStatement: (customerId: numb
       <Table head={['Customer', 'Owes', '0-30', '31-60', '61-90', '90+', 'Oldest', '']}>
         {rep.customers.slice(0, 25).map((c) => (
           <tr key={c.customerId}>
-            <td className="px-3 py-2 text-sm font-semibold text-ink">{c.name}<p className="text-xs text-ink-subtle font-normal">{c.phone}</p></td>
+            <td className="px-3 py-2 text-sm font-semibold text-ink">{c.name}<p className="text-xs text-ink-subtle font-normal">{c.phone}{c.lastReminderAt && <span className="block">Reminded {fmtDate(c.lastReminderAt)}</span>}</p></td>
             <td className="px-3 py-2 text-sm font-bold text-danger-text">{formatMoney(c.balanceCents)}</td>
             <td className="px-3 py-2 text-xs text-ink-muted">{c.buckets.current ? formatMoney(c.buckets.current) : '-'}</td>
             <td className="px-3 py-2 text-xs text-ink-muted">{c.buckets.d31to60 ? formatMoney(c.buckets.d31to60) : '-'}</td>
             <td className="px-3 py-2 text-xs text-pending-text">{c.buckets.d61to90 ? formatMoney(c.buckets.d61to90) : '-'}</td>
             <td className="px-3 py-2 text-xs text-danger-text font-bold">{c.buckets.over90 ? formatMoney(c.buckets.over90) : '-'}</td>
             <td className="px-3 py-2 text-xs text-ink-muted">{c.oldestDays} days</td>
-            <td className="px-3 py-2 text-right"><Button size="sm" variant="ghost" onClick={() => onStatement(c.customerId, c.name)}>Statement</Button></td>
+            <td className="px-3 py-2 text-right whitespace-nowrap">
+              {onRemind && <Button size="sm" variant="secondary" onClick={() => onRemind(c.customerId)}>Send reminder</Button>}
+              <Button size="sm" variant="ghost" onClick={() => onStatement(c.customerId, c.name)}>Statement</Button>
+            </td>
           </tr>
         ))}
       </Table>

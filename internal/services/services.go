@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"posapp/internal/database"
@@ -59,6 +60,9 @@ type Service struct {
 	transferMu sync.Mutex // v1.12 stock transfers (send/receive/cancel one at a time)
 	promoMu    sync.Mutex // v1.12 promotion sender (one drain at a time)
 
+	debtMu      sync.Mutex   // reminders to customers who owe (one at a time)
+	debtNextRun atomic.Int64 // when the automatic reminders look again (unix ms)
+
 	// v34 hybrid logical clock for team-sync LWW stamps (syncStamp).
 	hlcMu     sync.Mutex
 	hlcLast   time.Time
@@ -74,7 +78,15 @@ type Service struct {
 }
 
 func New(db *database.DB, st *settings.Store, hub *ws.Hub, pw *printer.Worker) *Service {
-	return &Service{db: db, settings: st, hub: hub, printer: pw, mock: mpesa.NewMock(4*time.Second, 0)}
+	s := &Service{db: db, settings: st, hub: hub, printer: pw, mock: mpesa.NewMock(4*time.Second, 0)}
+	if db != nil && st != nil {
+		// Mint this till's id now. Left to its first use, a brand-new till
+		// whose first act was a stock change tried to save it while that
+		// change held the write lock, and sat out the 5 s lock timeout on
+		// every line of it.
+		s.deviceID()
+	}
+	return s
 }
 
 // Settings exposes the shop's settings store (per-tenant).

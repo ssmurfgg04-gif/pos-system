@@ -25,6 +25,8 @@ restaurants, and it doesn't take card payments.
   computer and sent when the internet is back.
 - **Stock:** barcodes, buying prices, low stock, expiry dates, stock counts,
   suppliers, and goods sold by kilo, litre, metre or pack.
+- **Sizes and colours:** clothes and shoes as one product, with its own stock,
+  barcode and price for every size and colour. Coming in the next version.
 - **Customers who owe:** pay later up to a limit, who owes and for how long,
   statements, lay-by and loyalty points.
 - **Cash drawer:** open and close the day, count notes and coins, see short
@@ -78,5 +80,16 @@ problem? [Open an issue](https://github.com/ssmurfgg04-gif/pos-system/issues).
 
 ## Licence
 
-See [LICENSE](LICENSE). Parts written by others keep their own licences, listed
-in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[PolyForm Shield 1.0.0](LICENSE). The source is public, but this is a
+source-available licence, not an open-source one.
+
+- **You may** run LedgerPOS in your own shop or business, host it yourself,
+  change it, and share copies along with the licence.
+- **You may not** use it to provide a product or service that competes with
+  LedgerPOS, such as a rebranded till for other shops or a hosted POS,
+  whether you charge for it or not.
+
+This is a summary; the text in [LICENSE](LICENSE) is what counts. Everything
+published before this change, up to and including v1.18.0, was under the MIT
+licence and stays under it. Parts written by others keep their own licences,
+listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

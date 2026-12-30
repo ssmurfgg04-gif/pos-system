@@ -14,6 +14,55 @@ this file records what each release means for the shop.
   choosing a till) and a share page replace the single download page. The
   owner login and join pages work again with the site's security header,
   which was refusing the scripts written inside them.
+- **Remind a customer who owes you.** Customers, "Who owes, and for how
+  long", has a Send reminder button. The message is ready with their name
+  and what they owe; change it if you like, then send. It uses the shop's own
+  SMS account, the one promotions already use.
+- **Automatic reminders, if you want them.** Off until the owner turns them
+  on. The owner writes the message and picks how many days to wait, how many
+  days between messages and the most messages one customer can get. The till
+  names who will get a message before it goes on.
+- **One message, not three.** One till sends for the whole shop, every till
+  knows who was reminded, and nothing goes out at night, to a customer who
+  has paid, or to one marked "No automatic payment reminders".
+- Database v55 adds one table and two customer columns; nothing is removed.
+  The online service needs no change.
+- **New licence.** From the next release LedgerPOS is under the PolyForm
+  Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
+  themselves and change it. It may not be used to offer a competing POS
+  product or hosted service. Versions up to v1.18.0 stay under MIT.
+
+### Sizes and colours
+
+For clothes and shoe shops. A shirt in 3 colours and 4 sizes is one product
+on the till, with its own stock, barcode and price for each size and colour.
+Shops that don't use it see no change.
+
+- **Adding.** Inventory, Product, tick "Comes in sizes or colours", tap or
+  type the sizes ("S, M, L" or "36-45") and colours, then type how many of
+  each are on the shelf. A size can have its own price. Ones the shop
+  doesn't stock can be left out.
+- **Products you already have.** "Add sizes or colours" on a product asks
+  which size or colour the one on the shelf is. Its stock, barcode and past
+  sales stay with it.
+- **Selling.** The product is one tile. Tap it, pick the colour, tap the
+  size. Sizes that are finished are greyed out. Scanning a size's barcode
+  adds it straight away. In the cart the size can be changed when the
+  customer changes their mind.
+- **Receipts, reports, refunds and KRA** show each one by its full name,
+  like "Polo shirt (Red, L)". Each is its own KRA item with the product's
+  item class and VAT.
+- **Other tills.** They travel like any product. A till still on an older
+  version sells them by their full names and groups them by itself after it
+  updates. Stock sent to another shop stays grouped too.
+- **CSV files** have three more columns, product_group, size and colour.
+  Files without them import as before.
+- **Fixed:** on a brand-new till, the very first stock change could hang for
+  several seconds.
+- Database step 56 only adds columns. The online service needs no change.
+
+### Stock from a photo of the supplier's invoice
+
 - **Photograph a supplier's invoice instead of typing it in.** Suppliers,
   Purchase orders, From an invoice photo (also on Inventory). The till reads
   the items, quantities and prices, matches them to your products, and shows
@@ -29,7 +78,7 @@ this file records what each release means for the shop.
 Reading photos has to be switched on for the online service first
 (docs/INVOICE-PHOTOS.md: one database file, db/deploy-v1190-invoice-scans.sql,
 one server function and a paid key). Until then the till says so and typing
-still works. Database v55 adds two columns to purchase orders and one table;
+still works. Database v57 adds two columns to purchase orders and one table;
 nothing is removed.
 
 Known limits: needs internet to read a photo; not yet tried on a wide range

@@ -353,6 +353,12 @@ export interface Product {
   /** v1.11 effective VAT the till prices this product at (server rule) */
   vatType?: string
   vatRate?: number
+  /** v1.19 sizes and colours: rows with one variantGroup are one product
+   *  on the shelf; `name` is the full name. Absent = ordinary product. */
+  variantGroup?: string
+  variantName?: string
+  variantSize?: string
+  variantColour?: string
   active: boolean
   updatedAt: string
 }
@@ -935,6 +941,8 @@ export interface Customer {
   active: boolean
   /** v1.12: agreed to receive offers (SMS / WhatsApp) */
   marketingOptIn?: boolean
+  /** never send automatic reminders about what they owe */
+  noDebtReminders?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -1401,6 +1409,8 @@ export interface CustomerAgeing {
   buckets: AgeingBuckets
   oldestDays: number
   lastPaymentAt?: string
+  /** last SMS reminder about what they owe */
+  lastReminderAt?: string
 }
 export interface AgeingReport { asOf: string; totals: AgeingBuckets; customers: CustomerAgeing[] }
 export interface StatementLine {
