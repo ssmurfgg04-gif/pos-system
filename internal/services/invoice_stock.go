@@ -28,6 +28,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -85,11 +86,61 @@ var (
 	ErrInvoiceNoLines   = &InvoiceReadError{"No items could be read from this photo. Take it again in good light with the whole page in view, or type the items in."}
 )
 
-// InvoiceReadReady says whether this till can ask for a photo to be read.
-// The owner can always type the lines in instead.
+// InvoiceReadReady says whether this till may use the ONLINE reader. That one
+// is an extra: every till reads photos by itself, for free
+// (frontend/src/lib/invoiceReader.ts). The online one is used only where
+// whoever runs the online service has added a paid key.
 func (s *Service) InvoiceReadReady() bool {
 	c, ok := s.syncConfig()
 	return ok && c.mode == "rpc" && s.settings.GetBool("sync_approved", false)
+}
+
+// onlineReader remembers, per online service, whether its reader is on.
+var onlineReader = struct {
+	sync.Mutex
+	at map[string]time.Time
+	on map[string]bool
+}{at: map[string]time.Time{}, on: map[string]bool{}}
+
+// OnlineInvoiceReader asks the online service whether its reader is switched
+// on. Anything but a plain yes means no, and the till reads the photo itself.
+func (s *Service) OnlineInvoiceReader(ctx context.Context) bool {
+	if !s.InvoiceReadReady() {
+		return false
+	}
+	c, _ := s.syncConfig()
+	if guardProduction(c.base) != nil {
+		return false
+	}
+	onlineReader.Lock()
+	on, fresh := onlineReader.on[c.base], time.Since(onlineReader.at[c.base]) < 15*time.Minute
+	onlineReader.Unlock()
+	if fresh {
+		return on
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+"/functions/v1/invoice-read", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("apikey", c.key)
+	req.Header.Set("Authorization", "Bearer "+c.key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false // no internet: ask again next time
+	}
+	defer resp.Body.Close()
+	var out struct {
+		On bool `json:"on"`
+	}
+	if resp.StatusCode == 200 {
+		json.NewDecoder(io.LimitReader(resp.Body, 1<<10)).Decode(&out)
+	}
+	onlineReader.Lock()
+	onlineReader.at[c.base], onlineReader.on[c.base] = time.Now(), out.On
+	onlineReader.Unlock()
+	return out.On
 }
 
 // invoiceReadCall posts the photos to the cloud function (tests replace it).

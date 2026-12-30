@@ -48,6 +48,8 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<Record<st
 }
 
 Deno.serve(async (req) => {
+  // Tills ask first: without a key they read the photo themselves, for free.
+  if (req.method === "GET") return json({ on: !!(SB_URL && SB_KEY && (Deno.env.get("ANTHROPIC_API_KEY") ?? "").trim()) });
   if (req.method !== "POST") return fail("POST only", 405);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return fail("Those photos are too big.", 413);
   const b = await req.json().catch(() => null);
@@ -78,7 +80,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  const client = new Anthropic({ apiKey: key, maxRetries: 0 }) // readInvoice does its own one retry;
+  const client = new Anthropic({ apiKey: key, maxRetries: 0 }); // readInvoice does its own one retry
   const model = (Deno.env.get("INVOICE_MODEL") ?? "").trim() || DEFAULT_MODEL;
   // deno-lint-ignore no-explicit-any
   const res = await readInvoice((p: any, ms) => client.beta.messages.create(p, { timeout: ms }), checked.pages, model);

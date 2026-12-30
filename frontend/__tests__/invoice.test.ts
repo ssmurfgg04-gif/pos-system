@@ -134,12 +134,15 @@ describe('demo', () => {
     const res = await demoRequest<{ token: string }>('POST', '/api/v1/auth/login', { username: 'admin', password: '0000' })
     localStorage.setItem('pos_token', res.token)
   })
-  it('reads without saving, then adds stock once', async () => {
+  it('adds stock once', async () => {
     const stock = async () => (await demoRequest<Product[]>('GET', '/api/v1/products')).reduce((a, p) => a + p.stockQtyMilli, 0)
     const before = await stock()
-    const r = await demoRequest<InvoiceReading>('POST', '/api/v1/stock-invoices/read', new FormData())
-    expect(await stock()).toBe(before)
+    expect(await demoRequest('GET', '/api/v1/stock-invoices/ready')).toEqual({ online: false })
     const products = await demoRequest<Product[]>('GET', '/api/v1/products')
+    const mine = products.find((x) => x.active && x.trackStock && !x.isGiftCard && !x.trackBatches && (x.unit ?? 'pc') === 'pc')!
+    const r: Pick<InvoiceReading, 'invoiceNo' | 'lines'> = {
+      invoiceNo: 'NW-1', lines: [read(mine.name.toUpperCase()), read('Gift Bags, Medium', { packSize: 12, totalCents: 120000 })],
+    }
     const lines = r.lines.map((l) => {
       const m = matchLine(l, products, [], [])
       return {

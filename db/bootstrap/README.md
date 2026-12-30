@@ -27,8 +27,8 @@ order, each one whole:
 2. `db/bootstrap/10-functions.sql` (every function as of v1.17)
 3. `db/deploy-v1180-backend-fixes.sql` (the v1.18 fixes: owner checks,
    keys in Vault, limits, photo and backup folders, daily cleanup)
-4. `db/deploy-v1190-invoice-scans.sql` (optional: counts and limits for
-   reading supplier invoices from photos)
+4. `db/deploy-v1190-invoice-scans.sql` (optional: only for the paid online
+   invoice reader; tills read invoices by themselves without it)
 
 Then add the row that tells new tills where they are:
 
@@ -46,7 +46,7 @@ With the Supabase CLI (`supabase login`, `supabase link --project-ref YOUR-REF`)
 
 ```bash
 supabase functions deploy till-files        # product photos and online backups
-supabase functions deploy invoice-read      # stock from invoice photos (docs/INVOICE-PHOTOS.md; paid key)
+supabase functions deploy invoice-read      # optional paid invoice reader (docs/INVOICE-PHOTOS.md)
 supabase functions deploy buni-stkpush       # KCB M-Pesa prompts (needs KCB keys)
 supabase functions deploy buni-callback --no-verify-jwt
 supabase functions deploy etims              # KRA eTIMS (needs a KRA device)

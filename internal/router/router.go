@@ -706,8 +706,16 @@ func secureHeaders() gin.HandlerFunc {
 		"base-uri 'self'",
 		"form-action 'self'",
 	}, "; ")
+	// The free invoice reader (v1.19) is compiled code (WebAssembly) that runs
+	// in its own worker. A worker follows the rules sent with its own file, so
+	// only that file may compile code; the app's pages still may not.
+	reader := strings.Replace(csp, "script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", 1)
 	return func(c *gin.Context) {
-		c.Header("Content-Security-Policy", csp)
+		if c.Request.URL.Path == "/ocr/worker.min.js" {
+			c.Header("Content-Security-Policy", reader)
+		} else {
+			c.Header("Content-Security-Policy", csp)
+		}
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "SAMEORIGIN")
 		c.Header("Referrer-Policy", "no-referrer")

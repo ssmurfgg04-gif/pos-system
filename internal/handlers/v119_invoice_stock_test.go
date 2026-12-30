@@ -61,8 +61,8 @@ func TestInvoicePhotoChecks(t *testing.T) {
 		}
 	}
 	w := do(t, engine, "GET", "/api/v1/stock-invoices/ready", admin, nil)
-	if w.Code != 200 || dataMap(t, w)["ready"] != false {
-		t.Fatalf("a till with no cloud says it can read photos: %d %s", w.Code, w.Body.String())
+	if w.Code != 200 || dataMap(t, w)["online"] != false {
+		t.Fatalf("a till with no cloud offers the online reader: %d %s", w.Code, w.Body.String())
 	}
 }
 

@@ -1,9 +1,10 @@
 import { test, expect, Page, Route } from '@playwright/test'
 import { CREDS, api, loginToken, shot, signIn, step, watch } from './helpers'
 
-// v1.19: stock from a photo of a supplier's invoice. Only the reading of the
-// photo is faked (page.route); matching, the review screen and the save run
-// against the real till.
+// v1.19: stock from a photo of a supplier's invoice. Two tests give the review
+// screen a fixed reading (as the optional online reader would); the first one
+// has the till read a real picture by itself, as every shop does. Matching,
+// the review screen and the save always run against the real till.
 const flow = 'invoice-photo'
 const RUN = Date.now().toString(36).toUpperCase()
 const TEE = 'Classic Cotton Tee, Black'
@@ -45,14 +46,81 @@ async function photo(page: Page) {
   return { name: 'invoice.jpg', mimeType: 'image/jpeg', buffer }
 }
 
-async function open(page: Page, read: (r: Route) => Promise<void>) {
-  await page.route('**/api/v1/stock-invoices/ready', (r) => r.fulfill({ json: { data: { ready: true } } }))
-  await page.route('**/api/v1/stock-invoices/read', read)
+async function openPhoto(page: Page) {
   await page.goto('/suppliers')
   await page.getByRole('tab', { name: 'Purchase orders' }).click()
   await page.getByRole('button', { name: 'From an invoice photo' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 }
+/** As where someone has switched the paid online reader on. */
+async function open(page: Page, read: (r: Route) => Promise<void>) {
+  await page.route('**/api/v1/stock-invoices/ready', (r) => r.fulfill({ json: { data: { online: true } } }))
+  await page.route('**/api/v1/stock-invoices/read', read)
+  await openPhoto(page)
+  await expect(page.getByTestId('invoice-where')).toContainText('online reading service')
+}
+
+/** A photo as a phone takes it: tilted, on a dark table, darker to one side. */
+async function realPhoto(page: Page, no: string) {
+  const p = await page.context().newPage()
+  await p.setViewportSize({ width: 1500, height: 1700 })
+  const rows = [[24, TEE, 200], [6, MUG, 300], [10, 'Ndengu 1kg', 150]] as const
+  const money = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2 })
+  const total = rows.reduce((a, [q, , c]) => a + q * c, 0)
+  await p.setContent(`<body style="margin:0;background:#4a4038"><div style="position:relative;margin:170px 190px;width:1000px;padding:60px;background:#f4f1e8;font:24px Arial,'Liberation Sans',sans-serif;transform:perspective(2600px) rotateY(7deg) rotate(-2.5deg)">
+    <h1 style="font-size:44px;margin:0">Jambo Supplies Ltd</h1><div>P.O. Box 4521-00100 Nairobi. Tel: 0733 456 789</div>
+    <h2 style="text-align:center">INVOICE</h2><div style="display:flex;justify-content:space-between"><span>To: Mama Njeri Duka</span><span>Invoice No: ${no}<br>Date: 28/12/2026</span></div><br>
+    <table border=1 cellpadding=10 style="width:100%;border-collapse:collapse"><tr><th>#</th><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr>
+    ${rows.map(([q, n, c], i) => `<tr><td>${i + 1}</td><td>${n}</td><td align=center>${q}</td><td align=right>${money(c)}</td><td align=right>${money(q * c)}</td></tr>`).join('')}</table>
+    <p style="text-align:right"><b>TOTAL KES ${money(total)}</b></p><p>Goods once sold are not returnable.</p></div>
+    <div style="position:fixed;inset:0;background:linear-gradient(105deg,rgba(0,0,0,.5),rgba(0,0,0,0) 60%)"></div>`)
+  const buffer = await p.screenshot({ type: 'jpeg', quality: 80 })
+  await p.close()
+  return { name: 'IMG_2041.jpg', mimeType: 'image/jpeg', buffer }
+}
+
+test('the till reads a real picture by itself, for free', async ({ page, context }) => {
+  const w = watch(page, 'invoice-on-device')
+  const tok = await signIn(page, 'admin')
+  const tee = await product(tok, TEE), mug = await product(tok, MUG)
+  const no = String(Date.now()).slice(-7)
+  await step(page, flow, 'read on this device, nothing sent anywhere', async () => {
+    await openPhoto(page)
+    await expect(page.getByTestId('invoice-where')).toContainText('not sent anywhere')
+    const sent: string[] = []
+    const home = new URL(page.url()).origin
+    context.on('request', (r) => {
+      const u = r.url()
+      if ((/^https?:/.test(u) && !u.startsWith(home)) || u.endsWith('/stock-invoices/read')) sent.push(u)
+    })
+    await page.getByTestId('invoice-camera').setInputFiles(await realPhoto(page, no))
+    await expect(page.getByAltText('Page 1')).toBeVisible()
+    await shot(page, 'invoice-device-1-photo')
+    await page.getByRole('button', { name: 'Read the invoice' }).click()
+    await expect(page.getByTestId('invoice-line')).toHaveCount(3, { timeout: 60_000 })
+    expect(sent).toEqual([])
+    await shot(page, 'invoice-device-2-review')
+    await expect(page.getByLabel('Invoice number')).toHaveValue(no)
+    await expect(page.getByTestId('invoice-totals')).toContainText('agrees with the invoice')
+    for (const [name, qty, cost] of [[TEE, '24', '200'], [MUG, '6', '300']]) {
+      const l = page.getByTestId('invoice-line').filter({ hasText: `Goes to ${name}` })
+      await expect(l.getByLabel(/^How many/)).toHaveValue(qty)
+      await expect(l.getByLabel(/^Price for each/)).toHaveValue(cost)
+    }
+  })
+  await step(page, flow, 'what the till read goes into stock', async () => {
+    await page.getByTestId('invoice-line').nth(2).getByRole('button', { name: 'Leave out' }).click()
+    for (let i = 0; i < 2; i++) {
+      const yes = page.getByRole('button', { name: 'Yes, this is right' }).first()
+      if (await yes.isVisible().catch(() => false)) await yes.click()
+    }
+    await page.getByRole('button', { name: 'Add 2 items to stock' }).click()
+    await expect(page.getByTestId('invoice-done')).toContainText('Jambo Supplies Ltd')
+    expect((await product(tok, TEE)).stockQtyMilli).toBe(tee.stockQtyMilli + 24000)
+    expect((await product(tok, MUG)).stockQtyMilli).toBe(mug.stockQtyMilli + 6000)
+  })
+  w.flush()
+})
 
 test('photo, then review, then saved stock', async ({ page }) => {
   const w = watch(page, flow)
@@ -146,12 +214,24 @@ test('a bad photo is explained, and typing still works on a phone', async ({ pag
   await page.setViewportSize({ width: 390, height: 844 })
   const tok = await signIn(page, 'admin')
   const mug = await product(tok, MUG)
-  await step(page, flow, 'a photo that cannot be read says so', async () => {
-    await open(page, (r) => r.fulfill({ status: 422, json: { error: 'No items could be read in that photo. Take it again in better light, or type the items in.' } }))
-    await page.getByTestId('invoice-camera').setInputFiles(await photo(page))
+  await step(page, flow, 'the buttons fit on a phone', async () => {
+    await page.goto('/suppliers')
+    await page.getByRole('tab', { name: 'Purchase orders' }).click()
+    for (const name of ['From an invoice photo', '+ Order']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    await shot(page, 'invoice-phone-0-buttons')
+  })
+  await step(page, flow, 'a photo with nothing to read says so, also when the online reader is down', async () => {
+    let tried = 0
+    await open(page, (r) => { tried++; return r.fulfill({ status: 422, json: { error: "Photos can't be read just now." } }) })
+    const blank = await page.context().newPage()
+    await blank.setViewportSize({ width: 800, height: 1000 })
+    const buffer = await blank.screenshot({ type: 'jpeg' })
+    await blank.close()
+    await page.getByTestId('invoice-camera').setInputFiles({ name: 'blank.jpg', mimeType: 'image/jpeg', buffer })
     await shot(page, 'invoice-phone-1-photo')
     await page.getByRole('button', { name: 'Read the invoice' }).click()
-    await expect(page.getByRole('alert')).toContainText('better light')
+    await expect(page.getByRole('alert')).toContainText('No items could be read', { timeout: 60_000 })
+    expect(tried).toBe(1)
     await page.getByTestId('invoice-file').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') })
     await expect(page.getByRole('alert')).toContainText('could not be opened')
   })
