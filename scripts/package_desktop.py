@@ -155,7 +155,7 @@ def main():
          "--product-name", "LedgerPOS", "--file-description", "LedgerPOS - Point of Sale",
          "--original-filename", "LedgerPOS.exe",
          "--product-version", VERSION, "--file-version", VERSION,
-         "--copyright", "MIT License"])
+         "--copyright", "Copyright 2026 LedgerPOS. PolyForm Shield License 1.0.0"])
 
     print(f"[2/7] frontend build (probe mode, embedded into all binaries)")
     run(["npm", "run", "build"], cwd=f"{ROOT}/frontend", env=dict(GOENV))

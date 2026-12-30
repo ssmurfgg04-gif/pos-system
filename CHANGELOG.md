@@ -14,6 +14,10 @@ this file records what each release means for the shop.
   choosing a till) and a share page replace the single download page. The
   owner login and join pages work again with the site's security header,
   which was refusing the scripts written inside them.
+- **New licence.** From the next release LedgerPOS is under the PolyForm
+  Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
+  themselves and change it. It may not be used to offer a competing POS
+  product or hosted service. Versions up to v1.18.0 stay under MIT.
 
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
