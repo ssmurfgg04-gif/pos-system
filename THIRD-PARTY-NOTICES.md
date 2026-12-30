@@ -3,6 +3,15 @@
 LedgerPOS's own code is under the licence in `LICENSE`. The parts below
 follow or reuse work published under the licences shown.
 
+## Tesseract, tesseract.js, tesseract.js-core and the English reading data (Apache 2.0)
+
+The invoice photo reader (v1.19) ships these unchanged inside the app, under
+`/ocr/`. The full licence text comes with them as `/ocr/LICENSE.txt`.
+Sources: https://github.com/tesseract-ocr/tesseract,
+https://github.com/naptha/tesseract.js,
+https://github.com/naptha/tesseract.js-core and
+https://github.com/naptha/tessdata.
+
 ## kra-etims-js-sdk (MIT)
 
 `supabase/functions/etims/payload.ts` (supplier purchases and imports,

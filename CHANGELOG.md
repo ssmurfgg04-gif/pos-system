@@ -3,7 +3,13 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
-## Unreleased
+## v1.19.0 - Sizes and colours, reminders to customers who owe, stock from an invoice photo, and a real website
+
+Tills on any earlier version update straight to this one. The online service
+needs no change. If something goes wrong on a till, Settings, System, Undo
+last update puts the previous version and its data back.
+
+### Reminders, help and the website
 
 - **First steps on the Help page.** Owners see what to do after setup, in
   order, with a button to each page. It is open while the shop has no
@@ -31,7 +37,7 @@ this file records what each release means for the shop.
   has paid, or to one marked "No automatic payment reminders".
 - Database v55 adds one table and two customer columns; nothing is removed.
   The online service needs no change.
-- **New licence.** From the next release LedgerPOS is under the PolyForm
+- **New licence.** From this release on, LedgerPOS is under the PolyForm
   Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
   themselves and change it. It may not be used to offer a competing POS
   product or hosted service. Versions up to v1.18.0 stay under MIT.
@@ -91,7 +97,9 @@ opened, for the newest orders once there were two or more. The orders
 themselves were always saved correctly.
 
 Known limits: not yet tried on a wide range of real invoices, so check every
-line, and count them against the paper.
+line, and count them against the paper. Paper receipts, barcode scanning and
+KRA signing for sizes and colours, and a real reminder SMS, have been tested
+only with stand-ins.
 
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 
