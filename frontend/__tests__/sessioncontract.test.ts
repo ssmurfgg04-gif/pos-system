@@ -19,6 +19,11 @@ vi.stubGlobal('fetch', fetchMock)
 
 import { api, token } from '../src/lib/api'
 import { joinLinkFor } from '../src/pages/Settings'
+import { SITE_URL } from '../src/lib/site'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const sitePages = readFileSync(join(__dirname, '../../scripts/site_pages.py'), 'utf8')
 
 function res(status: number, body: unknown, isJson = true) {
   return {
@@ -98,5 +103,12 @@ describe('join link format', () => {
     expect(link).toContain('k=abcd1234efgh5678ijkl')
     expect(link.toLowerCase()).not.toContain('user')
     expect(link).toMatch(/#t=[^&]+&r=[^&]+&k=[A-Za-z0-9-]{12,64}$/)
+  })
+
+  it('points at the live website, the same address the website builds with', () => {
+    expect(SITE_URL).toBe('https://creativeconceptspos.netlify.app')
+    expect(joinLinkFor({ teamCode: 'A', roleName: 'B', token: 'abcd1234efgh5678', expiresAt: '' })).toMatch(
+      /^https:\/\/creativeconceptspos\.netlify\.app\/join#t=/)
+    expect(sitePages).toContain(`DEFAULT_URL = "${SITE_URL}"`)
   })
 })

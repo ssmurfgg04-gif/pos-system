@@ -14,6 +14,10 @@ this file records what each release means for the shop.
   choosing a till) and a share page replace the single download page. The
   owner login and join pages work again with the site's security header,
   which was refusing the scripts written inside them.
+- **New website address.** Join links and the message for another shop owner
+  now use creativeconceptspos.netlify.app. A till changes over when it
+  updates. A join link with the old address still works when it is pasted
+  into the app.
 - **Remind a customer who owes you.** Customers, "Who owes, and for how
   long", has a Send reminder button. The message is ready with their name
   and what they owe; change it if you like, then send. It uses the shop's own

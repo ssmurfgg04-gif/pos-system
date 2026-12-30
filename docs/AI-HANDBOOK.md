@@ -14,7 +14,7 @@ from one Go binary:
   auto-updates via OTA manifests.
 - **server**: the same binary multi-shop (`SHOPS_DIR` + tenancy registry).
 
-Live surfaces: tills run the desktop app; https://awesomeposs.netlify.app
+Live surfaces: tills run the desktop app; https://creativeconceptspos.netlify.app
 is the download/demo site, **Netlify deploys when the repo's NETLIFY_* secrets are set (CI warns on the run summary when the live site is stale) whatever is
 pushed to GitHub main, no secrets needed** (push = deploy; oversized
 artifacts in a commit are the classic way deploys silently fail, keep

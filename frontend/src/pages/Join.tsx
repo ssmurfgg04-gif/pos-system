@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react'
 import { errText } from '../lib/errors'
+import { SITE_URL } from '../lib/site'
 import { api, TeamJoinResult, setToken } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import { useBranding } from '../stores/branding'
@@ -33,7 +34,7 @@ export function Join() {
   useEffect(() => {
     const frag = window.location.hash
     if (!frag || !/[?&#]k=/.test(frag)) return
-    const full = 'https://awesomeposs.netlify.app/join' + frag
+    const full = `${SITE_URL}/join${frag}`
     setLink(full)
     const team = frag.match(/[?&#]t=([^&#]+)/)
     const role = frag.match(/[?&#]r=([^&#]+)/)
@@ -92,7 +93,7 @@ export function Join() {
         </div>
 
         <form onSubmit={submit} className="bg-surface border border-line-strong rounded-card p-5 space-y-4">
-          <Field label="Team join link" hint="It starts with https://awesomeposs.netlify.app/join. Paste the whole link.">
+          <Field label="Team join link" hint="Paste the whole link the owner sent you. It starts with https:// and has /join in it.">
             <textarea
               value={link}
               onChange={(e) => setLink(e.target.value)}
