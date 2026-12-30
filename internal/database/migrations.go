@@ -2637,6 +2637,28 @@ ALTER TABLE orders ADD COLUMN receipt_phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS receipt_phone TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		// v1.19 sizes and colours: a shirt sold in 3 colours and 4 sizes is
+		// 12 rows here, so stock, barcodes, prices, sync and KRA items work
+		// on each one as they always did. These columns only say which rows
+		// belong together ('' = an ordinary product, i.e. every row that
+		// exists today). Additions only: nothing existing is changed.
+		Version: 55,
+		SQLite: `
+ALTER TABLE products ADD COLUMN variant_group TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN variant_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN variant_size TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN variant_colour TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_products_variant_group ON products(variant_group);
+`,
+		Pg: `
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_group TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_size TEXT NOT NULL DEFAULT '';
+ALTER TABLE products ADD COLUMN IF NOT EXISTS variant_colour TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_products_variant_group ON products(variant_group);
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one

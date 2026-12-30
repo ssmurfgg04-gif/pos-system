@@ -107,14 +107,18 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 		LowStock  int
 		TaxType   string
 		ClsCd     string
+		// v1.19 sizes and colours
+		VGroup, VName, VSize, VColour string
 	}
 	err := s.db.QueryRow(s.db.Rebind(`
                 SELECT COALESCE(p.sku,''), COALESCE(p.barcode,''), p.name, COALESCE(c.slug,''),
                         p.price_cents, p.cost_cents, p.stock_qty_milli, COALESCE(p.track_stock,1), COALESCE(p.is_active,1), COALESCE(p.is_gift_card,0),
                         COALESCE(p.wholesale_price_cents,0), COALESCE(p.low_stock_units,0),
-                        COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,'')
+                        COALESCE(p.etims_tax_type,''), COALESCE(p.etims_cls_cd,''),
+                        COALESCE(p.variant_group,''), COALESCE(p.variant_name,''), COALESCE(p.variant_size,''), COALESCE(p.variant_colour,'')
                 FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?`), productID).
-		Scan(&pr.SKU, &pr.Barcode, &pr.Name, &pr.Slug, &pr.Price, &pr.Cost, &pr.Stock, &pr.Track, &pr.Active, &pr.Gift, &pr.Wholesale, &pr.LowStock, &pr.TaxType, &pr.ClsCd)
+		Scan(&pr.SKU, &pr.Barcode, &pr.Name, &pr.Slug, &pr.Price, &pr.Cost, &pr.Stock, &pr.Track, &pr.Active, &pr.Gift, &pr.Wholesale, &pr.LowStock, &pr.TaxType, &pr.ClsCd,
+			&pr.VGroup, &pr.VName, &pr.VSize, &pr.VColour)
 	if err != nil {
 		return
 	}
@@ -135,6 +139,10 @@ func (s *Service) EmitProduct(productID int64, stockSet bool) {
 		// v1.15: pack sizes travel with the product, so every till can
 		// sell a crate the owner set up on one.
 		"units": s.unitsForSync(productID),
+		// v1.19: which product this size/colour belongs to. A till on an
+		// older version ignores these and still sells it by its full name.
+		"variantGroup": pr.VGroup, "variantName": pr.VName,
+		"variantSize": pr.VSize, "variantColour": pr.VColour,
 	})
 }
 

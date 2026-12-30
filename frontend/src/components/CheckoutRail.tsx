@@ -21,6 +21,7 @@ import { markOwnSale } from '../lib/ownSales'
 import { useT, t as tr } from '../lib/i18n'
 import { fmtQty, lineTotalCents } from '../lib/qty'
 import { Button, EmptyState, Field, Input, MoneyInput, Spinner, StatusPill, Modal } from './ui'
+import { compareVariants, isOut, labelOf } from '../lib/variants'
 import { ProductPhoto } from './ProductPhoto'
 import { useApproval } from './ApprovalPrompt'
 import { SplitTenderEditor, isAsyncLeg } from './SplitTenderEditor'
@@ -792,12 +793,18 @@ export function CheckoutRail({
           cart.lines.map((l) => {
             const packs = saleUnitsFor(units, l.productId)
             const lineProduct = productById.get(l.productId)
+            // v1.19: a size/colour shows on its own line and can be swapped
+            // here when the customer changes their mind.
+            const group = lineProduct?.variantGroup
+            const choices = group && !l.unitId
+              ? (products ?? []).filter((x) => x.variantGroup === group && (x.id === l.productId || (x.active && !isOut(x)))).sort(compareVariants)
+              : []
             return (
               <div key={`${l.productId}:${l.unitId ?? 0}`} className="flex gap-2 px-1.5 py-1 rounded-input border border-line bg-surface">
                 <Thumb p={productById.get(l.productId)} name={l.name} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-1.5">
-                    <p className="text-sm font-semibold text-ink leading-snug line-clamp-1">{l.name}</p>
+                    <p className="text-sm font-semibold text-ink leading-snug line-clamp-1" title={l.name}>{choices.length > 0 ? lineProduct?.variantName || l.name : l.name}</p>
                     <button
                       onClick={() => cart.remove(l.productId, l.unitId)}
                       aria-label={`Remove ${l.name} from cart`}
@@ -806,6 +813,19 @@ export function CheckoutRail({
                       <X size={14} strokeWidth={2.5} aria-hidden />
                     </button>
                   </div>
+                  {choices.length > 0 && (
+                    <select
+                      aria-label={`Size and colour of ${lineProduct?.variantName || l.name}`}
+                      value={l.productId}
+                      onChange={(e) => {
+                        const to = choices.find((x) => x.id === Number(e.target.value))
+                        if (to) cart.setVariant(l.productId, to)
+                      }}
+                      className="mt-0.5 h-11 md:h-6 max-w-full text-sm rounded-input border border-line bg-surface text-ink px-1"
+                    >
+                      {choices.map((x) => <option key={x.id} value={x.id}>{labelOf(x)}</option>)}
+                    </select>
+                  )}
                   {packs.length > 0 && lineProduct && (
                     <select
                       aria-label={`Sell ${l.name} as`}

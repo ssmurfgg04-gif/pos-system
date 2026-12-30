@@ -203,6 +203,8 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	prod.GET("/etims/classes", h.EtimsClasses)
 	prod.POST("/products", h.CreateProduct)
 	prod.PUT("/products/:id", h.UpdateProduct)
+	prod.POST("/products/variants", h.CreateVariantProduct) // v1.19 sizes and colours
+	prod.POST("/products/:id/variants", h.AddVariants)
 	prod.DELETE("/products/:id", h.DeactivateProduct)
 	prod.GET("/products/:id/units", h.ListProductUnits)
 	prod.POST("/products/:id/units", h.CreateProductUnit)

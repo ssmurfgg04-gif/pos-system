@@ -41,6 +41,9 @@ interface CartState {
   remove: (productId: number, unitId?: number) => void
   /** v1.15: sell a line as a different pack (or as pieces), same count. */
   setUnit: (productId: number, fromUnitId: number | undefined, p: Product, unit?: ProductUnit) => void
+  /** v1.19: swap a line to another size/colour, same count (up to what is
+   *  on the shelf), at that one's own price. */
+  setVariant: (fromProductId: number, to: Product) => void
   /** Cashier price override (payments.override_price) — writes the unit
    *  price back to the line so totals and the charge amount follow. */
   setUnitPrice: (productId: number, unitPriceCents: number) => void
@@ -163,6 +166,24 @@ export const useCart = create<CartState>((set, get) => ({
     get().remove(productId, fromUnitId)
     get().add(p, count, unit)
   },
+  setVariant: (fromProductId, to) =>
+    set((s) => {
+      const from = s.lines.find((l) => sameLine(l, fromProductId))
+      if (!from || fromProductId === to.id) return {}
+      const there = s.lines.find((l) => sameLine(l, to.id))
+      const want = from.qtyMilli + (there?.qtyMilli ?? 0)
+      const next: CartLine = {
+        productId: to.id,
+        name: to.name,
+        sku: to.sku,
+        unitPriceCents: there?.unitPriceCents ?? tierPriceCents(to, s.priceTier),
+        qtyMilli: to.trackStock ? Math.max(1000, Math.min(want, to.stockQtyMilli)) : want,
+        trackStock: to.trackStock,
+        stockQtyMilli: to.stockQtyMilli,
+        vatRate: to.vatRate,
+      }
+      return { lines: s.lines.filter((l) => l !== there).map((l) => (l === from ? next : l)) }
+    }),
   // A pack's price is fixed; only a pieces line takes an override.
   setUnitPrice: (productId, unitPriceCents) =>
     set((s) => ({

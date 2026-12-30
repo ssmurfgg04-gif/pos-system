@@ -14,6 +14,8 @@ import { useBranding } from '../stores/branding'
 import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Select, Spinner, StatusPill, Table, Tabs, PageHeader, DateField } from '../components/ui'
 import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
+import { AddVariantsModal, VariantBuilder, mayLeave, type VariantRow } from '../components/VariantBuilder'
+import { groupStockMilli, labelOf, priceRange, shelfItems, type ShelfItem } from '../lib/variants'
 import { PackSizes } from '../components/PackSizes'
 import { printBarcodeLabels } from '../lib/labels'
 import { centsToAmount, formatMoney } from '../lib/money'
@@ -23,7 +25,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { unitProfit } from '../lib/profit'
 import { lowStockAt } from '../lib/stock'
-import { Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert } from 'lucide-react'
+import { Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert, ChevronDown, ChevronRight } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 import { ClassPicker } from '../components/EtimsPanel'
 import { useApproval } from '../components/ApprovalPrompt'
@@ -94,6 +96,10 @@ export function Inventory() {
   const [search, setSearch] = useState('')
   const [catFilter, setCatFilter] = useState('all')
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
+  // v1.19 sizes and colours: which grouped rows are open, and the product
+  // that sizes/colours are being added to.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
+  const [variantsFor, setVariantsFor] = useState<Product | null>(null)
   const [stockFor, setStockFor] = useState<Product | null>(null)
   const [disposeFor, setDisposeFor] = useState<Product | null>(null)
   // v1.8.0 batch/expiry lots — the per-product lots panel (read + goods-in + recall).
@@ -134,6 +140,35 @@ export function Inventory() {
       return true
     })
   }, [products, search, catFilter, showArchived])
+
+  const shelf = useMemo(() => shelfItems(filtered, filtered), [filtered])
+  const searching = search.trim() !== ''
+  const toggleGroup = (key: string) => setOpenGroups((cur) => {
+    const next = new Set(cur)
+    if (!next.delete(key)) next.add(key)
+    return next
+  })
+
+  const removeGroup = async (it: ShelfItem) => {
+    if (removing) return
+    const active = it.items.filter((p) => p.active)
+    if (!(await askConfirm({
+      title: `Remove ${it.name}?`,
+      body: `All ${active.length} sizes and colours disappear from the sell screen right away. Past sales keep their history. You can restore them anytime with "Show archived".`,
+      confirmLabel: 'Remove all',
+      danger: true,
+    }))) return
+    setRemoving(active[0]?.id ?? null)
+    try {
+      for (const p of active) await api.del(`/api/v1/products/${p.id}`)
+      toast.success('Product removed', `${it.name} is archived, restore it anytime.`)
+    } catch (e: any) {
+      toast.error('Remove failed', errText(e))
+    } finally {
+      setRemoving(null)
+      load()
+    }
+  }
 
   // ---- Product removal (products.manage) — soft archive, restorable ----
   // Archived products vanish from the POS immediately but keep their order
@@ -273,6 +308,150 @@ export function Inventory() {
     }
   }
 
+  const productRow = (p: Product, inGroup = false) => (
+    <tr key={p.id} className={p.active ? '' : 'opacity-50'}>
+      {canManage && (
+        <td className="px-3 py-2.5 w-8">
+          <input
+            type="checkbox"
+            aria-label={`Select ${p.name} for label printing`}
+            className="w-4 h-4 accent-brand"
+            checked={labelPicks.includes(p.id)}
+            onChange={(e) => togglePick(p.id, e.target.checked)}
+          />
+        </td>
+      )}
+      <td className={`py-2.5 pr-3 ${inGroup ? 'pl-9' : 'pl-3'}`}>
+        <div className="flex items-center gap-2.5">
+          <ProductThumb p={p} />
+          <div className="min-w-0 max-w-64">
+            <p className="font-semibold text-ink text-sm leading-tight truncate" title={p.name}>{inGroup ? labelOf(p) : p.name}</p>
+            <p className="text-xs text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+          </div>
+        </div>
+      </td>
+      <td className="px-3 py-2.5 text-ink-muted text-sm">{p.categoryName}</td>
+      <td className="px-3 py-2.5 font-semibold tabular text-ink">{centsToAmount(p.priceCents)}</td>
+      <td className="px-3 py-2.5">
+        {p.trackStock ? (
+          <span
+            className={`font-semibold tabular text-sm ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
+            title={(p.lowStockUnits ?? 0) > 0 ? `Low-stock alert at ${lowStockAt(p)} ${unitLabel(p.unit)} (product setting)` : undefined}
+          >
+            {fmtQty(p.stockQtyMilli)}{p.unit ? ` ${p.unit}` : ''}
+          </span>
+        ) : (
+          <span className="text-ink-subtle text-xs">service</span>
+        )}
+      </td>
+      {canManage && (
+        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+          <span className="inline-flex items-center gap-1">
+            {p.active ? (
+              <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
+                <Pencil size={14} strokeWidth={2.5} aria-hidden />
+                Edit
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => restoreProduct(p)}
+                disabled={removing === p.id}
+                title="Put this product back on the POS"
+              >
+                Restore
+              </Button>
+            )}
+            <RowMenu
+              ariaLabel={`More actions for ${p.name}`}
+              items={[
+                p.active && !p.isGiftCard && !p.allowFraction && !inGroup && { label: 'Add sizes or colours', onSelect: () => setVariantsFor(p) },
+                { label: 'Stock history', onSelect: () => openHistory(p) },
+                p.trackStock && p.active && { label: 'Receive or adjust stock', onSelect: () => setStockFor(p) },
+                p.trackStock && p.active && { label: 'Record a loss', onSelect: () => setDisposeFor(p), hint: 'Expired, spoilt, lost or damaged stock' },
+                p.trackBatches && p.active && { label: 'Batches and expiry', onSelect: () => setBatchesFor(p) },
+                p.active && { label: 'Remove from the till', onSelect: () => removeProduct(p), danger: true, disabled: removing === p.id, hint: 'Archived, you can restore it later' },
+              ]}
+            />
+          </span>
+        </td>
+      )}
+    </tr>
+  )
+
+  // v1.19: one line for the product, its sizes and colours under it.
+  const groupRows = (it: ShelfItem) => {
+    const open = searching || openGroups.has(it.key)
+    const [low, high] = priceRange(it.items)
+    const stock = groupStockMilli(it.items)
+    const first = it.items.find((p) => p.active) ?? it.items[0]
+    return [
+      <tr key={it.key} className={it.items.some((p) => p.active) ? '' : 'opacity-50'}>
+        {canManage && (
+          <td className="px-3 py-2.5 w-8">
+            <input
+              type="checkbox"
+              aria-label={`Select every size and colour of ${it.name} for label printing`}
+              className="w-4 h-4 accent-brand"
+              checked={it.items.every((p) => labelPicks.includes(p.id))}
+              onChange={(e) => {
+                const ids = it.items.map((p) => p.id)
+                setLabelPicks((picks) => (e.target.checked ? [...new Set([...picks, ...ids])] : picks.filter((x) => !ids.includes(x))))
+              }}
+            />
+          </td>
+        )}
+        <td className="px-3 py-2.5">
+          <button
+            type="button"
+            onClick={() => toggleGroup(it.key)}
+            aria-expanded={open}
+            aria-label={`${open ? 'Hide' : 'Show'} the sizes and colours of ${it.name}`}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <ProductThumb p={it.items.find((p) => p.hasImage) ?? first} />
+            <span className="min-w-0 max-w-64">
+              <span className="block font-semibold text-ink text-sm leading-tight truncate" title={it.name}>{it.name}</span>
+              <span className="inline-flex items-center gap-0.5 text-xs text-brand font-semibold">
+                {open ? <ChevronDown size={13} strokeWidth={2.5} aria-hidden /> : <ChevronRight size={13} strokeWidth={2.5} aria-hidden />}
+                {it.items.length} sizes and colours
+              </span>
+            </span>
+          </button>
+        </td>
+        <td className="px-3 py-2.5 text-ink-muted text-sm">{first.categoryName}</td>
+        <td className="px-3 py-2.5 font-semibold tabular text-ink whitespace-nowrap">
+          {low === high ? centsToAmount(low) : `${centsToAmount(low)} to ${centsToAmount(high)}`}
+        </td>
+        <td className="px-3 py-2.5">
+          {stock === null
+            ? <span className="text-ink-subtle text-xs">service</span>
+            : <span className={`font-semibold tabular text-sm ${stock <= 0 ? 'text-danger-text' : 'text-ink'}`}>{fmtQty(stock)} in all</span>}
+        </td>
+        {canManage && (
+          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+            <span className="inline-flex items-center gap-1">
+              <Button size="sm" variant="ghost" onClick={() => setVariantsFor(first)}>
+                <Plus size={14} strokeWidth={2.5} aria-hidden />
+                Add sizes or colours
+              </Button>
+              {it.items.some((p) => p.active) && (
+                <RowMenu
+                  ariaLabel={`More actions for ${it.name}`}
+                  items={[
+                    { label: 'Remove from the till', onSelect: () => removeGroup(it), danger: true, disabled: removing !== null, hint: 'Every size and colour, you can restore them later' },
+                  ]}
+                />
+              )}
+            </span>
+          </td>
+        )}
+      </tr>,
+      ...(open ? it.items.map((p) => productRow(p, true)) : []),
+    ]
+  }
+
   return (
     <div className="space-y-4">
       <PageHeader title="Inventory"
@@ -386,76 +565,7 @@ export function Inventory() {
               checked={filtered.length > 0 && filtered.every((p) => labelPicks.includes(p.id))}
               onChange={(e) => setLabelPicks(e.target.checked ? filtered.map((p) => p.id) : [])}
             />] : []), 'Product', 'Category', 'Price', 'Stock', ...(canManage ? [''] : [])]}>
-              {filtered.map((p) => (
-                <tr key={p.id} className={p.active ? '' : 'opacity-50'}>
-                  {canManage && (
-                    <td className="px-3 py-2.5 w-8">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${p.name} for label printing`}
-                        className="w-4 h-4 accent-brand"
-                        checked={labelPicks.includes(p.id)}
-                        onChange={(e) => togglePick(p.id, e.target.checked)}
-                      />
-                    </td>
-                  )}
-                  <td className="px-3 py-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <ProductThumb p={p} />
-                      <div className="min-w-0 max-w-64">
-                        <p className="font-semibold text-ink text-sm leading-tight truncate" title={p.name}>{p.name}</p>
-                        <p className="text-xs text-ink-subtle truncate">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 text-ink-muted text-sm">{p.categoryName}</td>
-                  <td className="px-3 py-2.5 font-semibold tabular text-ink">{centsToAmount(p.priceCents)}</td>
-                  <td className="px-3 py-2.5">
-                    {p.trackStock ? (
-                      <span
-                        className={`font-semibold tabular text-sm ${p.stockQtyMilli <= 0 ? 'text-danger-text' : p.stockQtyMilli <= lowStockAt(p) * 1000 ? 'text-pending-text' : 'text-ink'}`}
-                        title={(p.lowStockUnits ?? 0) > 0 ? `Low-stock alert at ${lowStockAt(p)} ${unitLabel(p.unit)} (product setting)` : undefined}
-                      >
-                        {fmtQty(p.stockQtyMilli)}{p.unit ? ` ${p.unit}` : ''}
-                      </span>
-                    ) : (
-                      <span className="text-ink-subtle text-xs">service</span>
-                    )}
-                  </td>
-                  {canManage && (
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1">
-                        {p.active ? (
-                          <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
-                            <Pencil size={14} strokeWidth={2.5} aria-hidden />
-                            Edit
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => restoreProduct(p)}
-                            disabled={removing === p.id}
-                            title="Put this product back on the POS"
-                          >
-                            Restore
-                          </Button>
-                        )}
-                        <RowMenu
-                          ariaLabel={`More actions for ${p.name}`}
-                          items={[
-                            { label: 'Stock history', onSelect: () => openHistory(p) },
-                            p.trackStock && p.active && { label: 'Receive or adjust stock', onSelect: () => setStockFor(p) },
-                            p.trackStock && p.active && { label: 'Record a loss', onSelect: () => setDisposeFor(p), hint: 'Expired, spoilt, lost or damaged stock' },
-                            p.trackBatches && p.active && { label: 'Batches and expiry', onSelect: () => setBatchesFor(p) },
-                            p.active && { label: 'Remove from the till', onSelect: () => removeProduct(p), danger: true, disabled: removing === p.id, hint: 'Archived, you can restore it later' },
-                          ]}
-                        />
-                      </span>
-                    </td>
-                  )}
-                </tr>
-              ))}
+              {shelf.map((it) => (it.grouped ? groupRows(it) : productRow(it.items[0])))}
             </Table>
           )
         ) : (
@@ -520,6 +630,14 @@ export function Inventory() {
         )}
       </Card>
 
+      {variantsFor && (
+        <AddVariantsModal
+          product={variantsFor}
+          siblings={variantsFor.variantGroup ? (products ?? []).filter((p) => p.variantGroup === variantsFor.variantGroup) : [variantsFor]}
+          onClose={() => setVariantsFor(null)}
+          onSaved={load}
+        />
+      )}
       {editing && <ProductModal product={editing === 'new' ? null : editing} categories={categories} onClose={() => setEditing(null)} onSaved={load} />}
 
       {stockFor && <StockModal product={stockFor} onClose={() => setStockFor(null)} onSaved={load} />}
@@ -692,6 +810,16 @@ function ProductModal({
     isGiftCard: product?.isGiftCard ?? false,
     active: product?.active ?? true,
   })
+  // v1.19 sizes and colours. A new product can come in several (each gets
+  // its own stock and barcode, typed in the list below); an existing size
+  // or colour is edited here with the name it shares with the others.
+  const grouped = !!product?.variantGroup
+  const [many, setMany] = useState(false)
+  const [variantRows, setVariantRows] = useState<VariantRow[]>([])
+  const [variantProblem, setVariantProblem] = useState<string | null>(null)
+  const [variant, setVariant] = useState({ name: product?.variantName ?? '', size: product?.variantSize ?? '', colour: product?.variantColour ?? '' })
+  const [applyAll, setApplyAll] = useState(false)
+  const close = async () => { if (!many || (await mayLeave(variantRows))) onClose() }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // Product photos: existing products upload straight away; new products
@@ -708,6 +836,7 @@ function ProductModal({
   const editPhotoInputRef = useRef<HTMLInputElement>(null)
 
   const save = async () => {
+    if (many && variantProblem) { setError(variantProblem); return }
     setBusy(true)
     setError('')
     try {
@@ -744,10 +873,15 @@ function ProductModal({
         active: form.active,
         etimsTaxType: form.etimsTaxType,
         etimsClsCd: form.etimsClsCd,
+        ...(grouped ? { variantName: variant.name, variantSize: variant.size, variantColour: variant.colour, applyToVariants: applyAll } : {}),
       }
       if (product) {
         await api.put(`/api/v1/products/${product.id}`, payload)
         toast.success('Product updated', form.name)
+      } else if (many) {
+        const made = await api.post<{ ids: number[] }>('/api/v1/products/variants', { ...payload, variants: variantRows })
+        savedId = made?.ids?.[0] ?? 0 // the photo goes on one; the till shows it for all
+        toast.success('Product created', `${form.name}, ${variantRows.length} sizes and colours`)
       } else {
         const created = await api.post<Product>('/api/v1/products', payload)
         savedId = created?.id ?? 0
@@ -840,10 +974,10 @@ function ProductModal({
   }
 
   return (
-    <Modal open onClose={onClose} title={product ? `Edit, ${product.name}` : 'New product'} footer={
+    <Modal open onClose={close} size={many ? 'lg' : 'md'} title={product ? `Edit, ${product.name}` : 'New product'} footer={
       <>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={save} disabled={busy || !form.name.trim()}>
+        <Button variant="ghost" onClick={close}>Cancel</Button>
+        <Button variant="primary" onClick={save} disabled={busy || !(grouped ? variant.name : form.name).trim()}>
           {busy ? <Spinner className="border-t-brand-ink" /> : product ? 'Save changes' : 'Create product'}
         </Button>
       </>
@@ -930,23 +1064,45 @@ function ProductModal({
           </Field>
         </div>
         <div className="sm:col-span-2">
-          <Field label="Name">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus required />
-          </Field>
+          {grouped ? (
+            <Field label="Name" hint="Shared by all its sizes and colours. Changing it here changes it on all of them.">
+              <Input value={variant.name} onChange={(e) => setVariant({ ...variant, name: e.target.value })} autoFocus required maxLength={140} />
+            </Field>
+          ) : (
+            <Field label="Name">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus required />
+            </Field>
+          )}
         </div>
-        <Field label="Item code" hint="Each item needs its own code. Leave empty and we make one.">
+        {grouped && (
+          <>
+            <Field label="Size">
+              <Input value={variant.size} onChange={(e) => setVariant({ ...variant, size: e.target.value })} maxLength={20} />
+            </Field>
+            <Field label="Colour">
+              <Input value={variant.colour} onChange={(e) => setVariant({ ...variant, colour: e.target.value })} maxLength={30} />
+            </Field>
+          </>
+        )}
+        {!product && !form.isGiftCard && !form.allowFraction && (
+          <label className="sm:col-span-2 flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
+            <input type="checkbox" checked={many} onChange={(e) => setMany(e.target.checked)} className="w-5 h-5 accent-brand" />
+            Comes in sizes or colours
+          </label>
+        )}
+        {!many && <Field label="Item code" hint="Each item needs its own code. Leave empty and we make one.">
           <Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
-        </Field>
-        <Field label="Barcode" hint="EAN-13 or any scanner code">
+        </Field>}
+        {!many && <Field label="Barcode" hint="EAN-13 or any scanner code">
           <Input value={form.barcode} onChange={(e) => setForm({ ...form, barcode: e.target.value })} inputMode="numeric" />
-        </Field>
+        </Field>}
         <Field label="Category">
           <Select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: Number(e.target.value) })}>
             {categories.length === 0 && <option value={0}>Uncategorised</option>}
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </Field>
-        <Field label="Stock quantity" hint={form.allowFraction ? `Decimals OK (${unitLabel(form.unit)}s, e.g. 0.5)` : 'Whole units on the shelf'}>
+        {!many && <Field label="Stock quantity" hint={form.allowFraction ? `Decimals OK (${unitLabel(form.unit)}s, e.g. 0.5)` : 'Whole units on the shelf'}>
           <Input
             type="number"
             value={form.stockUnits}
@@ -955,7 +1111,7 @@ function ProductModal({
             step={form.allowFraction ? 0.001 : 1}
             min={0}
           />
-        </Field>
+        </Field>}
         <Field label="Selling price">
           <MoneyInput value={form.priceCents} onCents={(c) => setForm({ ...form, priceCents: c })} />
         </Field>
@@ -997,7 +1153,7 @@ function ProductModal({
             {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
           </Select>
         </Field>
-        <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
+        {!many && !grouped && <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
           <input
             type="checkbox"
             checked={form.allowFraction}
@@ -1005,7 +1161,7 @@ function ProductModal({
             className="w-5 h-5 accent-brand"
           />
           Allow fractional quantities
-        </label>
+        </label>}
         <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
           <input
             type="checkbox"
@@ -1015,7 +1171,7 @@ function ProductModal({
           />
           Track batches / expiry
         </label>
-        <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
+        {!many && !grouped && <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
           <input
             type="checkbox"
             checked={form.isGiftCard}
@@ -1023,11 +1179,30 @@ function ProductModal({
             className="w-5 h-5 accent-brand"
           />
           Gift card
-        </label>
-        <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
+        </label>}
+        {!many && <label className="flex items-center gap-2 min-h-11 text-sm font-semibold text-ink">
           <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} className="w-5 h-5 accent-brand" />
           Active (sellable)
-        </label>
+        </label>}
+        {grouped && (
+          <label className="sm:col-span-2 flex items-start gap-2 min-h-11 py-2 text-sm font-semibold text-ink">
+            <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} className="w-5 h-5 accent-brand shrink-0" />
+            <span>
+              Use these prices, category and VAT for all its sizes and colours
+              <span className="block font-normal text-xs text-ink-subtle">Stock, item codes and barcodes stay as they are.</span>
+            </span>
+          </label>
+        )}
+        {many && (
+          <div className="sm:col-span-2 border-t border-line pt-3">
+            <p className="text-sm font-semibold text-ink mb-2">Sizes and colours</p>
+            <VariantBuilder
+              priceCents={form.priceCents}
+              trackStock={form.trackStock}
+              onRows={(rows, problem) => { setVariantRows(rows); setVariantProblem(problem) }}
+            />
+          </div>
+        )}
         {form.isGiftCard && (
           <p className="sm:col-span-2 text-xs text-ink-subtle -mt-2">
             Sells value, mints a redeemable code, never tracks stock. One code per unit is issued when the sale is paid;

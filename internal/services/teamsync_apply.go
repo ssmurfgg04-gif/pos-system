@@ -372,6 +372,11 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		EtimsClsCd   *string `json:"etimsClsCd"`
 		// v1.15 (nil from an older till: keep ours)
 		Units *[]syncedUnit `json:"units"`
+		// v1.19 sizes and colours (nil from an older till: keep ours)
+		VariantGroup  *string `json:"variantGroup"`
+		VariantName   string  `json:"variantName"`
+		VariantSize   string  `json:"variantSize"`
+		VariantColour string  `json:"variantColour"`
 	}
 	if err := json.Unmarshal(payload, &pr); err != nil {
 		return err
@@ -423,6 +428,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 		if pr.Units != nil {
 			s.applySyncedUnits(localID, *pr.Units)
 		}
+		if pr.VariantGroup != nil {
+			s.applySyncedVariant(localID, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour)
+		}
 		if pr.StockSet {
 			_, err = s.db.Exec(s.db.Rebind(`UPDATE products SET stock_qty_milli = ?, stock_qty = ? / 1000 WHERE id = ?`), pr.StockQtyMilli, pr.StockQtyMilli, localID)
 		}
@@ -445,6 +453,9 @@ func (s *Service) applyProduct(payload json.RawMessage) error {
 			s.applyEtimsFields(id, pr.EtimsTaxType, pr.EtimsClsCd)
 			if pr.Units != nil {
 				s.applySyncedUnits(id, *pr.Units)
+			}
+			if pr.VariantGroup != nil {
+				s.applySyncedVariant(id, *pr.VariantGroup, pr.VariantName, pr.VariantSize, pr.VariantColour)
 			}
 		}
 	}
