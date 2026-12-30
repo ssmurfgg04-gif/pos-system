@@ -336,6 +336,15 @@ func New(h *handlers.H, frontend fs.FS) *gin.Engine {
 	pm.POST("/promotions/test", h.PromoTest)
 	pm.GET("/promotions/:id", h.GetPromo)
 	pm.POST("/promotions/:id/:action", h.PromoAction)
+	// SMS reminders to customers who owe. Sending one is messaging work;
+	// the shop's message and the automatic switch are the owner's.
+	pm.GET("/debt-reminders", h.DebtReminders)
+	pm.POST("/debt-reminders/preview", h.PreviewDebtReminders)
+	pm.GET("/customers/:id/reminder", h.CustomerReminder)
+	pm.POST("/customers/:id/reminder", h.SendDebtReminder)
+	authd.PUT("/debt-reminders", perm("settings.money"), h.SaveDebtReminders)
+	authd.POST("/debt-reminders/test", perm("settings.money"), h.TestDebtReminder)
+	authd.PUT("/customers/:id/reminders-off", perm("customers.manage"), h.SetDebtReminderOff)
 
 	// Design board.
 	authd.GET("/design", perm("design.view"), h.ListDesignJobs)

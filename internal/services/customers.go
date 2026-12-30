@@ -18,15 +18,16 @@ const loyaltyPerCents = 10000
 const customerColumns = `
         id, name, COALESCE(phone,''), COALESCE(email,''), COALESCE(notes,''), credit_limit_cents, loyalty_points,
         balance_cents, COALESCE(store_credit_cents,0), is_active, created_at, updated_at, COALESCE(price_tier,'retail'),
-        COALESCE(marketing_opt_in,0), COALESCE(marketing_updated_at,'')`
+        COALESCE(marketing_opt_in,0), COALESCE(marketing_updated_at,''), COALESCE(debt_remind_off,0)`
 
 func scanCustomer(scan func(...any) error) (models.Customer, error) {
 	var c models.Customer
-	var active, optIn int
+	var active, optIn, remindOff int
 	err := scan(&c.ID, &c.Name, &c.Phone, &c.Email, &c.Notes, &c.CreditLimitCents, &c.LoyaltyPoints,
-		&c.BalanceCents, &c.StoreCreditCents, &active, &c.CreatedAt, &c.UpdatedAt, &c.PriceTier, &optIn, &c.MarketingUpdatedAt)
+		&c.BalanceCents, &c.StoreCreditCents, &active, &c.CreatedAt, &c.UpdatedAt, &c.PriceTier, &optIn, &c.MarketingUpdatedAt, &remindOff)
 	c.Active = active == 1
 	c.MarketingOptIn = optIn == 1
+	c.NoDebtReminders = remindOff == 1
 	return c, err
 }
 

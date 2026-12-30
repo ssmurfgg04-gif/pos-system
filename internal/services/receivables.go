@@ -51,6 +51,7 @@ type CustomerAgeing struct {
 	Buckets          AgeingBuckets `json:"buckets"`
 	OldestDays       int           `json:"oldestDays"` // age of the oldest unpaid charge
 	LastPaymentAt    string        `json:"lastPaymentAt,omitempty"`
+	LastReminderAt   string        `json:"lastReminderAt,omitempty"` // last SMS reminder (debtreminders.go)
 }
 
 // AgeingReport is every customer who owes money, worst first.
@@ -229,6 +230,7 @@ func (s *Service) DebtAgeing() (*AgeingReport, error) {
 		}
 	}
 	rows.Close()
+	reminded := s.lastDebtReminders()
 	now := time.Now().UTC()
 	rep := &AgeingReport{AsOf: now.Format(nowStampLayout), Customers: []CustomerAgeing{}}
 	for _, id := range ids {
@@ -240,6 +242,7 @@ func (s *Service) DebtAgeing() (*AgeingReport, error) {
 		if err != nil {
 			return nil, err
 		}
+		a.LastReminderAt = reminded[id]
 		rep.Customers = append(rep.Customers, *a)
 		rep.Totals.Current += a.Buckets.Current
 		rep.Totals.D31to60 += a.Buckets.D31to60

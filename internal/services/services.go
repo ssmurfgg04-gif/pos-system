@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"posapp/internal/database"
@@ -58,6 +59,9 @@ type Service struct {
 	clockMu    sync.Mutex // v1.12 timecard punches/edits (no double clock-in)
 	transferMu sync.Mutex // v1.12 stock transfers (send/receive/cancel one at a time)
 	promoMu    sync.Mutex // v1.12 promotion sender (one drain at a time)
+
+	debtMu      sync.Mutex   // reminders to customers who owe (one at a time)
+	debtNextRun atomic.Int64 // when the automatic reminders look again (unix ms)
 
 	// v34 hybrid logical clock for team-sync LWW stamps (syncStamp).
 	hlcMu     sync.Mutex

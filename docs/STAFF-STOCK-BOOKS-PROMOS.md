@@ -136,7 +136,51 @@ only when they agree. It is off for everyone until then.
   till stops while a batch is going out, that batch is marked "result
   unknown" instead of being sent again.
 
+## Payment reminders to customers who owe
+
+Customers → **Who owes, and for how long**. Uses the same SMS account as
+promotions (Sending setup), and the same quiet hours.
+
+**One customer.** Press **Send reminder** (also in the customer's menu).
+The message opens already filled in; change the words if you like, then
+press **Send SMS**. Needs *Send promotions and payment reminders to
+customers*, which Owner and Admin have.
+
+**Automatic.** Press **Payment reminders** (only the owner can change it):
+
+- **Message.** `{name}`, `{amount}`, `{days}`, `{shop}` and `{phone}` fill in
+  per customer. Add how to pay, like your till number, in your own words.
+- **Send reminders automatically** is off until you turn it on. Before it
+  goes on, the till names who will get a message now.
+- **Days to wait first** (30), **days between messages** (7) and **most
+  messages each** (3). When a customer pays something, their messages are
+  counted from the start again.
+- **No automatic payment reminders** on a customer (Customers → edit) leaves
+  that person out on every till.
+
+How it behaves:
+
+- **How long someone has owed** is the age of their oldest unpaid charge, the
+  same figure as the who-owes list. Payments clear the oldest charge first.
+  Lay-bys are not debts and are not chased.
+- **One till sends for the whole shop**: the one it was turned on from. The
+  others show "Another till in your shop sends them". Sent reminders are
+  shared, so no customer hears from two tills.
+- **Waits for the other tills.** If the sending till hasn't heard from them
+  for 30 minutes, it waits, in case the customer has paid there.
+- **Never sent twice.** If the till or the line stops mid-send, the reminder
+  is marked "Not sure" and counts as sent.
+- **SMS account trouble** (no credit, wrong key) stops the run, shows the
+  reason on the Payment reminders screen, and is tried again an hour later.
+- **Not an offer.** A reminder about money already owed doesn't need the
+  "OK to send offers" tick, and carries no opt-out line. Don't put offers
+  in it.
+
 ## Cloud and database
+
+- Migration v55 adds `debt_reminders`, `customers.debt_remind_off` and
+  `customers.debt_remind_updated_at`. The cloud needs no change: reminders
+  travel as sync entity `debtreminder`, which older tills skip.
 
 - Migration v32 adds `time_entries`, `stock_transfers`, `promo_campaigns`,
   `promo_recipients`, `users.hourly_rate_cents` and

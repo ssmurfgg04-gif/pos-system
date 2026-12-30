@@ -96,6 +96,7 @@ export interface DemoCustomer {
   loyaltyPoints: number
   balanceCents: number
   active: boolean
+  noDebtReminders?: boolean
   createdAt: string
   updatedAt: string
 }

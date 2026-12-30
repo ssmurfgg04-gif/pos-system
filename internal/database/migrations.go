@@ -2637,6 +2637,53 @@ ALTER TABLE orders ADD COLUMN receipt_phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS receipt_phone TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		// Reminders to customers who owe: every SMS that went out or was
+		// tried, and a customer's "no reminders" mark. Additions only.
+		Version: 55,
+		SQLite: `
+ALTER TABLE customers ADD COLUMN debt_remind_off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customers ADD COLUMN debt_remind_updated_at TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS debt_reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_uuid TEXT NOT NULL,
+        customer_id INTEGER NOT NULL,
+        phone TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        amount_cents INTEGER NOT NULL DEFAULT 0,
+        days INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        provider_ref TEXT NOT NULL DEFAULT '',
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_reminders_uuid ON debt_reminders(client_uuid);
+CREATE INDEX IF NOT EXISTS idx_debt_reminders_customer ON debt_reminders(customer_id, created_at);
+`,
+		Pg: `
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS debt_remind_off INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS debt_remind_updated_at TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS debt_reminders (
+        id SERIAL PRIMARY KEY,
+        client_uuid TEXT NOT NULL,
+        customer_id BIGINT NOT NULL,
+        phone TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        amount_cents BIGINT NOT NULL DEFAULT 0,
+        days INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT NOT NULL DEFAULT '',
+        provider_ref TEXT NOT NULL DEFAULT '',
+        created_by_name TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_debt_reminders_uuid ON debt_reminders(client_uuid);
+CREATE INDEX IF NOT EXISTS idx_debt_reminders_customer ON debt_reminders(customer_id, created_at);
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one

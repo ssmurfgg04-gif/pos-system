@@ -428,6 +428,7 @@ type Customer struct {
 	// v1.12: consent to promotions (Data Protection Act); when it changed
 	MarketingOptIn     bool   `json:"marketingOptIn"`
 	MarketingUpdatedAt string `json:"marketingUpdatedAt"`
+	NoDebtReminders    bool   `json:"noDebtReminders"` // never send automatic reminders about what they owe
 	CreatedAt          string `json:"createdAt"`
 	UpdatedAt          string `json:"updatedAt"`
 }
