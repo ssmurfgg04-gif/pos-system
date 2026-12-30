@@ -1039,6 +1039,58 @@ export interface PurchaseOrder {
   receivedAt: string
 }
 
+// ---- v1.19 stock from a photo of a supplier's invoice ----
+
+/** One goods line as the paper says it. Nothing here is saved. */
+export interface InvoiceReadLine {
+  description: string
+  barcode: string
+  qtyMilli: number
+  /** pieces in each carton or bale when the paper says so, else 1 */
+  packSize: number
+  costCents: number
+  totalCents: number
+  /** -1 = the paper doesn't say */
+  vatPercent: number
+  unsure: boolean
+}
+
+export interface InvoiceReading {
+  supplierName: string
+  supplierPhone: string
+  invoiceNo: string
+  invoiceDate: string
+  subtotalCents: number
+  vatCents: number
+  totalCents: number
+  /** added = VAT comes on top of the line prices; included = already inside */
+  vatMode: 'none' | 'included' | 'added'
+  lines: InvoiceReadLine[]
+}
+
+/** Which product a supplier's own wording meant on past invoices. */
+export interface SupplierItemName { name: string; productId: number; packSize: number }
+
+export interface InvoiceStockInput {
+  clientUuid: string
+  supplierId: number
+  supplierName: string
+  supplierPhone: string
+  invoiceNo: string
+  invoiceDate: string
+  allowDuplicate: boolean
+  lines: {
+    invoiceName: string
+    productId: number
+    newProduct?: { name: string; barcode: string; priceCents: number; categoryId: number; unit: string }
+    qtyMilli: number
+    packSize: number
+    totalCents: number
+    expiryDate: string
+    batchNo: string
+  }[]
+}
+
 export interface StockTakeItem {
   id: number
   takeId: number

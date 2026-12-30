@@ -15,6 +15,7 @@ import { Button, Card, EmptyState, Field, Input, Modal, MoneyInput, RowMenu, Sel
 import { errText } from '../lib/errors'
 import { StockCountPanel } from '../components/StockCount'
 import { PackSizes } from '../components/PackSizes'
+import { InvoicePhotoModal } from '../components/InvoicePhoto'
 import { printBarcodeLabels } from '../lib/labels'
 import { centsToAmount, formatMoney } from '../lib/money'
 import { UNITS, fmtQty, isFractionUnit, parseQtyInput, unitLabel } from '../lib/qty'
@@ -23,7 +24,7 @@ import { toast } from '../stores/toasts'
 import { askConfirm } from '../stores/dialogs'
 import { unitProfit } from '../lib/profit'
 import { lowStockAt } from '../lib/stock'
-import { Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert } from 'lucide-react'
+import { Camera, Package, Upload, Download, Plus, Image as ImageIcon, Pencil, Trash2, Printer, History, Layers, TriangleAlert } from 'lucide-react'
 import { fmtDateTime } from '../lib/when'
 import { ClassPicker } from '../components/EtimsPanel'
 import { useApproval } from '../components/ApprovalPrompt'
@@ -108,6 +109,7 @@ export function Inventory() {
   const [labelPicks, setLabelPicks] = useState<number[]>([])
   const [showArchived, setShowArchived] = useState(false)
   const [removing, setRemoving] = useState<number | null>(null)
+  const [fromPhoto, setFromPhoto] = useState(false) // v1.19 stock from an invoice photo
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = async () => {
@@ -318,6 +320,12 @@ export function Inventory() {
                 <Download size={14} strokeWidth={2.5} aria-hidden />
                 Export
               </Button>
+              {canStocktake && (
+                <Button variant="secondary" size="sm" onClick={() => setFromPhoto(true)}>
+                  <Camera size={14} strokeWidth={2.5} aria-hidden />
+                  Add stock from an invoice
+                </Button>
+              )}
               <Button variant="primary" size="sm" onClick={() => setEditing('new')}>
                 <Plus size={14} strokeWidth={2.5} aria-hidden />
                 Product
@@ -326,6 +334,7 @@ export function Inventory() {
           )
         }
       />
+      {fromPhoto && <InvoicePhotoModal onClose={() => setFromPhoto(false)} onAdded={load} />}
       <Card pad={false}>
         <div className="px-4 py-3 flex flex-wrap gap-2 items-center">
           <Tabs

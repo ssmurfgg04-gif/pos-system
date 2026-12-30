@@ -72,6 +72,9 @@ The one that matters most since v1.4.4:
 - **Purchasing**: create a supplier, raise a PO (draft → receive). Stock
   moves only when you **receive** — the draft PO commits nothing. Weighted
   average cost updates on receive.
+- **From an invoice photo**: photograph the supplier's invoice, check every
+  line, then add it to stock in one go. Nothing is saved before you press Add
+  to stock (`docs/INVOICE-PHOTOS.md`).
 - **Stocktakes**: count sessions with a variance report. There is one
   tested flow (Inventory → Stock count); the older supplier-screen
   stocktake still exists but is legacy — prefer the stock count screen.

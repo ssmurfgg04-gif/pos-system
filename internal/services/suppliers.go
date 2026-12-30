@@ -234,7 +234,7 @@ func (s *Service) GetPO(poID int64) (*models.PurchaseOrder, error) {
 	var supplierName string
 	err := s.db.QueryRow(s.db.Rebind(`
                 SELECT o.id, o.number, o.supplier_id, COALESCE(s.name,''), o.status,
-                        o.subtotal_cents, COALESCE(o.note,''), o.created_at, COALESCE(o.received_at,'')
+                        o.subtotal_cents, COALESCE(o.note,''), o.created_at, o.received_at
                 FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
                 WHERE o.id = ?`), poID).
 		Scan(&o.ID, &o.Number, &o.SupplierID, &supplierName, &o.Status,
@@ -267,7 +267,7 @@ func (s *Service) GetPO(poID int64) (*models.PurchaseOrder, error) {
 func (s *Service) ListPOs() ([]models.PurchaseOrder, error) {
 	rows, err := s.db.Query(s.db.Rebind(`
                 SELECT o.id, o.number, o.supplier_id, COALESCE(s.name,''), o.status,
-                        o.subtotal_cents, COALESCE(o.note,''), o.created_at, COALESCE(o.received_at,'')
+                        o.subtotal_cents, COALESCE(o.note,''), o.created_at, o.received_at
                 FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
                 ORDER BY o.id DESC LIMIT 200`))
 	if err != nil {
@@ -365,6 +365,10 @@ func (s *Service) ReceivePO(poID int64, p *auth.Principal) (*models.PurchaseOrde
 	if po.Status != models.POPending {
 		return nil, fmt.Errorf("%w: only pending orders receive", ErrInvalidState)
 	}
+	// Make this till's id before the write starts: a new till that receives
+	// stock before its first sale otherwise waits 5 seconds for its own
+	// write lock on every line (the stock history below needs the id).
+	s.deviceID()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err

@@ -12,10 +12,11 @@ function isDefaultPassword(pw: string) {
 // localStorage; "Reset demo data" in Settings rebuilds the seed.
 
 import { ApiError, token } from '../lib/api'
-import type { EtimsNotice, ImportItem, ProductUnit, SupplierInvoice } from '../lib/api'
+import type { EtimsNotice, ImportItem, InvoiceStockInput, ProductUnit, SupplierInvoice } from '../lib/api'
 import { cartTotals, computeLines } from '../lib/money'
 import { cleanCounts, countTotalCents } from '../lib/cashup'
-import { MAX_QTY_MILLI, fmtQty, lineTotalCents } from '../lib/qty'
+import { itemNameKey } from '../lib/invoice'
+import { MAX_QTY_MILLI, fmtQty, isFractionUnit, lineTotalCents } from '../lib/qty'
 import { waDigits, waValid } from '../lib/whatsapp'
 import { findScaleLabel, parseFormats, type ScaleConfig } from '../lib/scaleLabels'
 import { buildSeed, receiptCode, DemoDB, DemoOrder, DemoUser, DemoCustomer, DemoLedgerEntry, DemoPayment, DemoSupplier, DemoPurchaseOrder, DemoStockTake, DemoProductBatch, PERMISSION_CATALOG } from './seed'
@@ -102,7 +103,10 @@ type DemoDBX = DemoDB & {
   laybys?: DemoLayby[]
   webhooks?: DemoWebhook[]
   apiTokens?: DemoApiToken[]
+  /** v1.19 which product a supplier's wording meant */
+  itemNames?: { supplierId: number; name: string; productId: number; packSize: number }[]
 }
+type DemoInvoiceOrder = DemoPurchaseOrder & { clientUuid?: string; invoiceNo?: string }
 
 /** v1.15 add-on webhooks and assistant tokens (server: services/webhooks.go,
  *  services/assistant.go). The demo stores them; it never sends anything. */
@@ -3426,6 +3430,94 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     audit(user.id, user.username, 'SUPPLIER_UPDATED', 'supplier', String(s.id), name)
     persist()
     return supplierDTO(s) as T
+  }
+  // ---- v1.19 stock from an invoice photo (the demo reads a sample paper) ----
+  if (m === 'GET' && p === '/stock-invoices/ready') {
+    requirePerm(perms, 'suppliers.manage')
+    return { ready: true } as T
+  }
+  if (m === 'POST' && p === '/stock-invoices/read') {
+    requirePerm(perms, 'suppliers.manage')
+    const have = d.products.filter((x) => x.active && x.trackStock && !x.isGiftCard && !x.trackBatches && (x.unit ?? 'pc') === 'pc').slice(0, 2)
+    const lines = have.map((x, i) => {
+      const cost = x.costCents || 10000
+      const qty = (i + 1) * 6
+      return { description: x.name.toUpperCase(), barcode: '', qtyMilli: qty * 1000, packSize: 1, costCents: cost, totalCents: cost * qty, vatPercent: -1, unsure: false }
+    })
+    lines.push({ description: 'Gift Bags, Medium', barcode: '', qtyMilli: 2000, packSize: 12, costCents: 60000, totalCents: 120000, vatPercent: -1, unsure: true })
+    const total = lines.reduce((a, l) => a + l.totalCents, 0)
+    await new Promise((r) => setTimeout(r, 600))
+    return {
+      supplierName: 'Nairobi Wholesalers', supplierPhone: '0722000000', invoiceNo: `NW-${1000 + d.seq.po}`, invoiceDate: nowIso().slice(0, 10),
+      subtotalCents: total, vatCents: 0, totalCents: total, vatMode: 'none', lines,
+    } as T
+  }
+  const namesMatch = p.match(/^\/suppliers\/(\d+)\/item-names$/)
+  if (m === 'GET' && namesMatch) {
+    requirePerm(perms, 'suppliers.manage')
+    return ((d as DemoDBX).itemNames ?? []).filter((n) => n.supplierId === Number(namesMatch[1]))
+      .map((n) => ({ name: n.name, productId: n.productId, packSize: n.packSize })) as T
+  }
+  if (m === 'POST' && p === '/stock-invoices') {
+    requirePerm(perms, 'suppliers.manage')
+    const x = d as DemoDBX
+    const inv = body as InvoiceStockInput
+    const again = d.purchaseOrders.find((o) => (o as DemoInvoiceOrder).clientUuid === inv.clientUuid)
+    if (again) return again as T
+    if (!inv.lines?.length) throw new ApiError(400, 'there are no items to add')
+    if (inv.lines.some((l) => l.newProduct)) requirePerm(perms, 'products.manage')
+    let sup = d.suppliers.find((s) => s.id === inv.supplierId)
+    const no = inv.invoiceNo.trim()
+    const dup = sup && no && !inv.allowDuplicate && d.purchaseOrders.find((o) =>
+      o.supplierId === sup!.id && o.status !== 'CANCELLED' && (o as DemoInvoiceOrder).invoiceNo?.toLowerCase() === no.toLowerCase())
+    if (dup) throw new ApiError(409, 'this invoice looks already added', { code: 'duplicate_invoice', orderNumber: dup.number, invoiceNo: no, addedAt: dup.createdAt })
+    for (const l of inv.lines) {
+      if (!(l.qtyMilli > 0) || !(l.packSize >= 1) || !(l.totalCents >= 0)) throw new ApiError(400, 'type how many came')
+      if (l.newProduct ? !l.newProduct.name || !(l.newProduct.priceCents > 0) : !d.products.some((q) => q.id === l.productId && q.active)) {
+        throw new ApiError(400, 'choose which product each item is')
+      }
+    }
+    if (!sup) {
+      if (!inv.supplierName) throw new ApiError(400, 'choose the supplier first')
+      sup = {
+        id: d.seq.supplier++, name: inv.supplierName, phone: inv.supplierPhone, email: '', address: '', notes: '',
+        active: true, createdAt: nowIso(), updatedAt: nowIso(),
+      }
+      d.suppliers.push(sup)
+    }
+    const o: DemoInvoiceOrder = {
+      id: d.seq.po++, number: nextDocNumber(d, 'PO'), supplierId: sup.id, supplierName: sup.name, status: 'PENDING', subtotalCents: 0,
+      note: no ? `Invoice ${no}` : 'From an invoice photo', items: [], createdAt: nowIso(), receivedAt: '', clientUuid: inv.clientUuid, invoiceNo: no,
+    }
+    x.itemNames = x.itemNames ?? []
+    for (const l of inv.lines) {
+      let prod = d.products.find((q) => q.id === l.productId)
+      if (l.newProduct) {
+        prod = {
+          id: d.seq.product++, sku: `SKU-${d.seq.product}`, barcode: l.newProduct.barcode, name: l.newProduct.name,
+          categoryId: l.newProduct.categoryId || d.categories[0].id, priceCents: l.newProduct.priceCents, costCents: 0, stockQtyMilli: 0,
+          trackStock: true, isGiftCard: false, active: true, updatedAt: nowIso(), unit: l.newProduct.unit || 'pc',
+          allowFraction: isFractionUnit(l.newProduct.unit), trackBatches: false,
+        } as (typeof d.products)[number]
+        d.products.push(prod)
+      }
+      const base = l.qtyMilli * l.packSize
+      o.items.push({
+        id: d.seq.poItem++, poId: o.id, productId: prod!.id, name: prod!.name, sku: prod!.sku, qtyMilli: base,
+        costCents: Math.round((l.totalCents * 1000) / base), lineTotalCents: l.totalCents,
+        expiryDate: l.expiryDate || undefined, batchNo: l.batchNo || undefined,
+        ...(l.packSize > 1 ? { unitName: 'Pack', unitFactorMilli: l.packSize * 1000 } : {}),
+      })
+      o.subtotalCents += l.totalCents
+      const key = itemNameKey(l.invoiceName)
+      if (key) {
+        x.itemNames = x.itemNames.filter((n) => n.supplierId !== sup!.id || n.name !== key)
+        x.itemNames.push({ supplierId: sup.id, name: key, productId: prod!.id, packSize: l.packSize })
+      }
+    }
+    d.purchaseOrders.push(o)
+    persist()
+    return demoRequest<T>('POST', `/api/v1/purchase-orders/${o.id}/receive`, {})
   }
   if (m === 'GET' && p === '/purchase-orders') {
     requirePerm(perms, 'suppliers.view')

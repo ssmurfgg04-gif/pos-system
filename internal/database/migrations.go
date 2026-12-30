@@ -2637,6 +2637,41 @@ ALTER TABLE orders ADD COLUMN receipt_phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS receipt_phone TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		// v1.19: stock added from a photo of a supplier's invoice. The order
+		// it makes remembers the invoice number (so the same paper is not
+		// added twice by mistake) and the save's own id (so a retry after a
+		// dropped connection never adds the stock twice). supplier_item_names
+		// remembers which product a supplier's wording means, so the next
+		// invoice from them matches by itself. Additions only.
+		Version: 55,
+		SQLite: `
+ALTER TABLE purchase_orders ADD COLUMN client_uuid TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_orders ADD COLUMN invoice_no TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_orders_client_uuid ON purchase_orders(client_uuid) WHERE client_uuid <> '';
+CREATE TABLE IF NOT EXISTS supplier_item_names (
+        supplier_id INTEGER NOT NULL,
+        name_key TEXT NOT NULL,
+        product_id INTEGER NOT NULL,
+        pack_size INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (supplier_id, name_key)
+);
+`,
+		Pg: `
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS client_uuid TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS invoice_no TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_orders_client_uuid ON purchase_orders(client_uuid) WHERE client_uuid <> '';
+CREATE TABLE IF NOT EXISTS supplier_item_names (
+        supplier_id BIGINT NOT NULL,
+        name_key TEXT NOT NULL,
+        product_id BIGINT NOT NULL,
+        pack_size BIGINT NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (supplier_id, name_key)
+);
+`,
+	},
 }
 
 // grantPermToRolesTx adds perm to every role whose name (any case) is one
