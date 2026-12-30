@@ -52,6 +52,15 @@ describe('matching a line', () => {
     expect(matchLine(read('Kabras Sugar'), shop, [], []).level).toBe('none')
     expect(matchLine(read('Old Soap'), shop, [], []).level).toBe('none')
   })
+  it('tells sizes and colours of one product apart', () => {
+    const polo = ['Red, M', 'Red, L', 'Red, XL', 'Blue, L'].map((v, i) => product(10 + i, `Polo shirt (${v})`))
+    const shoe = ['41', '42'].map((v, i) => product(20 + i, `Canvas shoe (Black, ${v})`))
+    expect(matchLine(read('POLO SHIRT RED L'), polo, [], [])).toMatchObject({ productId: 11, level: 'maybe' })
+    expect(matchLine(read('Polo shirt blue'), polo, [], []).level).not.toBe('sure')
+    expect(matchLine(read('Polo shirt'), polo, [], []).level).toBe('none')
+    expect(matchLine(read('CANVAS SHOE BLACK 42'), shoe, [], [])).toMatchObject({ productId: 21, level: 'maybe' })
+    expect(matchLine(read('CANVAS SHOE BLACK 43'), shoe, [], []).level).toBe('none')
+  })
   it('finds the supplier by name, phone or the name without "Ltd"', () => {
     const sup = [{ id: 5, name: 'Mwangi Wholesalers', phone: '0722 000 111', active: true }, { id: 6, name: 'Kim Traders', phone: '', active: true }]
     expect(matchSupplier({ supplierName: 'MWANGI WHOLESALERS LTD', supplierPhone: '' }, sup)).toBe(5)
