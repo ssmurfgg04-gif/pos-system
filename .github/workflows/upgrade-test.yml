@@ -1,4 +1,4 @@
-name: Windows till updates to 1.19.0 through the live notice (throwaway, not for merge)
+name: Windows till updates to 1.19.1 through the live notice (throwaway, not for merge)
 on:
   push:
     branches: [ci/upgrade-test-v1190]
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ["1.12.1", "1.14.1", "1.15.0", "1.18.0"]
+        from: ["1.12.1", "1.14.1", "1.15.0", "1.18.0", "1.19.0"]
     runs-on: windows-latest
     timeout-minutes: 20
     env:

@@ -1,5 +1,5 @@
 """Real Windows till: old official installer -> update through the live notice
--> 1.19.0 -> back to the old installer. SEED_DEMO=true keeps it from
+-> 1.19.1 -> back to the old installer. SEED_DEMO=true keeps it from
 registering with the live service; it only reads the public update notice."""
 import json, os, subprocess, sys, time, urllib.request, urllib.error
 old = sys.argv[1]; exe = sys.argv[2]
@@ -45,10 +45,11 @@ req("PUT", f"/users/{me}/password", tok, {"password": "upgrade-test-1"}); tok = 
 sales = [sell(tok, "ut-1"), sell(tok, "ut-2")]; print("   sales on the old version:", sales)
 print("2. ask for the update"); st, b = req("POST", "/system/update/refresh", tok, {}); s = data(req("GET", "/system/update", tok)[1])
 print("  ", {k: s.get(k) for k in ("current", "latest", "url", "updateAvailable", "lastError")})
-assert s["latest"] == "v1.19.0" and s["updateAvailable"] and "/public/downloads/v1.19.0/" in s["url"], s
+assert s["latest"] == "v1.19.1" and s["updateAvailable"] and "/public/downloads/v1.19.1/" in s["url"], s
 st, b = req("POST", "/system/update/download", tok, {}); assert st == 200, (st, b); print("   downloaded and checked")
 print("3. install it from inside the app"); st, b = req("POST", "/system/update/install", tok, {}); assert st == 200, (st, b)
-wait("1.19.0", 240); tok = login("upgrade-test-1"); has(tok, sales); sales.append(sell(tok, "ut-3")); print("   1.19.0 running, old sales kept, new sale made")
+wait("1.19.1", 240); tok = login("upgrade-test-1"); has(tok, sales); sales.append(sell(tok, "ut-3")); print("   1.19.1 running, old sales kept, new sale made")
 r = data(req("GET", "/debt-reminders", tok)[1]); assert r["auto"] == "off", r["auto"]; print("   automatic reminders:", r["auto"])
+import csv_import; csv_import.run(base(), tok)
 print("4. go back with the old installer"); subprocess.run([exe, "/S"], check=True, timeout=180); wait(old, 240)
 tok = login("upgrade-test-1"); has(tok, sales); sales.append(sell(tok, "ut-4")); print("   back on", old, "with all", len(sales), "sales")
