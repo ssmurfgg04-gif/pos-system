@@ -94,6 +94,42 @@ func TestInvoiceReadingIsCleanedAndSavesNothing(t *testing.T) {
 	}
 }
 
+// The online reader is an extra: off unless the service plainly says it is on.
+func TestOnlineInvoiceReaderIsOffUnlessSwitchedOn(t *testing.T) {
+	asked := 0
+	for name, c := range map[string]struct {
+		code int
+		body string
+		want bool
+	}{
+		"key added":    {200, `{"on":true}`, true},
+		"no key":       {200, `{"on":false}`, false},
+		"not deployed": {404, `{"code":"NOT_FOUND"}`, false},
+		"old answer":   {405, `{"ok":false,"error":"POST only"}`, false},
+		"nonsense":     {200, `<html>`, false},
+	} {
+		f := onlineTill(t, func(w http.ResponseWriter, r *http.Request) {
+			asked++
+			if r.Method != "GET" || r.URL.Path != "/functions/v1/invoice-read" {
+				t.Errorf("unexpected call %s %s", r.Method, r.URL.Path)
+			}
+			w.WriteHeader(c.code)
+			w.Write([]byte(c.body))
+		})
+		for i := 0; i < 2; i++ {
+			if got := f.s.OnlineInvoiceReader(context.Background()); got != c.want {
+				t.Errorf("%s: online = %v", name, got)
+			}
+		}
+	}
+	if asked != 5 {
+		t.Errorf("asked %d times, want once per service", asked)
+	}
+	if newMoneyTill(t).s.OnlineInvoiceReader(context.Background()) {
+		t.Error("a till with no online service has an online reader")
+	}
+}
+
 func TestInvoiceReadAnswersInPlainWords(t *testing.T) {
 	answers := []struct {
 		status int

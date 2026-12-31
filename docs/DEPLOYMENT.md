@@ -8,7 +8,7 @@ cloud is operated. Anchored to the repo as of commit `b4d4426` or later.
 | Artifact | Home | Notes |
 |---|---|---|
 | Installer binaries (exe/zip/tar.xz) | **GitHub Releases only** | the repo does NOT host binaries (purged 2026-10; ~800 MB of history removed) |
-| Landing page + demo + portal | Netlify (`awesomeposs.netlify.app`) | links to Release assets; ships checksums.txt + manifest.json |
+| Landing page + demo + portal | Netlify (`creativeconceptspos.netlify.app`) | links to Release assets; ships checksums.txt + manifest.json |
 | Update manifest | cloud `app_config` (`update_manifest_*`) | **ed25519-signed** (`update_manifest_sig`) |
 | Buni/Paystack secrets | Supabase Edge Function secrets | never in the binary or repo |
 | Fleet sync + vault | Supabase `ledgerpos-backups` (eu-west-1) | `sync_*` RPCs, device registry, app_config |
@@ -131,9 +131,15 @@ Zero-secrets fallback: `python3 scripts/build_site.py` then drag
 
 ## Rollbacks
 
-- **App**: flip `update_manifest_tag` (+`_assets`, +`_sig` re-signed for
-  the OLD version) back — tills auto-install the previous release. Or
-  direct-install a previous Release asset manually.
+- **App, tills that have not updated yet**: put the previous release's
+  `update_manifest_*` rows back (its own `ota-assets.json` and
+  `ota-manifest.sig`, verbatim, so the signature still holds). They stop
+  being offered the bad release.
+- **App, tills that already updated**: the manifest can't take them back,
+  because a till only installs a version newer than its own. Use Settings →
+  System → Undo last update on that till, or ship a fixed release with a
+  higher number. An update whose database step fails puts the previous
+  version back by itself (Windows).
 - **Cloud config**: `app_config` rows are versioned by `updated_at`;
   re-set the previous values (and re-sign if manifest rows moved).
 - **Edge functions**: redeploy the previous `index.ts` from git history

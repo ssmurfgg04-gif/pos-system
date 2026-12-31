@@ -3,8 +3,9 @@
 # the online service when the last good copy was made, and fails, so that
 # GitHub emails the owner, when that is over 30 hours ago.
 #
-# It needs no secrets and never sees shop data. This repository is public, and
-# so are its run files: never upload a backup here, not even a locked one.
+# It needs no secrets and never sees shop data. Never upload a backup here, not
+# even a locked one: run files and releases are open to everyone who can see
+# the repository, and it has been public.
 name: Nightly cloud backup check
 
 on:

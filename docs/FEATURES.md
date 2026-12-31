@@ -107,7 +107,7 @@ How to read the levels:
 | Critical | OTA manifest | The cloud manifest points at the new version with SHA-256 verified assets; a till on the old version sees the update and can install + roll back. |
 | Critical | Auto-OTA applies itself | A till running an older release downloads the staged update in the background and installs at the first quiet moment (no payment in flight, no sale in the last 15 minutes). Nobody has to visit the machine; the pre-update snapshot runs before the installer. |
 | Core | Installers | All four packages (Windows x64, macOS arm64, macOS Intel, Linux x64) download from the site and from the GitHub release, and checksums match. |
-| Core | Demo site | awesomeposs.netlify.app loads the demo; /join shows instructions with the copy box; /portal is the owner portal; /downloads serves the current installers. |
+| Core | Demo site | creativeconceptspos.netlify.app loads the demo; /join shows instructions with the copy box; /portal is the owner portal; /downloads serves the current installers. |
 
 ## 10. Language and behaviour standard (every screen)
 

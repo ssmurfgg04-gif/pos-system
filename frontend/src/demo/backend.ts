@@ -3516,26 +3516,15 @@ export async function demoRequest<T>(method: string, path: string, body?: Body):
     persist()
     return supplierDTO(s) as T
   }
-  // ---- v1.19 stock from an invoice photo (the demo reads a sample paper) ----
+  // ---- v1.19 stock from an invoice photo. The photo is read in the browser,
+  // as on a real till; the demo has no online reader.
   if (m === 'GET' && p === '/stock-invoices/ready') {
     requirePerm(perms, 'suppliers.manage')
-    return { ready: true } as T
+    return { online: false } as T
   }
   if (m === 'POST' && p === '/stock-invoices/read') {
     requirePerm(perms, 'suppliers.manage')
-    const have = d.products.filter((x) => x.active && x.trackStock && !x.isGiftCard && !x.trackBatches && (x.unit ?? 'pc') === 'pc').slice(0, 2)
-    const lines = have.map((x, i) => {
-      const cost = x.costCents || 10000
-      const qty = (i + 1) * 6
-      return { description: x.name.toUpperCase(), barcode: '', qtyMilli: qty * 1000, packSize: 1, costCents: cost, totalCents: cost * qty, vatPercent: -1, unsure: false }
-    })
-    lines.push({ description: 'Gift Bags, Medium', barcode: '', qtyMilli: 2000, packSize: 12, costCents: 60000, totalCents: 120000, vatPercent: -1, unsure: true })
-    const total = lines.reduce((a, l) => a + l.totalCents, 0)
-    await new Promise((r) => setTimeout(r, 600))
-    return {
-      supplierName: 'Nairobi Wholesalers', supplierPhone: '0722000000', invoiceNo: `NW-${1000 + d.seq.po}`, invoiceDate: nowIso().slice(0, 10),
-      subtotalCents: total, vatCents: 0, totalCents: total, vatMode: 'none', lines,
-    } as T
+    throw new ApiError(422, 'The demo reads photos in the browser')
   }
   const namesMatch = p.match(/^\/suppliers\/(\d+)\/item-names$/)
   if (m === 'GET' && namesMatch) {

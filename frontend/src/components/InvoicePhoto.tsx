@@ -20,6 +20,7 @@ import { errText } from '../lib/errors'
 import { formatMoneyCompact, parseToCents } from '../lib/money'
 import { fmtQty, unitLabel, UNITS } from '../lib/qty'
 import { normalizeInvoicePhoto, PHOTO_ACCEPT } from '../lib/photo'
+import { readOnDevice } from '../lib/invoiceReader'
 import { fmtDate } from '../lib/when'
 import { newClientUuid } from '../offline/queue'
 import { useAuth } from '../stores/auth'
@@ -41,7 +42,10 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
   const [step, setStep] = useState<Step>('photo')
   const [shots, setShots] = useState<Shot[]>([])
   const [problem, setProblem] = useState('')
-  const [ready, setReady] = useState<boolean | null>(null)
+  // Photos are read on this device. Only where the online service has a paid
+  // reader switched on are they sent there instead.
+  const [online, setOnline] = useState(false)
+  const [progress, setProgress] = useState(0)
 
   const [products, setProducts] = useState<Product[]>([])
   const [units, setUnits] = useState<ProductUnit[]>([])
@@ -79,7 +83,7 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
   useEffect(() => {
     load().catch((e) => setProblem(errText(e)))
     api.get<Category[]>('/api/v1/categories').then(setCategories).catch(() => setCategories([]))
-    api.get<{ ready: boolean }>('/api/v1/stock-invoices/ready').then((r) => setReady(!!r.ready)).catch(() => setReady(false))
+    api.get<{ online: boolean }>('/api/v1/stock-invoices/ready').then((r) => setOnline(!!r.online)).catch(() => setOnline(false))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const shotsRef = useRef<Shot[]>([])
   shotsRef.current = shots
@@ -112,13 +116,30 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
     setShots((s) => s.filter((x) => x.url !== url))
   }
 
-  const read = async () => {
-    setProblem('')
-    setStep('reading')
-    try {
+  const readPhotos = async (): Promise<InvoiceReading> => {
+    if (online) {
       const form = new FormData()
       shots.forEach((s) => form.append('pages', s.file, s.file.name))
-      const [r, have] = await Promise.all([api.form<InvoiceReading>('/api/v1/stock-invoices/read', form), load()])
+      try {
+        return await api.form<InvoiceReading>('/api/v1/stock-invoices/read', form)
+      } catch { /* no internet, or a limit reached: read it here */ }
+    }
+    let r: InvoiceReading | null
+    try {
+      r = await readOnDevice(shots.map((s) => s.file), setProgress)
+    } catch (e) {
+      console.error('invoice reader', e)
+      throw new Error("This device couldn't read the photo. Type the items in instead, or try on another device.")
+    }
+    if (!r) throw new Error('No items could be read. Take the photo again: page flat, good light, close enough to read the prices. Handwriting has to be typed in.')
+    return r
+  }
+  const read = async () => {
+    setProblem('')
+    setProgress(0)
+    setStep('reading')
+    try {
+      const [r, have] = await Promise.all([readPhotos(), load()])
       const sid = matchSupplier(r, have.suppliers)
       const learned = sid ? await itemNames(sid) : []
       setReading(r)
@@ -209,7 +230,7 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
   const footer = step === 'photo' ? (
     <>
       <Button variant="ghost" onClick={typeInstead}>Type it in instead</Button>
-      <Button variant="primary" disabled={shots.length === 0 || !ready} onClick={read}>Read the invoice</Button>
+      <Button variant="primary" disabled={shots.length === 0} onClick={read}>Read the invoice</Button>
     </>
   ) : step === 'review' || step === 'saving' ? (
     <>
@@ -236,15 +257,9 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
 
       {step === 'photo' && (
         <div className="space-y-4">
-          {ready === false ? (
-            <p className="rounded-input bg-pending-bg px-3 py-2 text-sm text-pending-text">
-              Reading photos needs this shop connected to LedgerPOS online (Settings → Team). You can still type the items in.
-            </p>
-          ) : (
-            <p className="text-sm text-ink-muted">
-              Lay the invoice flat in good light and fit the whole page in the picture. You check every line before anything goes into stock.
-            </p>
-          )}
+          <p className="text-sm text-ink-muted">
+            Lay the invoice flat in good light and fill the picture with it. Printed invoices read best. You check every line before anything goes into stock.
+          </p>
           {shots.length > 0 && (
             <ul className="flex flex-wrap gap-3">
               {shots.map((s, i) => (
@@ -258,13 +273,15 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
               ))}
             </ul>
           )}
-          {ready !== false && shots.length < MAX_PHOTOS && (
+          {shots.length < MAX_PHOTOS && (
             <div className="flex flex-wrap gap-2">
               <PhotoButton primary={shots.length === 0} camera onFiles={addPhotos}><Camera size={18} strokeWidth={2.25} aria-hidden /> {shots.length ? 'Photo of the next page' : 'Take a photo'}</PhotoButton>
               <PhotoButton onFiles={addPhotos}><ImagePlus size={18} strokeWidth={2.25} aria-hidden /> Choose a picture</PhotoButton>
             </div>
           )}
-          {ready !== false && <p className="text-xs text-ink-subtle">The photo is sent to an online reading service. LedgerPOS doesn't keep a copy.</p>}
+          <p className="text-xs text-ink-subtle" data-testid="invoice-where">
+            {online ? "The photo is sent to an online reading service. LedgerPOS doesn't keep a copy." : 'The photo is read on this device. It works without internet and the photo is not sent anywhere.'}
+          </p>
         </div>
       )}
 
@@ -272,7 +289,12 @@ export function InvoicePhotoModal({ onClose, onAdded }: { onClose: () => void; o
         <div className="flex flex-col items-center gap-3 py-14 text-center" role="status">
           <Spinner />
           <p className="font-semibold text-ink">Reading the invoice…</p>
-          <p className="text-sm text-ink-muted">This can take up to a minute for a long one.</p>
+          {progress > 0 && (
+            <div className="h-2 w-56 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
+              <div className="h-full bg-brand transition-all duration-700" style={{ width: `${Math.round(progress * 100)}%` }} />
+            </div>
+          )}
+          <p className="text-sm text-ink-muted">This can take up to a minute on an older phone.</p>
         </div>
       )}
 

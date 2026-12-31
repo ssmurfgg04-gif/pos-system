@@ -29,7 +29,7 @@ import shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "scripts", "assets", "site")
 REPO = "https://github.com/ssmurfgg04-gif/pos-system"
-DEFAULT_URL = "https://awesomeposs.netlify.app"
+DEFAULT_URL = "https://creativeconceptspos.netlify.app"
 
 INSTALLER_SIZES = {
     "WIN_SIZE_MB": "ledgerpos-setup-windows-x64.exe",

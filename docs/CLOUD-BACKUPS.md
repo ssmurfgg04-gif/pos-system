@@ -82,8 +82,8 @@ select r.* from snapshots.fetched f,
 
 In the dashboard: **Storage**, `cloud-backups`, pick the newest file,
 **Download**. The file is locked, but it holds customers' details, so keep it
-somewhere private and never in this repository, a release or a run file: they
-are public.
+somewhere private and never in this repository, a release or a run file, even
+if the repository is private.
 
 It opens with a key that must be kept **apart from the file**, for example in
 a password manager. To read the key, in SQL Editor:

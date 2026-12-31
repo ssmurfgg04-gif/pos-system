@@ -25,7 +25,7 @@ and the Buni Edge Functions (`supabase/functions/buni-stkpush`,
 sync replicates; holds payment SECRET keys in Edge Function secrets,
 never in tables reachable by tills.
 
-**3. The download site (Netlify, `awesomeposs.netlify.app`).** Landing
+**3. The download site (Netlify, `creativeconceptspos.netlify.app`).** Landing
 page, the in-browser demo (mock M-Pesa only), owner portal, and
 checksums. Installer binaries are NOT hosted here — they live on GitHub
 Releases and the page links straight at them (`scripts/netlify_build.py`).

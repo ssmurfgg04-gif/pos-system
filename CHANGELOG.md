@@ -5,6 +5,20 @@ this file records what each release means for the shop.
 
 ## Unreleased
 
+- **Nightly copies of the online service, with nothing to set up.** The
+  shared data is locked and kept for 30 nights in private storage, and each
+  copy is opened and checked before it counts. It replaces a GitHub job that
+  needed two secrets and would have kept the copies on a public page.
+  Restore steps are in docs/CLOUD-BACKUPS.md.
+
+## v1.19.0 - Sizes and colours, reminders to customers who owe, stock from an invoice photo, and a real website
+
+Tills on any earlier version update straight to this one. The online service
+needs no change. If something goes wrong on a till, Settings, System, Undo
+last update puts the previous version and its data back.
+
+### Reminders, help and the website
+
 - **First steps on the Help page.** Owners see what to do after setup, in
   order, with a button to each page. It is open while the shop has no
   products and folded away after that. The empty Sell screen points to it.
@@ -14,6 +28,10 @@ this file records what each release means for the shop.
   choosing a till) and a share page replace the single download page. The
   owner login and join pages work again with the site's security header,
   which was refusing the scripts written inside them.
+- **New website address.** Join links and the message for another shop owner
+  now use creativeconceptspos.netlify.app. A till changes over when it
+  updates. A join link with the old address still works when it is pasted
+  into the app.
 - **Remind a customer who owes you.** Customers, "Who owes, and for how
   long", has a Send reminder button. The message is ready with their name
   and what they owe; change it if you like, then send. It uses the shop's own
@@ -27,16 +45,10 @@ this file records what each release means for the shop.
   has paid, or to one marked "No automatic payment reminders".
 - Database v55 adds one table and two customer columns; nothing is removed.
   The online service needs no change.
-- **New licence.** From the next release LedgerPOS is under the PolyForm
+- **New licence.** From this release on, LedgerPOS is under the PolyForm
   Shield licence 1.0.0 instead of MIT. Shops can still run it, host it
   themselves and change it. It may not be used to offer a competing POS
   product or hosted service. Versions up to v1.18.0 stay under MIT.
-
-- **Nightly copies of the online service, with nothing to set up.** The
-  shared data is locked and kept for 30 nights in private storage, and each
-  copy is opened and checked before it counts. It replaces a GitHub job that
-  needed two secrets and would have kept the copies on a public page.
-  Restore steps are in docs/CLOUD-BACKUPS.md.
 
 ### Sizes and colours
 
@@ -81,14 +93,21 @@ Shops that don't use it see no change.
   line before its first sale.
 - **Purchase orders open again on server set-ups that use Postgres.**
 
-Reading photos has to be switched on for the online service first
-(docs/INVOICE-PHOTOS.md: one database file, db/deploy-v1190-invoice-scans.sql,
-one server function and a paid key). Until then the till says so and typing
-still works. Database v57 adds two columns to purchase orders and one table;
-nothing is removed.
+The photo is read on the till or phone itself: free, with no internet and no
+key, and it is not sent anywhere. It reads printed invoices, not handwriting,
+and makes the app about 7 MB bigger. An online reader that costs money per
+photo can be added by whoever runs the online service, but nothing needs it
+(docs/INVOICE-PHOTOS.md). Database v57 adds two columns to purchase orders and
+one table; nothing is removed.
 
-Known limits: needs internet to read a photo; not yet tried on a wide range
-of real invoices, so check every line.
+Also fixed: the purchase order list showed 0 lines, and an empty order when
+opened, for the newest orders once there were two or more. The orders
+themselves were always saved correctly.
+
+Known limits: not yet tried on a wide range of real invoices, so check every
+line, and count them against the paper. Paper receipts, barcode scanning and
+KRA signing for sizes and colours, and a real reminder SMS, have been tested
+only with stand-ins.
 
 ## v1.18.0 - Owner checks, safer payment keys, and copies built from source use their own cloud
 

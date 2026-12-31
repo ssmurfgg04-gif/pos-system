@@ -4,6 +4,9 @@ Suppliers → Purchase orders → **From an invoice photo**, or Inventory →
 **Add stock from an invoice**. Staff who may manage suppliers see it; making
 new products from it also needs the permission to manage products.
 
+It is free, needs no key and no internet, and is on from the start: the photo
+is read on the till or phone itself and is not sent anywhere.
+
 1. **Photo.** Take or choose up to 4 photos (one invoice, up to 4 pages).
 2. **Check.** Every line is shown with its quantity, pieces per carton, price
    and the product it goes to. A line is Ready only when its barcode or exact
@@ -17,50 +20,61 @@ new products from it also needs the permission to manage products.
    sharing with other tills work exactly as for an order typed by hand.
 
 The same invoice added twice is questioned first. Pressing the button again
-after a dropped connection never adds the goods twice. If photos can't be
-read, "Type it in instead" opens the same screen empty.
+after a dropped connection never adds the goods twice. "Type it in instead"
+opens the same screen empty.
 
-## Why the photo is read online
+## How well it reads
 
-| | Online reading (chosen) | Reading on the till |
-|---|---|---|
-| Windows and Android | one version for both | two engines to build and keep up |
-| Creased paper, handwriting, columns | made for it | weak: text without which number is which |
-| Size of the app | no change | tens of MB more |
-| Works with no internet | no, type it in | yes |
-| Cost | per photo, below | none |
+Measured in December 2026 on made-up printed invoices, 7 layouts, photographed
+by a program that adds tilt, bends, shadows, grain and blur. The last batch of
+87 items was new to the reader:
 
-Till → server function `invoice-read` → Anthropic's API → lines back to the
-till. The key lives only in the server function. A till has to be approved
-for sharing to use it.
+| Photo | Lines with the right quantity and price |
+|---|---|
+| Flat, good light | 100% |
+| Handheld, some tilt and shadow | 100% |
+| Bad: strong angle, dark shadow, blurred | about 90% |
 
-The text on an invoice is only ever treated as text. The reader has no tools,
-its answer has to fit a fixed list of fields, the till cleans and limits every
-field again, and nothing is saved without the owner.
+- **Figures check themselves.** Quantity times price has to be the amount
+  printed. Where it isn't, the line is marked and waits for the owner. No
+  wrong figure got past that check in that batch.
+- **A line can be missed** in a bad photo. The screen compares its sum with
+  the invoice's own total and says when they differ. Count the lines anyway.
+- **Names** come out a letter wrong now and then (2 to 10 in 100). A product
+  the shop has still matches; check the name of a new one.
+- **Handwriting can't be read.** Cash sale books filled in by hand have to be
+  typed in.
+- **Not yet measured on real invoices.** Real paper has stamps, creases and
+  odd layouts, so expect it to do somewhat worse than the table.
 
-## What a photo costs
+Best photo: page flat, light from the side, the page filling the picture.
 
-Worked out from list prices in December 2026 for one full page of about 20
-items (about 5,200 tokens in, 2,200 out), at KSh 129 to the dollar. Not yet
-measured on real invoices; `invoice_scans` records the real figures.
+## How it works
 
-| `INVOICE_MODEL` | One photo | 1,000 photos |
+`frontend/src/lib/`: `invoicePrep.ts` takes out shadows, straightens the page
+and removes table lines; [Tesseract](https://github.com/naptha/tesseract.js)
+(open source, Apache 2.0) reads the words; `invoiceText.ts` turns them into
+items. Tesseract's files are copied from node_modules into the app at build
+time (`frontend/vite.ocr.ts`) and make it about 7 MB bigger. A page takes a
+few seconds on a computer and longer on an old phone.
+
+Text on an invoice is only ever treated as text, and nothing is saved without
+the owner.
+
+## Optional: the paid online reader
+
+Nobody needs this. It is for whoever runs the online service and wants
+sharper reading of poor photos, and is willing to pay per photo. With a key
+added, tills send photos to it by themselves, and go back to reading them on
+the till when it is unreachable, over its limit or switched off.
+
+| `INVOICE_MODEL` | One photo (estimate, about 20 items) | 1,000 photos |
 |---|---|---|
 | `claude-opus-5-6` (default) | about US$0.065, KSh 8 | about US$65 |
 | `claude-sonnet-5-6` | about US$0.033, KSh 4 | about US$33 |
 | `claude-haiku-5-5` | about US$0.002, under KSh 1 | about US$2 |
 
-Try the cheaper ones on a dozen real invoices, with the default beside them,
-before switching: a misread quantity costs the shop more than the photo.
-
-Two limits stop a runaway bill: 40 photos a shop a day, and 1,500 photos a
-month for all shops together (about US$100 at the default). Change them with
-the secrets below. At a limit the till says so and typing still works.
-
-## Switching it on
-
-Nothing is on until these steps are done; until then the till says reading
-isn't switched on yet and offers typing.
+To switch it on:
 
 1. Run `db/deploy-v1190-invoice-scans.sql` in the SQL editor. It adds one
    table and two functions and changes nothing else; its header has the undo.
@@ -70,22 +84,13 @@ isn't switched on yet and offers typing.
    supabase secrets set ANTHROPIC_API_KEY=your-key
    supabase functions deploy invoice-read
    ```
-3. Optional secrets: `INVOICE_MODEL`, `INVOICE_SHOP_DAY_PAGES` (40),
-   `INVOICE_SERVICE_MONTH_PAGES` (1500).
-4. Photograph one real invoice on a test shop and check every line.
+3. Optional secrets: `INVOICE_MODEL`, `INVOICE_SHOP_DAY_PAGES` (40 photos a
+   shop a day), `INVOICE_SERVICE_MONTH_PAGES` (1500 a month for all shops).
 
-What it has used this month:
+Tills notice within 15 minutes. To switch it off, remove the key.
 
-```sql
-select count(*) scans, sum(pages) photos, sum(input_tokens) tokens_in, sum(output_tokens) tokens_out
-from invoice_scans where created_at >= date_trunc('month', now());
-```
-
-## What happens to the photo
-
-The till shrinks it and strips the place it was taken before sending.
-LedgerPOS keeps no copy, on the till or online: `invoice_scans` holds only
-counts. The reading service is outside Kenya and may keep what it was sent
-for up to 30 days (the default model requires that; see Anthropic's current
-terms). An invoice names the supplier and sometimes a person, so say this in
-your shop terms and privacy notice before switching it on.
+The till shrinks the photo and strips the place it was taken before sending.
+LedgerPOS keeps no copy, only counts (`invoice_scans`). The reading service is
+outside Kenya and may keep what it was sent for up to 30 days, so say so in
+the shop terms and privacy notice before switching it on. The screen tells
+the user which of the two is reading.
