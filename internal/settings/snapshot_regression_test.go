@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"posapp/internal/database"
+	"posapp/internal/dbtest"
 )
 
 // seededStore boots a settings store over a DB that already carries the
@@ -23,7 +24,7 @@ import (
 func seededStore(t *testing.T) (*Store, *database.DB) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

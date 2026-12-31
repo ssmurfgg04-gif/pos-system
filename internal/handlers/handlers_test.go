@@ -18,6 +18,7 @@ import (
 
 	"posapp/internal/auth"
 	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/handlers"
 	"posapp/internal/models"
 	"posapp/internal/mpesa"
@@ -45,7 +46,7 @@ func wireTestEngine(t *testing.T, seed bool, registerUsers []string) (*gin.Engin
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
@@ -935,6 +936,44 @@ func TestCSVImportUpsert(t *testing.T) {
 	}
 	if list[0].(map[string]any)["priceCents"].(float64) != 60000 {
 		t.Fatalf("price not updated: %v", list[0].(map[string]any)["priceCents"])
+	}
+}
+
+// TestCSVImportRecordsOpeningStockQuickly: until v1.19.1 the opening stock of
+// each new product was written around the import's own transaction. It waited
+// out the 5 second lock timeout for every product, and was then lost.
+func TestCSVImportRecordsOpeningStockQuickly(t *testing.T) {
+	engine, db, _ := wireTestEngine(t, true, []string{"admin", "cashier", "designer"})
+	rotateFresh(t, engine, login(t, engine, "admin", "admin123"))
+	token := login(t, engine, "admin", rotatedPassword)
+	csv := "sku,barcode,name,category,price,cost,stock,track_stock,active\n"
+	for i := 1; i <= 20; i++ {
+		csv += fmt.Sprintf("QCK-%02d,,Quick %d,Dry goods,100,60,%d,true,true\n", i, i, i)
+	}
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("file", "products.csv")
+	fw.Write([]byte(csv))
+	mw.Close()
+	req := httptest.NewRequest("POST", "/api/v1/products/import", &buf)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	start := time.Now()
+	engine.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("import: %d %s", w.Code, w.Body.String())
+	}
+	if took := time.Since(start); took > 4*time.Second {
+		t.Fatalf("20 products took %s: something waits for the database lock", took)
+	}
+	var n, bad int
+	if err := db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(m.delta_milli <> p.stock_qty_milli OR m.balance_after_milli <> p.stock_qty_milli OR m.username <> 'admin'), 0)
+		FROM stock_movements m JOIN products p ON p.id = m.product_id WHERE p.sku LIKE 'QCK-%' AND m.kind = 'OPENING'`).Scan(&n, &bad); err != nil {
+		t.Fatal(err)
+	}
+	if n != 20 || bad != 0 {
+		t.Fatalf("opening stock records: %d (%d wrong), want 20 right ones", n, bad)
 	}
 }
 

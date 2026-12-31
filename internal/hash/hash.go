@@ -6,9 +6,14 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+var cost = bcrypt.DefaultCost
+
+// CheapForTests makes hashing fast and weak. Only internal/dbtest calls it.
+func CheapForTests() { cost = bcrypt.MinCost }
+
 // Password hashes a plaintext password or PIN.
 func Password(plain string) (string, error) {
-	h, err := bcrypt.GenerateFromPassword([]byte(plain), bcrypt.DefaultCost)
+	h, err := bcrypt.GenerateFromPassword([]byte(plain), cost)
 	return string(h), err
 }
 

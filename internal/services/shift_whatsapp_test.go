@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"posapp/internal/auth"
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/models"
 	"posapp/internal/printer"
 	"posapp/internal/settings"
@@ -19,7 +19,7 @@ import (
 
 func openV146Till(t *testing.T) *Service {
 	t.Helper()
-	db, err := database.Open("sqlite", t.TempDir()+"/till.db", "")
+	db, err := dbtest.Open(t.TempDir() + "/till.db")
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -33,7 +33,9 @@ func openV146Till(t *testing.T) *Service {
 	}
 	db.Exec(`INSERT INTO roles (name) VALUES ('Cashier')`)
 	db.Exec(`INSERT INTO users (username, full_name, role_id) SELECT 'cash1', 'Salma PC', id FROM roles WHERE name='Cashier'`)
-	return &Service{db: db, settings: st, appVersion: "v146-test", printer: printer.NewWorker(db, st)}
+	s := &Service{db: db, settings: st, appVersion: "v146-test", printer: printer.NewWorker(db, st)}
+	s.deviceID() // as New does: minted later, a stock change waits for its own lock
+	return s
 }
 
 func v146Principal(id int64) *auth.Principal {

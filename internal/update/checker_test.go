@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"posapp/internal/cloudmeta"
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/settings"
 )
 
@@ -86,7 +86,7 @@ func (f *otaFake) set(fn func(f *otaFake)) { f.mu.Lock(); fn(f); f.mu.Unlock() }
 
 func otaChecker(t *testing.T, f *otaFake) *Checker {
 	t.Helper()
-	db, err := database.Open("sqlite", filepath.Join(t.TempDir(), "s.db"), "")
+	db, err := dbtest.Open(filepath.Join(t.TempDir(), "s.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

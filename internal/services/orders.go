@@ -1917,12 +1917,12 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 	// Gift cards minted by this sale stop being shop liability the moment
 	// the sale is voided — an ACTIVE code redeemable after its sale
 	// vanished would mint store credit out of thin air.
+	var voidedCodes []string
 	if status == models.OrderPaid {
 		rowsGC, err := tx.Query(`SELECT code FROM gift_cards WHERE order_id = ? AND status = 'ACTIVE'`, orderID)
 		if err != nil {
 			return nil, err
 		}
-		var voidedCodes []string
 		for rowsGC.Next() {
 			var code string
 			if rowsGC.Scan(&code) == nil {
@@ -1935,8 +1935,6 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 				nowStamp(), orderID); err != nil {
 				return nil, err
 			}
-			s.Audit(p.ID, p.Username, "GIFT_CARDS_VOIDED", "order", fmt.Sprint(orderID),
-				fmt.Sprintf("%d code(s): %s", len(voidedCodes), truncStr(strings.Join(voidedCodes, ","), 160)))
 		}
 	}
 	// Tab void: reverse the ledger charge so a cancelled sale leaves no
@@ -2018,6 +2016,11 @@ func (s *Service) Void(orderID int64, reason string, p *auth.Principal) (*models
 		return nil, err
 	}
 	s.Audit(p.ID, p.Username, "ORDER_VOIDED", "order", fmt.Sprint(orderID), reason)
+	if len(voidedCodes) > 0 {
+		// After the commit: inside it, this waits 5 s for its own lock.
+		s.Audit(p.ID, p.Username, "GIFT_CARDS_VOIDED", "order", fmt.Sprint(orderID),
+			fmt.Sprintf("%d code(s): %s", len(voidedCodes), truncStr(strings.Join(voidedCodes, ","), 160)))
+	}
 	s.EmitVoid(orderID, reason)
 	order, err := s.GetOrder(orderID)
 	if err != nil {

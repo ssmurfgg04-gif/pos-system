@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/settings"
 )
 
 func newAllocTestService(t *testing.T) *Service {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -34,7 +34,9 @@ func newAllocTestService(t *testing.T) *Service {
 	if err != nil {
 		t.Fatalf("settings: %v", err)
 	}
-	return &Service{db: db, settings: st, appVersion: "test"}
+	s := &Service{db: db, settings: st, appVersion: "test"}
+	s.deviceID() // as New does: minted later, a stock change waits for its own lock
+	return s
 }
 
 // seedCashier + seedIngestedOrders stand in for what cross-device sync
