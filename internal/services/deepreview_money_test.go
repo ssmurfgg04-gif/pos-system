@@ -135,6 +135,12 @@ func TestMoneyVoidKillsGiftCards(t *testing.T) {
 	if voided != 1 {
 		t.Fatalf("voided codes = %d, want 1", voided)
 	}
+	// v1.19.1: the note in the audit log used to be lost (and cost 5 seconds).
+	var noted int64
+	f.s.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action = 'GIFT_CARDS_VOIDED'`).Scan(&noted)
+	if noted != 1 {
+		t.Fatalf("audit notes about the cancelled gift card = %d, want 1", noted)
+	}
 }
 
 // TestMoneyTabAlwaysAllowedAtomic — v1.5.0 policy: tab is available for

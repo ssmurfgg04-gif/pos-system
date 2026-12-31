@@ -18,7 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"posapp/internal/auth"
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/settings"
 )
 
@@ -496,7 +496,7 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 func newSyncTestService(t *testing.T) *Service {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -512,7 +512,9 @@ func newSyncTestService(t *testing.T) *Service {
 	// apply against it (the sync hardening layer counts only SUCCESSFUL
 	// applies, so fixture-less FK failures surface as dead letters).
 	db.Exec(`INSERT INTO categories (name, slug) VALUES ('General', 'general')`)
-	return &Service{db: db, settings: st, appVersion: "test"}
+	s := &Service{db: db, settings: st, appVersion: "test"}
+	s.deviceID() // as New does: minted later, a stock change waits for its own lock
+	return s
 }
 
 func TestCloudIdentityZeroConfig(t *testing.T) {

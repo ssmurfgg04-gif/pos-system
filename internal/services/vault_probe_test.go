@@ -22,7 +22,7 @@ import (
 
 	"posapp/internal/auth"
 	"posapp/internal/cloudmeta"
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/models"
 	"posapp/internal/printer"
 	"posapp/internal/settings"
@@ -341,7 +341,7 @@ func vaultLink(t *testing.T, url string) {
 func vaultProbeNewService(t *testing.T) *Service {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -354,6 +354,7 @@ func vaultProbeNewService(t *testing.T) *Service {
 		t.Fatalf("settings: %v", err)
 	}
 	s := &Service{db: db, settings: st, appVersion: "vault-probe-test", printer: printer.NewWorker(db, st)}
+	s.deviceID()
 	return s
 }
 

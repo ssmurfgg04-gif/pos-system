@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"posapp/internal/auth"
 	"posapp/internal/database"
 	"posapp/internal/models"
 	"posapp/internal/services"
@@ -241,7 +242,10 @@ func (h *H) ProductsImport(c *gin.Context) {
 			touchedIDs = append(touchedIDs, pid)
 			if r.stockMilli != 0 && r.track == 1 {
 				// Anchor the stock ledger at the imported quantity.
-				recordMovementNoTx(h.db(c), pid, r.stockMilli, "initial import")
+				if err := recordOpeningTx(tx, h.db(c), pid, r.stockMilli, "initial import", p); err != nil {
+					h.fail(c, 500, fmt.Sprintf("row %s: %v", r.name, err))
+					return
+				}
 			}
 		}
 		created++
@@ -415,14 +419,15 @@ func readCSV(r interface{ Read([]byte) (int, error) }, maxRows int) ([][]string,
 	return records, nil
 }
 
-// recordMovementNoTx appends one stock-movement row on an open handle
-// (used inside the CSV import transaction wrapper).
-func recordMovementNoTx(db *database.DB, productID, delta int64, note string) {
-	var bal int64
-	db.QueryRow(`SELECT stock_qty_milli FROM products WHERE id = ?`, productID).Scan(&bal)
-	db.Exec(db.Rebind(`INSERT INTO stock_movements
+// recordOpeningTx appends an imported product's opening stock to the stock
+// ledger, inside the import's own transaction. Written on another connection
+// it waited out the lock timeout for every product (until v1.19.1).
+func recordOpeningTx(tx *sql.Tx, db *database.DB, productID, milli int64, note string, p *auth.Principal) error {
+	_, err := tx.Exec(db.Rebind(`INSERT INTO stock_movements
                 (product_id, delta_milli, balance_after_milli, delta, balance_after, kind, reference, note, user_id, username, device_id, client_uuid)
-                VALUES (?, ?, ?, ?, ?, 'OPENING', '', ?, 0, '', '', '')`), productID, delta, bal, delta/1000, bal/1000, note)
+                VALUES (?, ?, ?, ?, ?, 'OPENING', '', ?, ?, ?, '', '')`),
+		productID, milli, milli, milli/1000, milli/1000, note, p.ID, p.Username)
+	return err
 }
 
 // formatQtyMilli renders a milli-unit quantity for CSV export: whole

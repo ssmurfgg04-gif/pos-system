@@ -18,7 +18,7 @@ import (
 	"sync"
 	"testing"
 
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/offsite"
 	"posapp/internal/settings"
 	"posapp/internal/tillfiles"
@@ -86,7 +86,7 @@ func newFakeBackupCloud(t *testing.T) *fakeBackupCloud {
 func offsiteTestStore(t *testing.T) (string, *settings.Store) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "on.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "on.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

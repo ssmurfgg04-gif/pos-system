@@ -25,6 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/handlers"
 	"posapp/internal/printer"
 	"posapp/internal/router"
@@ -41,7 +42,7 @@ func wireCloudEngine(t *testing.T, fakeURL string) (*gin.Engine, *database.DB, *
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

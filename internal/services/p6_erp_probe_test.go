@@ -25,7 +25,7 @@ import (
 	"testing"
 
 	"posapp/internal/auth"
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/models"
 	"posapp/internal/printer"
 	"posapp/internal/settings"
@@ -279,7 +279,7 @@ func TestP6ETimsBuyerPinOnCheckout(t *testing.T) {
 func p6NewService(t *testing.T) *Service {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
@@ -295,7 +295,9 @@ func p6NewService(t *testing.T) *Service {
 	// The sign-in test needs a FRESH user table (zero users), so roles are
 	// seeded without any users; tests that need a cashier create their own.
 	db.Exec(`INSERT INTO roles (name, description, is_system, permissions) VALUES ('Admin', 'test', 1, '[]')`)
-	return &Service{db: db, settings: st, appVersion: "test", printer: printer.NewWorker(db, st)}
+	s := &Service{db: db, settings: st, appVersion: "test", printer: printer.NewWorker(db, st)}
+	s.deviceID() // as New does: minted later, a stock change waits for its own lock
+	return s
 }
 
 // p6Cashier inserts a real user (orders.cashier_id FK) with the Admin role

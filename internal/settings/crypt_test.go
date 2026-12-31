@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"posapp/internal/database"
+	"posapp/internal/dbtest"
 )
 
 func testStore(t *testing.T) (*Store, *database.DB, string) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}

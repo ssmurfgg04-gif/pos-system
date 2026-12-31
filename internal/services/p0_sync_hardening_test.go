@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"posapp/internal/auth"
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/models"
 	"posapp/internal/printer"
 	"posapp/internal/settings"
@@ -28,7 +28,7 @@ type p0Fixture struct {
 
 func p0OpenTill(t *testing.T, dbPath string) *Service {
 	t.Helper()
-	db, err := database.Open("sqlite", dbPath, "")
+	db, err := dbtest.Open(dbPath)
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -45,7 +45,9 @@ func p0OpenTill(t *testing.T, dbPath string) *Service {
                 SELECT 'SKU-P0','P0', id, 500, 10000 FROM categories LIMIT 1`)
 	db.Exec(`INSERT INTO roles (name) VALUES ('Cashier')`)
 	db.Exec(`INSERT INTO users (username, role_id) SELECT 'cash1', id FROM roles LIMIT 1`)
-	return &Service{db: db, settings: st, appVersion: "p0-test", printer: printer.NewWorker(db, st)}
+	s := &Service{db: db, settings: st, appVersion: "p0-test", printer: printer.NewWorker(db, st)}
+	s.deviceID() // as New does: minted later, a stock change waits for its own lock
+	return s
 }
 
 // TestP0OfflineOrderJourney — the client's exact acceptance scenario:
