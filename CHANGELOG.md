@@ -3,8 +3,18 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
-## Unreleased
+## v1.19.1 - Importing products from a spreadsheet no longer hangs
 
+Tills on any earlier version update straight to this one. The online service
+needs no change, and nothing in a shop's data changes on updating.
+
+- **Import CSV is quick again.** Since v1.15, every new product with stock in
+  the file took 5 seconds: a list of 100 took over 8 minutes, and the till
+  could not save a sale meanwhile. The opening stock is now also in the
+  product's stock history; it used to be missing there. The stock counts
+  themselves were always right.
+- **Cancelling a sale that sold a gift card** took 5 seconds and left no note
+  about the cancelled card in the activity log. Both are fixed.
 - **Installers have a new home.** Tills and the website fetch them from
   LedgerPOS's own download folder instead of GitHub. Nothing changes on a
   till, and older versions update the same way.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/models"
 	"posapp/internal/settings"
 )
@@ -205,7 +206,7 @@ func (f *fakePrinter) target() string { return "tcp://" + f.ln.Addr().String() }
 // testShop is a migrated shop database with one paid cash sale.
 func testShop(t *testing.T) (*database.DB, *settings.Store, *models.Order) {
 	t.Helper()
-	db, err := database.Open("sqlite", filepath.Join(t.TempDir(), "shop.db"), "")
+	db, err := dbtest.Open(filepath.Join(t.TempDir(), "shop.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

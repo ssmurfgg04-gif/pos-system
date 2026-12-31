@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/offsite"
 	"posapp/internal/settings"
 )
@@ -21,7 +21,7 @@ import (
 // batch prune beyond keep, audit row written.
 func TestOffsiteUploadFlow(t *testing.T) {
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "up.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "up.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestOffsiteUploadFlow(t *testing.T) {
 // Disabled worker refuses with a configuration error (never silent).
 func TestOffsiteDisabledRefuses(t *testing.T) {
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "off.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "off.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,14 +11,14 @@ import (
 	"strings"
 	"testing"
 
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 	"posapp/internal/settings"
 )
 
 func newProviderTestService(t *testing.T) *Service {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := database.Open("sqlite", filepath.Join(dir, "test.db"), "")
+	db, err := dbtest.Open(filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

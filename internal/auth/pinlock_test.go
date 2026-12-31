@@ -4,13 +4,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"posapp/internal/database"
+	"posapp/internal/dbtest"
 )
 
 // L3: when the lockout state cannot be read or written, PIN checks fail
 // closed (report locked) instead of allowing unlimited guesses.
 func TestPINLockoutFailsClosedOnDBError(t *testing.T) {
-	db, err := database.Open("sqlite", filepath.Join(t.TempDir(), "a.db"), "")
+	db, err := dbtest.Open(filepath.Join(t.TempDir(), "a.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
