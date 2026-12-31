@@ -157,6 +157,26 @@ re-clone** (old clones reference dead objects and will push stale
 history back if not careful). The gitignore covers `posapp`,
 `rsrc_windows_*.syso`, `frontend/dist` — keep it that way.
 
+## GitHub's free allowance
+
+In a private repository every check costs from the account's allowance,
+which all its private repositories share: on GitHub Free $12 of machine time a
+month, about 2,000 minutes on Linux ($0.006 each; Windows $0.010), and 500 MB
+of stored run files. Each job is rounded up to a whole minute. With no payment
+method GitHub refuses new jobs once it is used up, until the next billing month.
+In a public repository all of this is free.
+
+What keeps the use down:
+
+- A merge that holds exactly what its pull request passed with isn't tested
+  again on main (`.github/already-tested.sh`).
+- A pull request opens every screen once. The look-over in every size, with
+  pictures, runs by hand (E2E audit workflow) or on an `e2e/` branch.
+- Go tests share one ready-made database (`internal/dbtest`).
+- Windows printing, the cloud checks and the Android build run only when
+  something they cover changes, or by hand.
+- Pushing a branch many times costs a full round each time: finish first.
+
 ## Netlify
 
 The free plan has 300 credits a month and a production deploy uses about 15,

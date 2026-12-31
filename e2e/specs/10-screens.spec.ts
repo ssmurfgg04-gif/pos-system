@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -70,8 +70,31 @@ async function measure(page: import('@playwright/test').Page, phone: boolean) {
   }, phone)
 }
 
+// Every pull request: each screen opens for the owner, on a computer and on a
+// phone, without a script error or an empty page.
+test('every screen opens', async ({ page }) => {
+  test.setTimeout(180_000)
+  await signIn(page, 'admin')
+  const broken: string[] = []
+  let at = ''
+  page.on('pageerror', (e) => broken.push(`${at}: ${String(e).slice(0, 200)}`))
+  for (const vp of [VIEWPORTS[0], VIEWPORTS[3]]) {
+    await page.setViewportSize({ width: vp.width, height: vp.height })
+    for (const r of ROUTES) {
+      at = `${vp.name} ${r}`
+      await page.goto(r)
+      await page.waitForLoadState('networkidle').catch(() => undefined)
+      if (new URL(page.url()).pathname !== r) broken.push(`${at}: went to ${page.url()}`)
+      if ((await page.locator('main').first().innerText().catch(() => '')).trim().length < 10) broken.push(`${at}: empty`)
+    }
+  }
+  expect(broken).toEqual([])
+})
+
+// The full look-over, for a person to read (AUDIT=1, see e2e.yml).
 for (const role of ['admin', 'cashier'] as Role[]) {
   test(`screens as ${role}`, async ({ page }) => {
+    test.skip(!process.env.AUDIT, 'only when asked for')
     test.setTimeout(900_000)
     await signIn(page, role)
     const rows: any[] = []
