@@ -1,0 +1,5 @@
+{"label":"firstrun","errs":["http 422 POST /api/v1/team-sync/register-business","console: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"]}
+{"label":"offline","errs":["console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED","console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED","console: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"]}
+{"label":"v117-settings","errs":["http 400 PUT /api/v1/settings","console: Failed to load resource: the server responded with a status of 400 (Bad Request)"]}
+{"label":"reminders","errs":["http 400 POST /api/v1/debt-reminders/preview","console: Failed to load resource: the server responded with a status of 400 (Bad Request)","http 409 POST /api/v1/customers/4/reminder","console: Failed to load resource: the server responded with a status of 409 (Conflict)"]}
+{"label":"invoice-photo","errs":["http 409 POST /api/v1/stock-invoices","console: Failed to load resource: the server responded with a status of 409 (Conflict)"]}
