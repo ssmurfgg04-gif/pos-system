@@ -5,20 +5,25 @@
 #   /             the download landing page — Big-7 value props, one
 #                 primary CTA that auto-detects the visitor's OS
 #   /downloads/   checksums.txt + manifest.json (small text); the
-#                 installer binaries live only on GitHub Releases and
-#                 the landing page links straight at them
+#                 installers live in LedgerPOS's download folder
+#                 (scripts/host_installers.py) and the pages link there
 #   /demo/        the full POS as an in-browser demo (mock M-Pesa,
 #                 seeded Nairobi print shop; log in with
 #                 admin/admin123, cashier/cashier123, designer/designer123)
 #
 # The build is deterministic and offline-safe: everything it needs
-# lives in this repository — no downloads from GitHub or any registry
+# lives in this repository — no downloads from anywhere
 # beyond npm ci itself.
 
 [build]
   base = "frontend"
   command = "python3 ../scripts/netlify_build.py"
   publish = "dist"
+  # Build only when something the site is made from changed. Without this,
+  # Netlify looks at frontend/ alone and drops a new installer version or a
+  # changed page. Runs in frontend/; an error, or no
+  # earlier build to compare with, counts as "build it".
+  ignore = "[ -n \"$CACHED_COMMIT_REF\" ] && [ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../scripts ../downloads ../netlify.toml ../LICENSE ../THIRD-PARTY-NOTICES.md ../.github/release-cloud.env"
 
 [build.environment]
   # Aligned with CI's test + deploy jobs (node 24 is where the vitest
