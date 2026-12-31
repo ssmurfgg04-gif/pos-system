@@ -83,9 +83,10 @@ that is there can't be replaced.
 
 A private repo on GitHub's free plan gets 2,000 build minutes a month
 (Windows minutes count double) and 500 MB of stored build files. When the
-minutes run out, checks and releases stop until the 1st. That is why Windows
-printing runs on pull requests only, the Android build on tags or by hand, and
-browser-test files are kept only when a test fails.
+minutes run out, checks and releases stop until the 1st. December 2026 used
+about 1,980. So Windows printing is tested only when printing code changes, the
+Android build runs on tags or by hand, documentation-only pull requests run no
+tests, and browser-test files are kept only when a test fails.
 
 ### OTA signing key
 
