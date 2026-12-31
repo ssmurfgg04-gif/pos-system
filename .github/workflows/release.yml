@@ -65,7 +65,7 @@ jobs:
         with:
           fetch-depth: 0 # release notes need history since the previous tag
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod # honours the toolchain line (patched Go)
 

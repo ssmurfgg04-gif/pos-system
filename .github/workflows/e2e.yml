@@ -37,7 +37,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
@@ -78,6 +78,11 @@ jobs:
 
       - name: Run E2E + audit
         working-directory: e2e
+        # A pull request opens every screen once. The full look-over (every
+        # size, accessibility, pictures) checks nothing by itself, it is for a
+        # person to read: run this workflow by hand, or push to e2e/ or release/.
+        env:
+          AUDIT: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: npx playwright test
 
       - name: Collect

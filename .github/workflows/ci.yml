@@ -58,6 +58,10 @@ jobs:
   tests:
     name: go vet + go test + vitest
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
 
     services:
       postgres:
@@ -76,11 +80,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      # A merge whose files are exactly what its pull request already passed
+      # with needs no second run (a private repository pays by the minute).
+      # Anything else, or any doubt, runs the tests.
+      - name: Already tested?
+        id: same
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/already-tested.sh "go vet + go test + vitest"
+
+      - uses: actions/setup-go@v6
+        if: steps.same.outputs.passed != 'true'
         with:
           go-version-file: go.mod # honours the toolchain line (patched Go)
 
       - uses: actions/setup-node@v4
+        if: steps.same.outputs.passed != 'true'
         with:
           # 24 matches the dev environment where the vitest suite is green
           # (jsdom+undici break on the runner's older 20.x image).
@@ -89,14 +105,17 @@ jobs:
       # main.go embeds all:frontend/dist — a placeholder keeps vet/test
       # compiling without a full frontend build (the deploy job builds it).
       - name: Placeholder embed dir
+        if: steps.same.outputs.passed != 'true'
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
 
       - name: go vet
+        if: steps.same.outputs.passed != 'true'
         run: |
           go vet ./...
           GOOS=windows go vet ./internal/printer/ ./internal/handlers/ .
 
       - name: go test (sqlite default)
+        if: steps.same.outputs.passed != 'true'
         run: go test ./... -count=1 -timeout 40m
 
       # The Postgres DDL is a hand-maintained copy of the sqlite schema —
@@ -105,18 +124,22 @@ jobs:
       # skips locally when POSTGRES_TEST_DSN is unset. TestPostgresEndToEnd
       # then signs in, checks out and completes a payment on Postgres.
       - name: go test (postgres dialect)
+        if: steps.same.outputs.passed != 'true'
         env:
           POSTGRES_TEST_DSN: postgres://postgres:postgres@localhost:5432/ledgerpos_test?sslmode=disable
         run: go test ./internal/database/ ./internal/services/ -run 'TestPostgres' -count=1 -v
 
 
       - name: govulncheck (reachable vulnerabilities)
+        if: steps.same.outputs.passed != 'true'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
 
       - name: website pages (wording, links, titles)
+        if: steps.same.outputs.passed != 'true'
         run: python3 scripts/site_pages.py
 
       - name: frontend tests
+        if: steps.same.outputs.passed != 'true'
         working-directory: frontend
         run: |
           npm ci

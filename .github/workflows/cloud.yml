@@ -7,6 +7,7 @@ name: Cloud checks
 
 on:
   push:
+    branches: [main] # a branch is checked by its pull request
     paths: ["db/**", "supabase/**", ".github/workflows/cloud.yml"]
   pull_request:
     paths: ["db/**", "supabase/**", ".github/workflows/cloud.yml"]
@@ -16,7 +17,9 @@ permissions:
   contents: read
 
 jobs:
-  sql:
+  # One job: each job is charged a whole minute, however short.
+  cloud:
+    name: sql and functions
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -40,11 +43,6 @@ jobs:
           git diff --exit-code -- db/bootstrap/10-functions.sql db/deploy-v1180-rollback.sql
       - name: Cloud tests, rollback and re-apply
         run: bash db/test/run.sh
-
-  functions:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
