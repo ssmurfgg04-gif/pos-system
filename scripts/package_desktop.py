@@ -40,7 +40,6 @@ SITE = os.path.join(ROOT, "build", "netlify-site")
 DOWNLOAD = (os.environ.get("LEDGERPOS_DOWNLOAD_DIR")
             or ("/home/z/my-project/download" if os.path.isdir("/home/z/my-project/download")
                 else os.path.join(ROOT, "build")))
-RELEASES_PAGE = "https://github.com/ssmurfgg04-gif/pos-system/releases"
 
 VERSION = sys.argv[1] if len(sys.argv) > 1 else "1.0.0"
 
@@ -284,7 +283,7 @@ def main():
         "ledgerpos-macos-apple-silicon.zip": os.path.join(dl, "ledgerpos-macos-apple-silicon.zip"),
         "ledgerpos-macos-intel.zip": os.path.join(dl, "ledgerpos-macos-intel.zip"),
         "ledgerpos-linux-x64.tar.xz": tar_dest}.items()}
-    site_pages.render_site(SITE, VERSION, sizes, f"{RELEASES_PAGE}/download/v{VERSION}", RELEASES_PAGE)
+    site_pages.render_site(SITE, VERSION, sizes)
     import netlify_build
     netlify_build.DIST = SITE
     netlify_build.render_portal()

@@ -3,6 +3,12 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## Unreleased
+
+- **Installers have a new home.** Tills and the website fetch them from
+  LedgerPOS's own download folder instead of GitHub. Nothing changes on a
+  till, and older versions update the same way.
+
 ## v1.19.0 - Sizes and colours, reminders to customers who owe, stock from an invoice photo, and a real website
 
 Tills on any earlier version update straight to this one. The online service
