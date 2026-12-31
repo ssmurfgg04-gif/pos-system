@@ -163,6 +163,9 @@ The free plan has 300 credits a month and a production deploy uses about 15,
 so put `[skip netlify]` in a merge that doesn't change the website.
 `netlify.toml` also skips commits that touch nothing the site is made from.
 
+The repository is private. On the free plan Netlify then builds only commits
+by a member of the Netlify team, so merge pull requests as the owner.
+
 Build: base `frontend`, command `python3 ../scripts/netlify_build.py`,
 publish `dist`, `NODE_VERSION=24` (aligned with CI). The deploy job in
 CI also VERIFIES the live site serves this commit's checksums.txt — a
