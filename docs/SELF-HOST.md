@@ -1,7 +1,7 @@
 # Running LedgerPOS from source, or on your own server
 
-For developers and shops with their own IT person. Shop owners should use
-the [installers](https://github.com/ssmurfgg04-gif/pos-system/releases/latest)
+For LedgerPOS developers. The code is private. Shop owners should use
+the [installers](https://creativeconceptspos.netlify.app/#download)
 and the [setup steps](GET-STARTED.md) instead.
 
 Building and running from source is in the [README](../README.md#run-it-from-source).
