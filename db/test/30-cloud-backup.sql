@@ -48,7 +48,17 @@ begin
   begin perform snapshots.cloud_fetch('../till-backups/x'); exception when others then refused := true; end;
   perform pg_temp.must(refused, 'only backup file names can be asked for');
 
-  -- lose everything, then put it back from the fetched copy
+  -- lose everything, then put it back from the fetched copy, as the kind of
+  -- user Supabase gives: it owns the tables but is not a superuser
+  if not exists (select 1 from pg_roles where rolname = 'shop_owner') then create role shop_owner nologin; end if;
+  grant usage, create on schema public, snapshots to shop_owner;
+  grant execute on all functions in schema snapshots to shop_owner;
+  for fn in select format('alter %s %s owner to shop_owner', case relkind when 'S' then 'sequence' else 'table' end, oid::regclass)
+      from pg_class c where relnamespace in ('public'::regnamespace, 'snapshots'::regnamespace) and relkind in ('r', 'S')
+        and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype in ('i', 'a') and relkind = 'S') loop
+    execute fn;
+  end loop;
+  perform set_config('role', 'shop_owner', true);
   before := snapshots.all_tables();
   select sum(jsonb_array_length(value)) into n from jsonb_each(before);
   execute (select 'truncate ' || string_agg(oid::regclass::text, ', ') || ' restart identity cascade' from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r');
@@ -63,7 +73,9 @@ begin
     'every row is back exactly as it was');
   select sum(put_back) into n2 from snapshots.restore_missing((select data from snapshots.fetched));
   perform pg_temp.must(n2 = 0, 'restoring twice adds nothing');
-  perform pg_temp.must(current_setting('session_replication_role') = 'origin', 'triggers are on again');
+  perform set_config('role', 'none', true);
+  perform pg_temp.must((select count(*) > 0 and bool_and(tgenabled = 'O') from pg_trigger t join pg_class c on c.oid = tgrelid
+    where relnamespace = 'public'::regnamespace and not tgisinternal), 'the tables'' own triggers are on again');
   insert into public.webhook_log default values returning id into n;
   perform pg_temp.must(n > coalesce((select max((x->>'id')::bigint) from jsonb_array_elements(before->'webhook_log') x), 0), 'numbering carries on');
 

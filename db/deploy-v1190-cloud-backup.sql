@@ -226,23 +226,33 @@ $$;
 create or replace function snapshots.restore_missing(p_doc jsonb, p_table text default null)
 returns table (table_name text, in_copy bigint, put_back bigint)
 language plpgsql set search_path to 'public' as $$
-declare t text; cols text; n bigint; s record; was text := current_setting('session_replication_role');
+declare t text; todo text[]; cols text; n bigint; s record; guarded boolean;
 begin
   if p_doc is null then raise exception 'there is no copy to restore from'; end if;
   if p_table is not null and not p_doc ? p_table then raise exception 'the copy has no table %', p_table; end if;
-  -- no triggers and no order-of-tables problem while rows go in
-  perform set_config('session_replication_role', 'replica', true);
-  for t in select k from jsonb_object_keys(p_doc) k where p_table is null or k = p_table order by k loop
+  select array_agg(k order by k) into todo from jsonb_object_keys(p_doc) k where p_table is null or k = p_table;
+  while cardinality(todo) > 0 loop
+    -- next: a table that doesn't point at another one still waiting (shops
+    -- before their payment settings, and so on)
+    select x into t from unnest(todo) x order by exists (
+        select 1 from pg_constraint c where c.contype = 'f' and c.confrelid <> c.conrelid
+           and c.conrelid = to_regclass(format('public.%I', x))
+           and c.confrelid in (select to_regclass(format('public.%I', y)) from unnest(todo) y)), x limit 1;
+    todo := array_remove(todo, t);
     table_name := t; in_copy := jsonb_array_length(p_doc->t); put_back := 0;
     if in_copy > 0 and to_regclass(format('public.%I', t)) is not null then
       -- columns added after the copy was made keep their defaults
       select string_agg(quote_ident(attname), ', ' order by attnum) into cols from pg_attribute
         where attrelid = to_regclass(format('public.%I', t)) and attnum > 0 and not attisdropped
           and attgenerated = '' and p_doc->t->0 ? attname;
+      -- rows go back exactly as they were, so the table's own triggers rest
+      guarded := exists (select 1 from pg_trigger where tgrelid = to_regclass(format('public.%I', t)) and not tgisinternal and tgenabled <> 'D');
+      if guarded then execute format('alter table public.%I disable trigger user', t); end if;
       execute format('insert into public.%I (%s) overriding system value
                         select %s from jsonb_populate_recordset(null::public.%I, $1) on conflict do nothing',
                      t, cols, cols, t) using p_doc->t;
       get diagnostics put_back = row_count;
+      if guarded then execute format('alter table public.%I enable trigger user', t); end if;
       -- numbering carries on after the highest number put back
       for s in select a.attname, coalesce(pg_get_serial_sequence(format('public.%I', t), a.attname),
                    -- a plain "default nextval(...)" the column does not own
@@ -255,14 +265,13 @@ begin
         if s.seq is not null then
           execute format('select max(%I)::bigint from public.%I', s.attname, t) into n;
           if n is not null then
-            execute format('select setval(%L, greatest(%s, (select last_value from %s)))', s.seq, n, s.seq);
+            execute format('select setval(%1$L, %2$s) from %1$s where last_value < %2$s or (last_value = %2$s and not is_called)', s.seq, n);
           end if;
         end if;
       end loop;
     end if;
     return next;
   end loop;
-  perform set_config('session_replication_role', was, true);
 end $$;
 
 -- ------------------------------------------------------- who may call what
