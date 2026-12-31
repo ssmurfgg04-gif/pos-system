@@ -165,6 +165,7 @@ so put `[skip netlify]` in a merge that doesn't change the website.
 
 The repository is private. On the free plan Netlify then builds only commits
 by a member of the Netlify team, so merge pull requests as the owner.
+`/downloads/build.txt` on the live site names the commit it was built from.
 
 Build: base `frontend`, command `python3 ../scripts/netlify_build.py`,
 publish `dist`, `NODE_VERSION=24` (aligned with CI). The deploy job in

@@ -222,6 +222,11 @@ def render_join() -> None:
 def copy_assets() -> None:
     dl = os.path.join(DIST, "downloads")
     os.makedirs(dl, exist_ok=True)
+    # Which commit the live site was built from, so a deploy can be checked.
+    commit = os.environ.get("COMMIT_REF") or subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(dl, "build.txt"), "w", encoding="utf-8") as f:
+        f.write(f"{VERSION} {commit[:12] or 'unknown'}\n")
     for name in ("checksums.txt", "manifest.json"):
         shutil.copy2(os.path.join(DL_SRC, name), os.path.join(dl, name))
     for icon in ICONS:
