@@ -47,6 +47,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # proves this run to the release-files server function
 
 concurrency:
   group: ledgerpos-release
@@ -137,28 +138,11 @@ jobs:
         run: python3 scripts/package_desktop.py "${{ steps.meta.outputs.version }}"
 
       - name: Build OTA manifest assets JSON (the exact app_config bytes)
+        # The addresses are LedgerPOS's own download folder: the code is
+        # private, so files on its GitHub releases need a sign-in.
         run: |
-          python3 - <<'EOF'
-          import hashlib, json, os
-          dl = "build/netlify-site/downloads"
-          tag = "${{ steps.meta.outputs.tag }}"
-          assets = ("ledgerpos-setup-windows-x64.exe",
-                    "ledgerpos-macos-apple-silicon.zip",
-                    "ledgerpos-macos-intel.zip",
-                    "ledgerpos-linux-x64.tar.xz")
-          out = []
-          for name in assets:
-              h = hashlib.sha256()
-              with open(os.path.join(dl, name), "rb") as f:
-                  for chunk in iter(lambda: f.read(1 << 20), b""):
-                      h.update(chunk)
-              out.append({"name": name,
-                          "url": f"https://github.com/${{ env.REPO_SLUG }}/releases/download/{tag}/{name}",
-                          "sha256": h.hexdigest()})
-          with open("build/ota-assets.json", "w") as f:
-              f.write(json.dumps(out) + "\n")
-          print(open("build/ota-assets.json").read())
-          EOF
+          python3 scripts/host_installers.py manifest "${{ steps.meta.outputs.version }}" \
+            build/netlify-site/downloads build/ota-assets.json
 
       - name: Sign the OTA manifest (repo secret OTA_SIGNING_KEY)
         env:
@@ -194,30 +178,8 @@ jobs:
 
       - name: Verify signature + hashes independently (never trust the signer alone)
         run: |
-          python3 - <<'EOF'
-          import base64, hashlib, json, os, re
-          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
-          pub_b64 = re.search(r'embeddedSigningPubKey = "([^"]+)"',
-                              open("internal/update/signing.go").read()).group(1)
-          pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64))
-          tag = "${{ steps.meta.outputs.tag }}".encode()
-          assets = open("build/ota-assets.json", "rb").read().rstrip(b"\n")
-          sig = base64.b64decode(open("build/ota-manifest.sig", "rb").read().strip())
-          payload = b"update_manifest_v1\n" + tag + b"\n" + assets
-          pub.verify(sig, payload)
-          print("ed25519 signature over the manifest: VALID")
-
-          for a in json.loads(assets):
-              name = a["name"]
-              path = os.path.join("build/netlify-site/downloads", name)
-              h = hashlib.sha256()
-              with open(path, "rb") as f:
-                  for chunk in iter(lambda: f.read(1 << 20), b""):
-                      h.update(chunk)
-              assert h.hexdigest() == a["sha256"], f"sha mismatch for {name}"
-          print("all asset sha256 verified against the built files")
-          EOF
+          python3 .github/check_notice.py "${{ steps.meta.outputs.tag }}" build/ota-assets.json \
+            build/ota-manifest.sig build/netlify-site/downloads
 
       - name: Generate release notes
         if: steps.meta.outputs.publish == 'true'
@@ -249,6 +211,14 @@ jobs:
             echo "- **Integrity:** SHA-256 of every package in \`checksums.txt\` and \`downloads/manifest.json\`."
             echo "- **Updates:** tills check the signed cloud manifest (ed25519) and can install or undo from Settings → System."
           } > build/release-notes.md
+
+      - name: Put the installers in the public download folder
+        if: steps.meta.outputs.publish == 'true' && !contains(steps.meta.outputs.tag, '-')
+        # Uploads, then downloads each file again without any sign-in and
+        # compares it, so a release tills can't fetch never gets published.
+        run: |
+          python3 scripts/host_installers.py upload "${{ steps.meta.outputs.version }}" build/netlify-site/downloads
+          python3 scripts/host_installers.py tidy
 
       - name: Publish GitHub Release + OTA artifacts
         if: steps.meta.outputs.publish == 'true'
@@ -282,6 +252,7 @@ jobs:
         if: steps.meta.outputs.publish == 'true' && !contains(steps.meta.outputs.tag, '-')
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          JOB_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
@@ -308,15 +279,22 @@ jobs:
               for e in entries:
                   f.write(f"{e['sha256']}  {e['name']}\n")
           EOF
-          git config user.name "ledgerpos-release-bot"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # As the repository's owner: Netlify can refuse to build a private
+          # repository's commit when it doesn't know who made it.
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
           git add downloads/manifest.json downloads/checksums.txt
           git commit -m "release: sync download manifest for $TAG"
-          if [ -z "${RELEASES_TOKEN:-}" ]; then
-            echo "::error::RELEASES_TOKEN repo secret is missing — the manifest sync commit would not trigger CI (GITHUB_TOKEN pushes never do) and the download site would go stale. Set it to a PAT with contents:write on this repo."
-            exit 1
+          git fetch --no-tags origin main
+          git rebase origin/main # main may have moved while this built
+          repo="github.com/${{ env.REPO_SLUG }}.git"
+          # RELEASES_TOKEN also starts CI on this commit. Without it (or if it
+          # can't reach a private repository) the job's own token still puts
+          # the commit on main, and Netlify builds the site from there.
+          if [ -z "${RELEASES_TOKEN:-}" ] || ! git push "https://x-access-token:${RELEASES_TOKEN}@$repo" HEAD:main; then
+            echo "::warning::RELEASES_TOKEN is missing or was refused; pushing with the job's own token. CI does not run on this commit."
+            git push "https://x-access-token:${JOB_TOKEN}@$repo" HEAD:main
           fi
-          git push "https://x-access-token:${RELEASES_TOKEN}@github.com/${{ env.REPO_SLUG }}.git" HEAD:main
 
       - name: Deploy the download site (same build path as CI)
         # The manifest-sync push above does not always trigger CI (GitHub

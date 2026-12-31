@@ -14,9 +14,9 @@
 name: android
 
 on:
+  # Not on every push to main: a private repository has a monthly limit on
+  # build minutes and stored files. Run it by hand to try a change.
   push:
-    branches: [main]
-    paths: ["frontend/**", "**.go", "go.mod", "go.sum", "scripts/android-build-till.sh", ".github/workflows/android.yml"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -118,12 +118,14 @@ jobs:
           echo "file=ledgerpos-android-${VER}.apk" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # stored files are limited; the build still counts
         with:
           name: ledgerpos-android-apk
           path: ${{ steps.art.outputs.file }}
+          retention-days: 3
 
       - name: Attach to the matching v* release (tagged builds only)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: gh release upload "${GITHUB_REF_NAME}" "${{ steps.art.outputs.file }}" --clobber

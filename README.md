@@ -6,7 +6,7 @@ selling when the internet is down. It runs on Windows, Mac and Linux.
 
 ![The LedgerPOS sell screen: products on the left, and a sale paid part by M-Pesa and part by cash on the right](scripts/assets/site/static/img/till.webp)
 
-**[Download the latest version](https://github.com/ssmurfgg04-gif/pos-system/releases/latest)**
+**[Download the latest version](https://creativeconceptspos.netlify.app/#download)**
 or read [how to set up your shop in seven steps](docs/GET-STARTED.md).
 
 ## Who it is for
@@ -26,7 +26,7 @@ restaurants, and it doesn't take card payments.
 - **Stock:** barcodes, buying prices, low stock, expiry dates, stock counts,
   suppliers, and goods sold by kilo, litre, metre or pack.
 - **Sizes and colours:** clothes and shoes as one product, with its own stock,
-  barcode and price for every size and colour. Coming in the next version.
+  barcode and price for every size and colour.
 - **Customers who owe:** pay later up to a limit, who owes and for how long,
   statements, lay-by and loyalty points.
 - **Cash drawer:** open and close the day, count notes and coins, see short
@@ -61,8 +61,9 @@ SQLite (PostgreSQL also works).
 
 ### Run your own cloud
 
-A copy built from source works offline on one till. To share between your own
-tills, set up your own Supabase project with
+A copy built from source works offline on one till, so test copies can never
+touch the shops' live service. To test sharing, set up a separate Supabase
+project with
 [db/bootstrap/README.md](db/bootstrap/README.md), then start LedgerPOS with
 `LEDGERPOS_CLOUD_URL` and `LEDGERPOS_CLOUD_ANON_KEY`. The official installers
 use the LedgerPOS online service; copies built from source can't.
@@ -75,21 +76,20 @@ use the LedgerPOS online service; copies built from source can't.
 | Cashiers | [Cashier's guide](docs/GUIDE-CASHIER.md) |
 | Developers | [Servers, settings and builds](docs/SELF-HOST.md), [developer guide](docs/DEVELOPER.md), [architecture](docs/ARCHITECTURE.md), [add-ons](docs/ADDONS.md) |
 
-What changed in each version is in the [changelog](CHANGELOG.md). Found a
-problem? [Open an issue](https://github.com/ssmurfgg04-gif/pos-system/issues).
+What changed in each version is in the [changelog](CHANGELOG.md).
 
-## Licence
+## Who can use this code
 
-[PolyForm Shield 1.0.0](LICENSE). The source is public, but this is a
-source-available licence, not an open-source one.
+This repository is private. It is for LedgerPOS's own work and isn't meant to
+be shared or copied.
 
-- **You may** run LedgerPOS in your own shop or business, host it yourself,
-  change it, and share copies along with the licence.
-- **You may not** use it to provide a product or service that competes with
-  LedgerPOS, such as a rebranded till for other shops or a hosted POS,
-  whether you charge for it or not.
+The installers are public, and shops use them under
+[PolyForm Shield 1.0.0](LICENSE), which also comes with the
+[website](https://creativeconceptspos.netlify.app/licence.txt). In short, a
+shop may run LedgerPOS in its own business, and nobody may use it to offer a
+competing product or service. The text in [LICENSE](LICENSE) is what counts.
 
-This is a summary; the text in [LICENSE](LICENSE) is what counts. Everything
-published before this change, up to and including v1.18.0, was under the MIT
-licence and stays under it. Parts written by others keep their own licences,
-listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Everything published up to and including v1.18.0 was public under the MIT
+licence, and copies people took then stay under it. Parts written by others
+keep their own licences, listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -8,7 +8,7 @@ page inside the app say the same.
 M-Pesa till or paybill number, and your KRA PIN if you want it on receipts.
 
 1. **Download and open it.** Get the file for your computer from the
-   [latest release](https://github.com/ssmurfgg04-gif/pos-system/releases/latest).
+   [LedgerPOS website](https://creativeconceptspos.netlify.app/#download).
    On Windows, press **More info**, then **Run anyway** if it says it doesn't
    know the app. On a Mac, right-click the app and press **Open** the first
    time.

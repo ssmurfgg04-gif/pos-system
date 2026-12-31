@@ -19,7 +19,7 @@ is the download/demo site, **Netlify deploys when the repo's NETLIFY_* secrets a
 pushed to GitHub main, no secrets needed** (push = deploy; oversized
 artifacts in a commit are the classic way deploys silently fail, keep
 installers out of any push unless they belong there, see the downloads/
-note in README).
+note in docs/DEPLOYMENT.md).
 
 ## The three data planes (do not mix them)
 
@@ -77,7 +77,8 @@ note in README).
    `MAKENSIS` env overrides discovery).
 4. Commit + push main → Netlify auto-deploys (verify the deploy goes READY
    and downloads/ serve the new checksums, content-length check).
-5. GitHub Release with the 4 installers + checksums.txt.
+5. Run the "Tag a release" workflow: it builds, signs, uploads the installers
+   to the public download folder and makes the GitHub release.
 6. **Cloud push**: apply `db/cloud_schema_vNNN.sql` via the Supabase
    Management API (the sbp_ key the owner provides, treat as ephemeral,
    never commit). Then publish the OTA manifest row in app_config

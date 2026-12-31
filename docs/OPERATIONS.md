@@ -46,7 +46,7 @@ WITH its key makes its own offsite backups unreadable.
 
 ## Restore (single till lost / disk replaced)
 
-1. Install the app on the replacement (GitHub Releases; see DEPLOYMENT).
+1. Install the app on the replacement (from the website; see DEPLOYMENT).
 2. Either sign in and let the cloud sync rebuild products/customers, or
    restore a snapshot: `ledgerpos restore-backup <file>` (CLI subcommand,
    documented in `main.go` usage) pointing at the newest offsite/local

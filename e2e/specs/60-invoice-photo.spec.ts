@@ -230,10 +230,13 @@ test('a bad photo is explained, and typing still works on a phone', async ({ pag
     await page.getByTestId('invoice-camera').setInputFiles({ name: 'blank.jpg', mimeType: 'image/jpeg', buffer })
     await shot(page, 'invoice-phone-1-photo')
     await page.getByRole('button', { name: 'Read the invoice' }).click()
-    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('No items could be read', { timeout: 60_000 })
+    // In the window only: a receipt from an earlier test can fail to print at
+    // any moment, and the shop's own bar about that is an alert too.
+    const said = page.getByRole('dialog').getByRole('alert')
+    await expect(said).toContainText('No items could be read', { timeout: 60_000 })
     expect(tried).toBe(1)
     await page.getByTestId('invoice-file').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') })
-    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('could not be opened')
+    await expect(said).toContainText('could not be opened')
   })
   await step(page, flow, 'items typed by hand are added the same way', async () => {
     await page.getByRole('button', { name: 'Type it in instead' }).click()

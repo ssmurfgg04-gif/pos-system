@@ -1,0 +1,56 @@
+# Puts an already published release's installers in the public download
+# folder and signs an update notice that points there. Used once for the
+# versions released before the code went private, and again whenever tills
+# have to be offered an older version than the folder still holds.
+#
+# The files must match the notice that was signed when the release was built,
+# so nothing new can be slipped in. Results are added to the GitHub release:
+# ota-assets-hosted.json and ota-manifest-hosted.sig.
+name: Re-host a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version, without the v (e.g. 1.19.0)"
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: ledgerpos-release
+  cancel-in-progress: false
+
+jobs:
+  rehost:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fetch the release and check it against its own signed notice
+        run: |
+          set -euo pipefail
+          printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::version must look like 1.19.0"; exit 1; }
+          mkdir -p build/rel
+          gh release download "v$VERSION" --dir build/rel --pattern 'ledgerpos-*' --pattern ota-assets.json --pattern ota-manifest.sig
+          python3 .github/check_notice.py "v$VERSION" build/rel/ota-assets.json build/rel/ota-manifest.sig build/rel
+      - name: Upload, then download again without a sign-in
+        run: python3 scripts/host_installers.py upload "$VERSION" build/rel
+      - name: Write and sign the notice with the new addresses
+        env:
+          LEDGERPOS_UPDATE_PRIV_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/host_installers.py manifest "$VERSION" build/rel build/ota-assets-hosted.json
+          go run scripts/sign_manifest.go signfile "v$VERSION" build/ota-assets-hosted.json > build/ota-manifest-hosted.sig
+          python3 .github/check_notice.py "v$VERSION" build/ota-assets-hosted.json build/ota-manifest-hosted.sig build/rel
+      - name: Keep the notice with the release
+        run: gh release upload "v$VERSION" build/ota-assets-hosted.json build/ota-manifest-hosted.sig --clobber

@@ -8,8 +8,12 @@ this file records what each release means for the shop.
 - **Nightly copies of the online service, with nothing to set up.** The
   shared data is locked and kept for 30 nights in private storage, and each
   copy is opened and checked before it counts. It replaces a GitHub job that
-  needed two secrets and would have kept the copies on a public page.
+  needed two secrets and would have kept the copies outside Supabase, open to
+  anyone who could see the repository.
   Restore steps are in docs/CLOUD-BACKUPS.md.
+- **Installers have a new home.** Tills and the website fetch them from
+  LedgerPOS's own download folder instead of GitHub. Nothing changes on a
+  till, and older versions update the same way.
 
 ## v1.19.0 - Sizes and colours, reminders to customers who owe, stock from an invoice photo, and a real website
 
