@@ -116,8 +116,9 @@ jobs:
           git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "results:refs/heads/e2e-results/${{ github.run_id }}"
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
+        continue-on-error: true # stored files are limited; the result still counts
         with:
           name: e2e-audit
           path: e2e/out
-          retention-days: 14
+          retention-days: 3

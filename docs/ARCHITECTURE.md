@@ -27,8 +27,9 @@ never in tables reachable by tills.
 
 **3. The download site (Netlify, `creativeconceptspos.netlify.app`).** Landing
 page, the in-browser demo (mock M-Pesa only), owner portal, and
-checksums. Installer binaries are NOT hosted here — they live on GitHub
-Releases and the page links straight at them (`scripts/netlify_build.py`).
+checksums. Installer binaries are NOT hosted here: they live in the online
+service's public `downloads` folder and the page links straight at them
+(`scripts/host_installers.py`).
 
 ## Money flows
 
@@ -127,7 +128,8 @@ team updates to a version that reads them. Rules live in
 ## OTA updates
 
 The cloud manifest (app_config `update_manifest_*` rows) is the primary
-channel; GitHub Releases is the fallback. **Manifests are ed25519-signed**
+channel. The older GitHub fallback answers "not found" since the repo went
+private. **Manifests are ed25519-signed**
 (`internal/update/signing.go`): the public key is compiled into every
 binary, auto-OTA refuses unsigned/tampered manifests, downloads are
 sha256-verified byte-for-byte, and installs wait for a quiet till

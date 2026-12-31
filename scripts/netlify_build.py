@@ -13,8 +13,8 @@ and can be run locally for verification (from anywhere):
     python3 scripts/netlify_build.py [--skip-npm]
 
 Everything Netlify serves comes out of THIS repository — the installer
-packages live ONLY on GitHub Releases (the repo is not a CDN); the
-landing page links straight at the release assets and the small
+packages live in LedgerPOS's own download folder (scripts/host_installers.py;
+the repo is not a CDN); the landing page links straight at them and the small
 manifest (downloads/manifest.json: version, sizes, sha256) feeds the
 page's size/version labels. Icons live under scripts/assets/icons/. No
 network fetches at build time, so a deploy can never fail on a registry
@@ -48,8 +48,6 @@ ICONS_SRC = os.path.join(ROOT, "scripts", "assets", "icons")
 PORTAL_TEMPLATE = os.path.join(ROOT, "scripts", "assets", "portal-page.html")
 JOIN_TEMPLATE = os.path.join(ROOT, "scripts", "assets", "join-page.html")
 
-RELEASES_PAGE = "https://github.com/ssmurfgg04-gif/pos-system/releases"
-
 
 def _resolve_version() -> str:
     """Site version = the release-train-synced downloads/manifest.json.
@@ -81,11 +79,6 @@ INSTALLERS = [
 ICONS = ("icon-64.png", "icon-128.png", "icon-256.png", "icon-512.png")
 
 
-def release_base() -> str:
-    """GitHub Release asset base for the shipped version."""
-    return f"{RELEASES_PAGE}/download/v{VERSION}"
-
-
 def die(msg: str) -> None:
     print(f"BUILD FAILED: {msg}", file=sys.stderr)
     sys.exit(1)
@@ -106,10 +99,9 @@ def human_mb(path: str) -> str:
 def load_manifest() -> dict:
     """Fail the build if the installer manifest is missing or inconsistent.
 
-    The binaries themselves live only on GitHub Releases; the committed
+    The binaries themselves live in LedgerPOS's download folder; the committed
     manifest (version + per-asset size + sha256) is what the landing page
-    renders. Binary blobs must NEVER come back into the repo — releases
-    are the distribution channel.
+    renders. Binary blobs must NEVER come back into the repo.
     """
     mp = os.path.join(DL_SRC, "manifest.json")
     if not os.path.isfile(mp):
@@ -126,7 +118,7 @@ def load_manifest() -> dict:
             f"must sync the manifest (LEDGERPOS_SITE_VERSION overrides for rehearsals)")
     total = sum(a["size"] for a in manifest["assets"])
     print(f"installer manifest ok — {len(INSTALLERS)} packages, "
-          f"{total/1e6:.1f} MB total, served from {release_base()}")
+          f"{total/1e6:.1f} MB total, served from {site_pages.installers_url(VERSION)}")
     return manifest
 
 
@@ -169,7 +161,7 @@ def restructure() -> None:
 
 def render_landing(manifest: dict) -> list:
     sizes = {a["name"]: a["size"] / 1e6 for a in manifest["assets"]}
-    return site_pages.render_site(DIST, VERSION, sizes, release_base(), RELEASES_PAGE)
+    return site_pages.render_site(DIST, VERSION, sizes)
 
 
 def official_netlify_build() -> bool:
@@ -276,7 +268,7 @@ def main() -> None:
     total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(DIST) for f in fs)
     print(f"\nDONE — {n_files} files, {total/1e6:.1f} MB in frontend/dist "
           "(home at /, guides at /guides/, demo at /demo/, owner portal at /portal/, join page at /join/, "
-          "checksums at /downloads/; installers link to GitHub Releases)")
+          "checksums at /downloads/; installers link to the LedgerPOS download folder)")
 
 
 if __name__ == "__main__":

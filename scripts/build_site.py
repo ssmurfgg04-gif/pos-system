@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Assemble the LedgerPOS download site (offline fallback builder).
 
-Same output as scripts/netlify_build.py: installers live ONLY on GitHub
-Releases and the landing page links straight at the release assets; the
+Same output as scripts/netlify_build.py: installers live in
+LedgerPOS's download folder and the landing page links straight at them; the
 committed downloads/manifest.json (version + sizes + sha256) feeds the
 page labels and downloads/checksums.txt is copied for same-origin
 integrity checks.
@@ -38,7 +38,6 @@ DL = os.path.join(SITE, "downloads")
 DOWNLOAD = (os.environ.get("LEDGERPOS_DOWNLOAD_DIR")
             or ("/home/z/my-project/download" if os.path.isdir("/home/z/my-project/download")
                 else os.path.join(ROOT, "build")))
-RELEASES_PAGE = "https://github.com/ssmurfgg04-gif/pos-system/releases"
 
 VERSION = sys.argv[1] if len(sys.argv) > 1 else "1.0.0"
 
@@ -80,8 +79,7 @@ def main():
 
     # ---- the website ----
     sizes = {a["name"]: a["size"] / 1e6 for a in manifest["assets"]}
-    rel_base = f"{RELEASES_PAGE}/download/v{manifest['version']}"
-    pages = site_pages.render_site(SITE, manifest["version"], sizes, rel_base, RELEASES_PAGE)
+    pages = site_pages.render_site(SITE, manifest["version"], sizes)
 
     # ---- owner login and join pages, as scripts/netlify_build.py makes them ----
     import netlify_build

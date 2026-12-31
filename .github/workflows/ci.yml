@@ -128,6 +128,9 @@ jobs:
   # plain answer, and that device-path tricks are refused.
   windows-printing:
     name: windows printing
+    # Not again on main: the pull request already ran it, and Windows minutes
+    # count double against a private repository's monthly limit.
+    if: github.event_name != 'push'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

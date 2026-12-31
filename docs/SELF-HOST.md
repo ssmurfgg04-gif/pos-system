@@ -78,13 +78,13 @@ Sharing between your own tills is in [db/bootstrap/README.md](../db/bootstrap/RE
 - **Add-ons**, `docs/ADDONS.md`: signed webhooks for sales, refunds and
   low stock, and a read-only assistant key so an AI assistant can answer
   the owner's questions about sales and stock.
-- **Self-updating**, the app checks GitHub Releases on boot and shows
+- **Self-updating**, the app checks the signed update notice on boot and shows
   admins a banner when a newer build exists; one click downloads it and
   launches the installer (Windows), then quits so the install can land.
   Set `update_channel` to `off` to stay manual.
 - **Windows install note**, the installer is currently **unsigned**, so
   SmartScreen shows "Windows protected your PC". Verify first: the file
-  must come from our GitHub Releases page, match the published SHA-256,
+  must come from the LedgerPOS website, match the published SHA-256,
   and show ProductVersion in file Properties → Details. Then **More
   info → Run anyway**. Never disable SmartScreen, never run copies from
   anywhere else. Full policy: `docs/DISTRIBUTION-TRUST.md`.
@@ -184,7 +184,7 @@ package.
 
 | Address | What the visitor gets |
 |---|---|
-| `/` | home page and downloads (installers come from GitHub Releases) |
+| `/` | home page and downloads (installers come from the public download folder) |
 | `/get-started/` | setup steps for a new shop |
 | `/guides/` | eTIMS, M-Pesa, VAT and choosing a till |
 | `/share/` | a message to pass on to another shop owner |

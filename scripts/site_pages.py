@@ -26,9 +26,10 @@ import os
 import re
 import shutil
 
+import host_installers
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "scripts", "assets", "site")
-REPO = "https://github.com/ssmurfgg04-gif/pos-system"
 DEFAULT_URL = "https://creativeconceptspos.netlify.app"
 
 INSTALLER_SIZES = {
@@ -50,6 +51,12 @@ BANNED = re.compile(r"\bfree\b|\bfreemium\b|subscription|per month|discount code
 class SiteError(SystemExit):
     def __init__(self, msg):
         super().__init__(f"BUILD FAILED: {msg}")
+
+
+def installers_url(version: str) -> str:
+    """Folder the download buttons point at. LedgerPOS's own storage, because
+    the code is private and its GitHub releases need a sign-in."""
+    return host_installers.public_base(version)
 
 
 def site_url() -> str:
@@ -129,8 +136,7 @@ def json_ld(page: dict, base: str, canonical: str, version: str) -> str:
     return json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False).replace("</", "<\\/")
 
 
-def render_site(dist: str, version: str, sizes_mb: dict, release_base: str, releases_page: str,
-                pretty: bool = True) -> list:
+def render_site(dist: str, version: str, sizes_mb: dict, pretty: bool = True) -> list:
     """Writes every page, assets/, sitemap.xml and robots.txt into dist.
 
     sizes_mb: installer file name -> size in MB. pretty=False writes links
@@ -167,9 +173,7 @@ def render_site(dist: str, version: str, sizes_mb: dict, release_base: str, rele
             "ROOT": root,
             "I": index,
             "VERSION": version,
-            "RELEASE_BASE": release_base,
-            "RELEASES_PAGE": releases_page,
-            "REPO": REPO,
+            "RELEASE_BASE": installers_url(version),
             "CONTACT": f'<p><a href="mailto:{contact}">{contact}</a></p>' if contact else "",
             **{k: f"{sizes_mb[f]:.1f}" for k, f in INSTALLER_SIZES.items()},
         }
@@ -189,6 +193,11 @@ def render_site(dist: str, version: str, sizes_mb: dict, release_base: str, rele
             listed.append((canonical, page.get("checked")))
 
     shutil.copytree(os.path.join(SRC, "static"), os.path.join(dist, "assets"), dirs_exist_ok=True)
+
+    # The licence and the notices for parts written by others come with the
+    # site, since the repository can't be opened by visitors.
+    for src, name in (("LICENSE", "licence.txt"), ("THIRD-PARTY-NOTICES.md", "third-party.txt")):
+        shutil.copyfile(os.path.join(ROOT, src), os.path.join(dist, name))
 
     with open(os.path.join(dist, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
@@ -256,10 +265,9 @@ def main() -> None:
     with open(os.path.join(ROOT, "downloads", "manifest.json")) as f:
         manifest = json.load(f)
     sizes = {a["name"]: a["size"] / 1e6 for a in manifest["assets"]}
-    releases = REPO + "/releases"
     with tempfile.TemporaryDirectory() as tmp:
         out = sys.argv[1] if len(sys.argv) > 1 else tmp
-        pages = render_site(out, manifest["version"], sizes, f"{releases}/download/v{manifest['version']}", releases)
+        pages = render_site(out, manifest["version"], sizes)
         n = check_links(out, pages, skip=("demo", "portal", "join", "downloads", "icon-"))
         print(f"{n} links checked")
 

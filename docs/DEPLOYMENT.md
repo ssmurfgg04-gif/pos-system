@@ -7,8 +7,8 @@ cloud is operated. Anchored to the repo as of commit `b4d4426` or later.
 
 | Artifact | Home | Notes |
 |---|---|---|
-| Installer binaries (exe/zip/tar.xz) | **GitHub Releases only** | the repo does NOT host binaries (purged 2026-10; ~800 MB of history removed) |
-| Landing page + demo + portal | Netlify (`creativeconceptspos.netlify.app`) | links to Release assets; ships checksums.txt + manifest.json |
+| Installer binaries (exe/zip/tar.xz) | Supabase Storage, public folder `downloads/v<version>/` | what tills and the website download, no sign-in; the 3 newest versions, plus the one tills are offered. Every version also stays on the private repo's GitHub releases. The repo itself holds no binaries |
+| Landing page + demo + portal | Netlify (`creativeconceptspos.netlify.app`) | links to the download folder; ships checksums.txt + manifest.json |
 | Update manifest | cloud `app_config` (`update_manifest_*`) | **ed25519-signed** (`update_manifest_sig`) |
 | Buni/Paystack secrets | Supabase Edge Function secrets | never in the binary or repo |
 | Fleet sync + vault | Supabase `ledgerpos-backups` (eu-west-1) | `sync_*` RPCs, device registry, app_config |
@@ -19,7 +19,9 @@ cloud is operated. Anchored to the repo as of commit `b4d4426` or later.
 publishes.** `.github/workflows/release.yml` cross-compiles every
 installer from the tagged commit (the artifact can never be older than
 the source), signs the OTA manifest with the `OTA_SIGNING_KEY` repo
-secret, verifies the signature + hashes independently, publishes the
+secret, verifies the signature + hashes independently, puts the
+installers in the public download folder and downloads each one again
+without a sign-in to compare it, publishes the
 GitHub Release (installers + `checksums.txt` + `ota-assets.json` +
 `ota-manifest.sig`), commits the regenerated `downloads/manifest.json`
 and `downloads/checksums.txt` back to `main`, and prints the fleet SQL
@@ -48,10 +50,42 @@ What the operator still does by hand:
 
    The signature covers the exact stored bytes — never re-serialize the
    assets JSON. Tills refuse unsigned/tampered manifests for auto-OTA
-   and fall back to GitHub (manual install) — a release without a
-   signature simply doesn't auto-propagate; it can't break anyone.
+   (up to v1.19 they then ask GitHub, which answers "not found" now that
+   the repo is private) — a release without a signature simply doesn't
+   auto-propagate; it can't break anyone.
    Tills re-check at boot and every 6h; installs wait for a quiet till
    (`HasUnfinishedWork` — money in flight or a live sale blocks it).
+
+### The download folder
+
+The repo is private, so its GitHub releases need a sign-in. Installers are
+served from the public Supabase Storage bucket `downloads`
+(`db/deploy-v1190-downloads.sql`). Nobody can list it or write to it with
+the public key. The `release-files` server function hands out upload
+addresses, and only to this repository's `release.yml` and
+`rehost-release.yml` runs on `main` or a version tag: it checks GitHub's own
+identity token for the run, so there is no key to store or rotate. A file
+that is there can't be replaced.
+
+- **Offer an older version again** (or re-sign one for a new address): run
+  the "Re-host a release" workflow with its number, then publish
+  `ota-assets-hosted.json` and `ota-manifest-hosted.sig` from that GitHub
+  release as the manifest rows above.
+- **Limits:** Supabase's free plan allows 5 GB of downloads a month, about
+  350 installers, and 1 GB of files. Past the first, Supabase can slow or
+  pause the whole project, tills' sharing included, so watch Usage in the
+  Supabase dashboard if the website gets busy.
+- **If the repository is ever re-created or moved to another owner,** update
+  the two numbers in `supabase/functions/_shared/github_oidc.ts` and deploy
+  the function again.
+
+### Build minutes
+
+A private repo on GitHub's free plan gets 2,000 build minutes a month
+(Windows minutes count double) and 500 MB of stored build files. When the
+minutes run out, checks and releases stop until the 1st. That is why Windows
+printing runs on pull requests only, the Android build on tags or by hand, and
+browser-test files are kept only when a test fails.
 
 ### OTA signing key
 
@@ -63,10 +97,9 @@ What the operator still does by hand:
   owner's password manager — GitHub Secrets are recoverable only by
   admins, and a lost key means re-rotating the whole fleet.
 - The repo secret `RELEASES_TOKEN` (a PAT with `contents:write`) backs
-  the manifest-sync commit: commits pushed with the workflow's own
-  `GITHUB_TOKEN` never trigger workflow runs, so without it the Netlify
-  site would not redeploy after a release and the staleness guard would
-  sleep through it.
+  the manifest-sync commit, so that CI also runs on it. Without it, or if it
+  can't reach the private repo, the workflow pushes with its own token:
+  Netlify still builds the site, only that CI run is missing.
 - **Consistency guard**: the release workflow refuses to sign if the
   secret's public half does not match `embeddedSigningPubKey` (a
   half-done rotation fails in CI, not on 500 tills).
@@ -89,6 +122,9 @@ still work from a dev box (see git history of this file for the old
 step-by-step). CI is the supported path; the fallback is for outages.
 
 ## Cloud operations (ledgerpos-backups)
+
+`release-files` is deployed with "verify JWT" off, because it checks GitHub's
+token itself.
 
 **Edge functions** (deploy via Management API `POST/PATCH
 /v1/projects/<live project id>/functions`, body = the `index.ts`
@@ -132,8 +168,9 @@ Zero-secrets fallback: `python3 scripts/build_site.py` then drag
 ## Rollbacks
 
 - **App, tills that have not updated yet**: put the previous release's
-  `update_manifest_*` rows back (its own `ota-assets.json` and
-  `ota-manifest.sig`, verbatim, so the signature still holds). They stop
+  `update_manifest_*` rows back (`ota-assets-hosted.json` and
+  `ota-manifest-hosted.sig` for 1.18.0 and 1.19.0, `ota-assets.json` and
+  `ota-manifest.sig` for later ones, verbatim, so the signature still holds). They stop
   being offered the bad release.
 - **App, tills that already updated**: the manifest can't take them back,
   because a till only installs a version newer than its own. Use Settings →
