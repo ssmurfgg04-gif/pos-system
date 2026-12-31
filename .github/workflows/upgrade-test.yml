@@ -1,0 +1,22 @@
+name: Windows till updates to 1.19.0 through the live notice (throwaway, not for merge)
+on:
+  push:
+    branches: [ci/upgrade-test-v1190]
+permissions:
+  contents: read
+jobs:
+  till:
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ["1.12.1", "1.14.1", "1.15.0", "1.18.0"]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SEED_DEMO: "true"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: gh release download "v${{ matrix.from }}" --pattern ledgerpos-setup-windows-x64.exe --output old-setup.exe
+      - run: python -u ut.py ${{ matrix.from }} .\old-setup.exe
