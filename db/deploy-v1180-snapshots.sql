@@ -6,8 +6,8 @@
 -- data compressed by Postgres) and keeps the newest 14 (7 once the shop data
 -- passes 20 MB; none new while the database is over 400 MB). It guards against
 -- the likely losses: a bad update, an accidental delete, an app bug that
--- wipes rows. It does NOT survive losing the whole project; for that, use
--- Supabase Pro backups or .github/workflows/cloud-backup.yml.
+-- wipes rows. It does NOT survive losing the whole project: see
+-- docs/CLOUD-BACKUPS.md.
 -- Payment and KRA keys stay in Vault and are not copied.
 --
 -- Read one table back from the newest copy, for example sync_events:

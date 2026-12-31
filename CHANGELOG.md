@@ -3,6 +3,15 @@
 Release notes and known limitations. The full commit history is on GitHub;
 this file records what each release means for the shop.
 
+## Unreleased
+
+- **Nightly copies of the online service, with nothing to set up.** The
+  shared data is locked and kept for 30 nights in private storage, and each
+  copy is opened and checked before it counts. It replaces a GitHub job that
+  needed two secrets and would have kept the copies outside Supabase, open to
+  anyone who could see the repository.
+  Restore steps are in docs/CLOUD-BACKUPS.md.
+
 ## v1.19.1 - Importing products from a spreadsheet no longer hangs
 
 Tills on any earlier version update straight to this one. The online service
