@@ -88,7 +88,7 @@ export async function step(page: Page, flow: string, name: string, fn: () => Pro
     return true
   } catch (e: any) {
     const f = await shot(page, `FAIL-${flow}-${name}`)
-    finding('bug', flow, `${name}: ${String(e?.message || e).split('\n').slice(0, 4).join(' | ')}`, { shot: path.basename(f) })
+    finding('bug', flow, `${name}: ${String(e?.message || e).split('\n').slice(0, 10).join(' | ')}`, { shot: path.basename(f) })
     return false
   }
 }
