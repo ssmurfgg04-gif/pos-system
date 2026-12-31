@@ -4,6 +4,9 @@
 # nothing at all, which means: run the tests.
 set -u
 check=$1
+# Pull requests can only use a build cache that main saved, so main runs the
+# tests, and saves one, whenever there is none (new Go modules, or a week idle).
+[ "${GO_CACHE_HIT:-true}" = true ] || { echo "No build cache on main yet: testing, to make one."; exit 0; }
 repo=$GITHUB_REPOSITORY
 head=$(gh api "repos/$repo/commits/$GITHUB_SHA/pulls" --jq 'map(select(.merged_at != null and .base.ref == "main"))[0].head.sha // empty') || exit 0
 [ -n "$head" ] || { echo "No pull request for this commit: testing it."; exit 0; }

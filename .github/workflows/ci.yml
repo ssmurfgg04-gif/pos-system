@@ -80,6 +80,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v6
+        id: go
+        with:
+          go-version-file: go.mod # honours the toolchain line (patched Go)
+
       # A merge whose files are exactly what its pull request already passed
       # with needs no second run (a private repository pays by the minute).
       # Anything else, or any doubt, runs the tests.
@@ -88,12 +93,8 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          GO_CACHE_HIT: ${{ steps.go.outputs.cache-hit }}
         run: bash .github/already-tested.sh "go vet + go test + vitest"
-
-      - uses: actions/setup-go@v6
-        if: steps.same.outputs.passed != 'true'
-        with:
-          go-version-file: go.mod # honours the toolchain line (patched Go)
 
       - uses: actions/setup-node@v4
         if: steps.same.outputs.passed != 'true'
