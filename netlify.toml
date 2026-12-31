@@ -14,6 +14,10 @@
 # The build is deterministic and offline-safe: everything it needs
 # lives in this repository — no downloads from anywhere
 # beyond npm ci itself.
+#
+# The repository is private. On Netlify's free plan only commits by a member
+# of the Netlify team are built then, so merge pull requests on GitHub as the
+# owner. A preview of someone else's commits may be refused; the merge isn't.
 
 [build]
   base = "frontend"
